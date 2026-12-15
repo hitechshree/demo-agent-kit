@@ -274,6 +274,12 @@ async def test_happy_path_serves_one_session_and_exits_0(
     types = [e.type for e in all_events(h)]
     assert types[0] is SessionEventType.guardrail_blocked
     assert SessionEventType.session_started in types and types[-1] is SessionEventType.session_ended
+    started = next(e for e in all_events(h) if e.type is SessionEventType.session_started)
+    assert started.latency_ms is not None and started.latency_ms >= 0  # Core.Api: session_start_ms
+    ended = all_events(h)[-1].payload
+    assert ended["end_reason"] == "buyer_left" and ended["duration_s"] >= 0
+    assert ended["cost_usd"] == {"llm": 0.0, "stt": 0.0, "tts": 0.0, "meeting": 0.0}
+    assert ended["cost_complete"] is True and ended["llm_tokens"] == {}
     blocked = next(e for e in all_events(h) if e.type is SessionEventType.guardrail_blocked)
     assert blocked.payload["password"] == "[redacted]"
     assert h.runner.joined == "page" and h.runner.left and h.runner.said == []  # buyer left: no closing line
@@ -349,6 +355,8 @@ async def _expect_failed_session(h: Harness, assignment: AssignSession, code: st
     assert h.bus.completed[0].end_reason is EndReason.worker_error
     errors = [e for e in all_events(h) if e.type is SessionEventType.error]
     assert errors and errors[0].payload == {"code": code, "stage": "assigned"}
+    ended = [e for e in all_events(h) if e.type is SessionEventType.session_ended]
+    assert len(ended) == 1 and ended[0].payload["end_reason"] == "worker_error"
 
 
 async def test_assignment_without_worker_token_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

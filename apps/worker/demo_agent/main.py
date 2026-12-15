@@ -30,6 +30,7 @@ from demo_agent.session.live import LiveKitRunner
 from demo_agent.session.recovery import IdleTracker
 from demo_agent.session.registry import WorkerRegistry, new_worker_id
 from demo_agent.session.storage_state import StateCipher, StorageStateCache
+from demo_agent.telemetry.metrics import configure_metrics
 
 log = structlog.get_logger(__name__)
 
@@ -91,6 +92,10 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
     state_key = settings.worker_state_key.get_secret_value()
     cipher = StateCipher(state_key) if state_key else None
     worker_id = settings.worker_id or new_worker_id()
+    export = configure_metrics(worker_id, settings.region)
+
+    async def flush_metrics() -> None:
+        await asyncio.to_thread(export.shutdown)
 
     async def connect() -> None:
         await bus.connect()
@@ -126,7 +131,7 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
             record_dir=Path(tempfile.mkdtemp(prefix="demo-recording-")),
             build_sha=settings.build_sha,
             allow_private_hooks=settings.environment in DEV_ENVIRONMENTS,
-            closers=(http.aclose, redis.aclose),
+            closers=(http.aclose, redis.aclose, flush_metrics),
         )
     )
 

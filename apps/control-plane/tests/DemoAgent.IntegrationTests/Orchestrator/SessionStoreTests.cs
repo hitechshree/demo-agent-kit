@@ -76,6 +76,7 @@ public sealed class SessionStoreTests(TwoTenantsFixture fixture) : IClassFixture
         Assert.Equal($"tenants/{fixture.TenantB}/s/{id}/t",
             await fixture.Db.ScalarAsync<string>($"SELECT transcript_ref FROM core.sessions WHERE id = '{id}'"));
         Assert.Null(await fixture.Db.ScalarAsync<string>($"SELECT recording_ref FROM core.sessions WHERE id = '{id}'"));
+        Assert.Equal(0.42m, await fixture.Db.ScalarAsync<decimal>($"SELECT cost_usd FROM core.sessions WHERE id = '{id}'"));
     }
 
     [Fact]

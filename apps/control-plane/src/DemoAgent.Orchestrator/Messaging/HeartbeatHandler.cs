@@ -12,11 +12,13 @@ namespace DemoAgent.Orchestrator.Messaging;
 /// refreshed by the worker in Redis (04-worker.md section 1).
 /// </summary>
 public sealed partial class HeartbeatHandler(ISessionStore sessions, IWorkerPool pool, IOptions<OrchestratorOptions> options,
-    ILogger<HeartbeatHandler> logger) : IMessageHandler<WorkerHeartbeat>
+    ILogger<HeartbeatHandler> logger, OrchestratorMetrics? metrics = null) : IMessageHandler<WorkerHeartbeat>
 {
     public async Task HandleAsync(WorkerHeartbeat message, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(message);
+        // The region label is ours, not the worker's: one Orchestrator serves one region.
+        metrics?.RecordWorkerLoad(options.Value.Region, ContractEnums.Wire(message.State), message.CpuPct, message.MemMb);
         if (message.State != WorkerHeartbeatState.Busy || message.SessionId is not { } sessionId)
         {
             return;

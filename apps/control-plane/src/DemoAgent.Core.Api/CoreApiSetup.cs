@@ -16,6 +16,7 @@ using DemoAgent.Core.Api.Seed;
 using DemoAgent.Core.Api.Services;
 using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Secrets;
+using DemoAgent.Shared.Telemetry;
 using FluentValidation;
 
 namespace DemoAgent.Core.Api;
@@ -27,6 +28,8 @@ public static class CoreApiSetup
     {
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddDemoAgentHealth();
+        services.AddDemoAgentTelemetry(configuration, "core-api");
+        services.AddSingleton<SessionEventMetrics>();
         services.AddDemoAgentDatabase(configuration);
         services.AddSingleton<OpsDataSource>();
         services.AddSingleton<SessionEventPartitions>();

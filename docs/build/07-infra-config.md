@@ -26,7 +26,8 @@
 | `ENVIRONMENT` | `local` | local, dev, staging, prod |
 | `REGION` | `in` | in, eu, us |
 | `LOG_LEVEL` | `info` | |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4317` | |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4317` | metrics export (OTLP gRPC); empty = no export, instruments are no-ops |
+| `OTEL_METRIC_EXPORT_INTERVAL` | `5000` | ms between metric exports (OTel standard; workers live for one session, so keep it short). Other standard `OTEL_*` variables apply too |
 | `POSTGRES_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_app;Password=...` | services only |
 | `POSTGRES_MIGRATOR_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_migrator;Password=...` | Core.Api `migrate` only (schema owner) |
 | `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator |
@@ -98,7 +99,7 @@
 | `IDLE_PROMPT_S` / `IDLE_END_S` | 60 / 180 | |
 | `ADDRESSED_CONFIDENCE_MIN` | 0.7 | meeting classifier threshold |
 | `LIVE_TESTS` | 0 | 1 enables tests against paid providers |
-| `PRICES_FILE` | `/app/config/prices.yaml` | cost accounting |
+| `PRICES_FILE` | `/app/config/prices.yaml` | cost accounting: `llm` per model, optional `stt` (per minute) / `tts` (per million chars) per provider and `meeting` (per minute); see ADR 0022 |
 
 ## 3. Kubernetes (Phase 3, `infra/helm`)
 - One chart per service plus umbrella chart. Namespaces: `demoagent-system` (control plane), `demoagent-workers`.
@@ -113,6 +114,9 @@
 - Secrets via CSI secrets store driver. No secrets in Helm values.
 
 ## 4. Observability
+Metric names, types and labels: `infra/prometheus/metrics.yaml` (the catalogue; a worker unit test checks every
+dashboard query and alert rule against it). Session-level metrics are derived by Core.Api from session events, worker
+CPU/memory by the Orchestrator from heartbeats, per-call latencies by the worker (ADR 0022).
 ### Dashboards (`infra/grafana/dashboards`)
 1. **Voice latency**: `voice_turn_latency_ms` p50/p90/p99 by channel; breakdown stacked by span (eos, stt, llm, tts).
 2. **Agent reliability**: tool success rate by tool, `tool_errors_total` by code, guardrail blocks, playbook success by playbook, sessions by end_reason.
