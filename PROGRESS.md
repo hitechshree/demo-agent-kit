@@ -1,7 +1,7 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: 1.6 in progress; 1.7, 1.8, 1.9, 1.14 and 2.1 being built in parallel worktrees
-Last updated: 2026-12-15T19:05:00Z
+Current task: 1.6 finishing; 3.3, 3.5, 3.6 and 3.7 being built in parallel worktrees
+Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
 - Windows 11 work laptop, 8 CPU, no GPU. NOT the disposable Linux VM that README-AUTONOMOUS.md asks for (see HUMAN-TODO.md #1).
@@ -35,15 +35,15 @@ Last updated: 2026-12-15T19:05:00Z
 | 1 | 1.5 Worker production lifecycle | DONE (RabbitMQ bus and LiveKit room only against fakes: SKIPPED-NEEDS-HUMAN, HUMAN-TODO 22) | (merge) | State machine with enforced budgets, context endpoint on Core.Api with worker JWT, encrypted login cache, reset hook with address re-check, event batching + Core.Api ingest, SessionCompleted with usage/cost/artefacts (webm recording after sign-in), recovery pieces; 509 worker unit + browser tests, 7 new Core.Api tests; 96% coverage of new worker code; code (C#, Python) + security reviews applied (9 + 18 + 8 findings); ADR 0015 |
 | 1 | 1.6 Agent brain | TODO | | |
 | 1 | 1.7 Voice production | TODO | | |
-| 1 | 1.8 Knowledge ingestion | TODO | | |
-| 1 | 1.9 Product map + playbooks | TODO | | docs/playbooks.md missing -> fixture app only |
+| 1 | 1.8 Knowledge ingestion | DONE (RabbitMQ/compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 32; ingesting sweeper open, BLOCKERS B-006) | 3316b2c | DemoAgent.Ingestion (url/sitemap/file crawl, pdf/docx/pptx/md parsers, chunker), hybrid knowledge search in Core.Api, worker RAG client; embeddings ollama/bge-m3 1024 dims zero-padded; UrlPolicy -> Shared.Security; ADR 0017 |
+| 1 | 1.9 Product map + playbooks | DONE (our-app sandbox map + 10 playbooks SKIPPED-NEEDS-HUMAN, HUMAN-TODO 31; ReDoS follow-up B-007) | c34dd84 | product map import/export format v1 with playbooks and login hints (migration 0003 MapImportFormat), worker loads v1 maps; fixture app only (docs/playbooks.md missing); ADR 0021 |
 | 1 | 1.10 Widget | DONE (in-room check SKIPPED-NEEDS-HUMAN, HUMAN-TODO 28; size budget decision open, HUMAN-TODO 27, BLOCKERS B-005) | 06c7763 | loader + lazy app, shadow DOM UI states, data topics; 91 unit tests + fake-room Playwright E2E; loader 2.3 KB gz, app incl. livekit-client 154.9 KB gz (spec 150, gate 160); ADR 0018 |
 | 1 | 1.11 Post-processing and briefs | DONE (Mailpit/RabbitMQ run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 26) | 48f78d5 | briefs from SessionCompleted with lead score, email and Slack webhook delivery; IObjectStore moved to DemoAgent.Shared.Storage; C# unit tests 197 -> 279; ADR 0019 |
 | 1 | 1.12 Admin console v0 | DONE (compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 29) | d695922 | Angular app with OIDC sign-in, sessions, live, apps map editor, knowledge, personas; 72 unit tests + Playwright E2E (IdP/API faked); ADR 0020 |
 | 1 | 1.13 Observability | DONE (Grafana/Prometheus run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 25) | a941cdc | session metrics from events, worker metrics, cost per component; Grafana dashboards 1-4, 7 Prometheus alert rules, metrics catalogue; ADR 0022 |
-| 1 | 1.14 Evals | TODO | | |
+| 1 | 1.14 Evals | DONE (live nightly SKIPPED-NEEDS-HUMAN, HUMAN-TODO 30) | 6b3bd4a | evals/runner with smoke/nightly scenario sets, fake providers, baseline + nightly workflow; 55 runner unit tests; ADR 0023 |
 | 1 | Exit: 20 internal testers | TODO | | human |
-| 2 | 2.1 Meetings schema and service | TODO | | |
+| 2 | 2.1 Meetings schema and service | DONE (Recall.ai real calls SKIPPED-NEEDS-HUMAN, HUMAN-TODO 33) | ddc19dc | meetings schema (renumbered to migration 0004_meetings at merge), bot service with state machine, Recall/fake transports, signed webhook + dedupe, Quartz one-shot scheduling; ADR 0024 |
 | 2 | 2.2 Stage page | DONE (Linux baselines + real render SKIPPED-NEEDS-HUMAN, HUMAN-TODO 24) | 5639b7a | persona overlay, slide mode, paused pill; 22 unit + 5 Playwright E2E on Windows; render to stage_ready 238-418 ms (harness, no livekit-client); ADR 0025 |
 | 2 | 2.3 Worker meeting mode | TODO | | |
 | 2 | 2.4 Slides | TODO | | |
@@ -69,6 +69,10 @@ docs/spikes/phase-0-report.md. Task 1.1 merged. Local Postgres 16 + pgvector run
 (superuser `postgres`, password POSTGRES_SUPERUSER_PASSWORD from .env); `make migrate DB_PORT=5433`. Task 1.2 merged:
 Core.Api needs DEPLOYMENT_ENVIRONMENT=local/dev/test to use the file secret store; `make openapi` regenerates
 packages/contracts/schemas/api/openapi.json.
+Second Phase 1/2 merge batch (2026-12-16): 1.9 (c34dd84), 1.8 (3316b2c), 2.1 (ddc19dc), 1.14 (6b3bd4a). 2.1's
+meetings SQL was renumbered to 0004_meetings_{up,down}.sql (EF migration 20261216090000_MeetingsSchema runs after
+MapImportFormat; its designer model equals the snapshot); evals/runner uv.lock refreshed (36246a3). After the batch:
+`make lint` and `make test` pass; migration up/down tests pass on local Postgres.
 
 ## Assumptions
 - A1: Repo root is `D:\AI AGENT\demo-agent-kit` (the unpacked kit). docs/spec.md was not supplied; CLAUDE.md and docs/build/* are

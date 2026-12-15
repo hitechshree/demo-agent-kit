@@ -133,3 +133,26 @@
     - Optional: enable refresh tokens on the fake IdP client for silent renew.
     - Not built in v0 (schedule later): briefs/recording links, per-turn prompt version, cost column, live thumbnail,
       flag turn, re-send brief, delete session, knowledge search tester, voice preview, i18n extraction.
+30. **Evals (task 1.14, ADR 0023)**:
+    - Add the repository secret `OPENAI_API_KEY` (and optionally the repository variables `EVAL_LLM_FAST_MODEL`,
+      `EVAL_LLM_STRONG_MODEL`, `EVAL_BUYER_MODEL`) so the nightly workflow can run evals in live mode.
+    - After the first live nightly run, run `make eval-baseline` on `main` to record the nightly/live baseline in
+      `evals/baseline.json`, review and commit it.
+    - The `our_app` scenarios need our app's sandbox and its product map (capability `our_app_sandbox`); they are
+      skipped until item 31 is done.
+31. **Our app's product map and playbooks (task 1.9, ADR 0021)**: task item 2 was skipped (only the fixture app exists).
+    - Put our app's sandbox URL and a test account into the dev vault.
+    - Write the top-10 demo requests in `docs/playbooks.md`.
+    - Author an import document in format v1 and `POST /v1/apps/{id}/maps/import`.
+32. **Knowledge ingestion (task 1.8, ADR 0017)**, on a Docker machine:
+    - Pull `bge-m3` into the compose Ollama (`ollama pull bge-m3`).
+    - Run the RabbitMQ-category tests (`make test-integration`) and `docker compose up ingestion`; ingest a URL, a
+      sitemap and a file and check `knowledge.chunks` and search results.
+    - Whenever `EMBEDDING_MODEL` changes, re-ingest every source.
+    - Outside dev a MinIO/S3 object-store adapter is needed (only the file store exists).
+33. **Meetings service (task 2.1, ADR 0024)**:
+    - Get a Recall.ai key and set `RECALL_API_KEY`, `RECALL_REGION`, `RECALL_WEBHOOK_SECRET`; point the Recall webhook
+      at `https://<public host>/v1/hooks/meeting-provider`.
+    - Verify the bot request, `leave_call`, status payloads and webhook signatures on Zoom, Teams and Meet, with the
+      lobby on and off.
+    - On Docker, check the meetings container can write `run/secrets/dev-vault.json` (now a read-write mount).

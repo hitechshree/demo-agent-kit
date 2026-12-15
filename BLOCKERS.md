@@ -42,3 +42,19 @@
   after the visitor presses Start.
 - Current state: `npm run size` (in `make lint` and CI) warns above 150 KB and fails above 160 KB (ADR 0018).
 - Next: the owner chooses between accepting 160 KB and requiring a lighter transport (HUMAN-TODO.md item 27).
+
+## B-006 Knowledge sources stuck in `ingesting` are never retried (open, code follow-up, not a human blocker)
+- Seen: 2026-12-16, task 1.8 merge.
+- If the ingestion service dies mid-job, the source stays `ingesting`; `POST /v1/knowledge-sources/{id}/ingest`
+  refuses it with 409, so only a redelivered queue message can finish it.
+- Not fixed in the merge batch: a sweeper needs a new `ingesting_since` column (migration), a cross-tenant sweep and a
+  re-enqueue path, which is more than a small integration fix.
+- Next: follow-up task: add the column, a periodic sweeper in DemoAgent.Ingestion that resets sources stuck longer
+  than a timeout to `pending` (or `error`) and re-enqueues them, with tests.
+
+## B-007 Worker guardrail `name_regex` has no ReDoS protection (open, code follow-up, not a human blocker)
+- Seen: 2026-12-16, task 1.9 merge.
+- Product maps can carry guardrail `name_regex` patterns that the worker evaluates with Python `re`, which has no
+  timeout; a catastrophic pattern from an imported map could stall a session.
+- Next: follow-up task: validate patterns at import (length, nested quantifiers) and/or evaluate them with a
+  timeout-capable engine (e.g. `regex` with `timeout=`) or a linear-time engine.
