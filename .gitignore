@@ -36,3 +36,5 @@ logs/
 
 # Spike screenshots and per-run logs (large); aggregated results-*.json are committed
 /docs/spikes/browser/*/
+/docs/spikes/demo.mp4
+/docs/spikes/demo-video/

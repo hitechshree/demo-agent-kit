@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Demo agent: Phase 0 demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' blob:; worker-src blob:;
+                 script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: #1b1f24; background: #f6f8fa; height: 100vh;
+           display: grid; grid-template-columns: 1fr 22rem; grid-template-rows: auto 1fr; }
+    header { grid-column: 1 / 3; display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem;
+             background: #fff; border-bottom: 1px solid #d0d7de; }
+    header h1 { font-size: 16px; margin: 0; }
+    #status { color: #57606a; font-size: 13px; }
+    #dot { width: .7rem; height: .7rem; border-radius: 50%; background: #8c959f; display: inline-block; }
+    #dot.listening { background: #1a7f37; } #dot.thinking { background: #bf8700; } #dot.speaking { background: #0969da; }
+    button { padding: .4rem .9rem; border-radius: 6px; border: 1px solid #1f6feb; background: #1f6feb; color: #fff;
+             cursor: pointer; }
+    button[disabled] { opacity: .5; cursor: default; }
+    main { padding: 1rem; display: flex; align-items: center; justify-content: center; min-height: 0; }
+    #screen { max-width: 100%; max-height: 100%; border: 1px solid #d0d7de; border-radius: 6px; background: #fff;
+              box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    aside { display: grid; grid-template-rows: 1fr auto; border-left: 1px solid #d0d7de; background: #fff; min-height: 0; }
+    #captions { overflow-y: auto; padding: .75rem; }
+    .line { margin: .35rem 0; } .who { font-weight: 600; font-size: 12px; color: #57606a; display: block; }
+    .agent .text { color: #0a3069; } .interim { opacity: .55; } .note { color: #9a6700; font-size: 13px; }
+    form { display: flex; gap: .4rem; padding: .6rem; border-top: 1px solid #d0d7de; }
+    form input { flex: 1; padding: .4rem; border: 1px solid #d0d7de; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AI demo agent</h1>
+    <span id="dot" aria-hidden="true"></span>
+    <span id="status" role="status">Not connected.</span>
+    <button id="start" type="button">Start demo</button>
+    <button id="stop" type="button" disabled>End</button>
+  </header>
+  <main><img id="screen" alt="Live view of the product the agent is operating"></main>
+  <aside>
+    <div id="captions" aria-live="polite"></div>
+    <form id="type"><input id="text" maxlength="500" placeholder="Or type a message" aria-label="Message"
+                           disabled><button id="send" disabled>Send</button></form>
+  </aside>
+<script>
+"use strict";
+// Phase 0 demo page (task 0.10), served by `python -m demo_agent.spikes.demo_server`. One WebSocket carries
+// microphone audio up and screen frames, agent audio and captions down (WebRTC is blocked here; BLOCKERS B-003).
+// ?mic=script: no microphone; the recorder plays buyer lines into the session through window.demo.say().
+const KIND_FRAME = 1, KIND_AUDIO = 2, MIC_RATE = 16000, MAX_CAPTIONS = 200;
+const scripted = new URLSearchParams(location.search).get("mic") === "script";
+const $ = (id) => document.getElementById(id);
+const state = { connected: false, agent: "idle", frames: 0, captions: [], guardrail: 0, error: null };
+let ws = null, audioRate = 24000, playCtx = null, nextPlay = 0, playing = [], micCtx = null, micStream = null;
+let lastFrameUrl = null, interimEl = null;
+
+function setStatus(text) { $("status").textContent = text; }
+
+function addCaption(role, text, final) {
+  if (role === "buyer" && !final) {
+    if (!interimEl) { interimEl = line(role, text); interimEl.classList.add("interim"); }
+    interimEl.querySelector(".text").textContent = text;
+    return;
+  }
+  if (role === "buyer" && interimEl) { interimEl.remove(); interimEl = null; }
+  line(role, text);
+  state.captions.push({ role, text });
+  if (state.captions.length > MAX_CAPTIONS) state.captions.shift();
+  const box = $("captions");
+  while (box.childElementCount > MAX_CAPTIONS) box.firstElementChild.remove();
+}
+
+function line(role, text) {
+  const el = document.createElement("div");
+  el.className = `line ${role}`;
+  const who = document.createElement("span");
+  who.className = "who";
+  who.textContent = role === "agent" ? "Ava (AI)" : "You";
+  const body = document.createElement("span");
+  body.className = "text";
+  body.textContent = text;  // textContent only: captions are untrusted text
+  el.append(who, body);
+  $("captions").append(el);
+  $("captions").scrollTop = $("captions").scrollHeight;
+  return el;
+}
+
+function note(text) {
+  const el = document.createElement("div");
+  el.className = "line note";
+  el.textContent = text;
+  $("captions").append(el);
+}
+
+function playAgentAudio(buffer) {
+  if (!playCtx) return;
+  const pcm = new Int16Array(buffer);
+  const audio = playCtx.createBuffer(1, pcm.length, audioRate);
+  const ch = audio.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+  const src = playCtx.createBufferSource();
+  src.buffer = audio;
+  src.connect(playCtx.destination);
+  nextPlay = Math.max(nextPlay, playCtx.currentTime + 0.02);
+  src.start(nextPlay);
+  nextPlay += audio.duration;
+  playing.push(src);
+  src.onended = () => { playing = playing.filter((s) => s !== src); };
+}
+
+function stopAgentAudio() {  // barge-in: drop what is queued locally too
+  for (const src of playing) { try { src.stop(); } catch (_) { /* already ended */ } }
+  playing = [];
+  if (playCtx) nextPlay = playCtx.currentTime;
+}
+
+function onMessage(ev) {
+  if (ev.data instanceof ArrayBuffer) {
+    const kind = new Uint8Array(ev.data, 0, 1)[0];
+    const body = ev.data.slice(1);
+    if (kind === KIND_FRAME) {
+      const url = URL.createObjectURL(new Blob([body], { type: "image/jpeg" }));
+      $("screen").src = url;
+      if (lastFrameUrl) URL.revokeObjectURL(lastFrameUrl);
+      lastFrameUrl = url;
+      state.frames++;
+    } else if (kind === KIND_AUDIO) {
+      playAgentAudio(body);
+    }
+    return;
+  }
+  let msg;
+  try { msg = JSON.parse(ev.data); } catch (_) { return; }
+  if (msg.type === "hello") { audioRate = msg.audio_rate; setStatus("Connected. Talk to Ava."); }
+  else if (msg.type === "state") {
+    state.agent = msg.agent;
+    $("dot").className = msg.agent;
+    if (msg.agent === "starting") setStatus("Signing in to the product…");
+    else if (state.connected) setStatus(`Ava is ${msg.agent}.`);
+  }
+  else if (msg.type === "caption") addCaption(msg.role, msg.text, msg.final);
+  else if (msg.type === "clear") stopAgentAudio();
+  else if (msg.type === "guardrail") { state.guardrail++; note("Ava declined an action that is not allowed in this demo."); }
+  else if (msg.type === "error") { state.error = msg.message; setStatus(msg.message); }
+}
+
+const WORKLET = `
+class Pcm16 extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = new Int16Array(320); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      const v = Math.max(-1, Math.min(1, ch[i]));
+      this.buf[this.n++] = v < 0 ? v * 32768 : v * 32767;
+      if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice().buffer, []); this.n = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor("pcm16", Pcm16);`;
+
+async function startMicrophone() {
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  micCtx = new AudioContext({ sampleRate: MIC_RATE });
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+  await micCtx.audioWorklet.addModule(url);
+  URL.revokeObjectURL(url);
+  const node = new AudioWorkletNode(micCtx, "pcm16");
+  node.port.onmessage = (e) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(e.data); };
+  micCtx.createMediaStreamSource(micStream).connect(node);
+}
+
+async function start() {
+  $("start").disabled = true;
+  playCtx = new AudioContext();
+  await playCtx.resume();
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = onMessage;
+  ws.onopen = async () => {
+    state.connected = true;
+    $("stop").disabled = false;
+    $("text").disabled = $("send").disabled = false;
+    if (!scripted) {
+      try { await startMicrophone(); }
+      catch (_) { note("Microphone not available: you can still type."); }
+    }
+  };
+  ws.onclose = (ev) => {
+    state.connected = false;
+    setStatus(ev.code === 4409 ? "Another demo session is running." : "Session ended.");
+    $("dot").className = "";
+    $("stop").disabled = true;
+    $("text").disabled = $("send").disabled = true;
+    $("start").disabled = false;
+    stopAgentAudio();
+    if (micStream) micStream.getTracks().forEach((t) => t.stop());
+    if (micCtx) micCtx.close();
+    micStream = micCtx = null;
+  };
+}
+
+$("start").addEventListener("click", () => { start().catch((e) => setStatus(String(e))); });
+$("stop").addEventListener("click", () => { if (ws) ws.close(); });
+$("type").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (text && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "text", text }));
+  $("text").value = "";
+});
+
+if (scripted) {
+  // Test hook for the recorder: send a buyer line exactly as microphone audio (16 kHz mono PCM16, base64).
+  window.demo = {
+    state,
+    start: () => start(),
+    say(b64) {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+      ws.send(bytes.buffer);
+      return true;
+    },
+    type(text) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "text", text })); },
+  };
+}
+</script>
+</body>
+</html>

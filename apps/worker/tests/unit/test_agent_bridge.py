@@ -116,3 +116,19 @@ async def test_barge_in_stops_speech_but_not_the_action_and_turns_never_overlap(
     assert len(got) == 1
     assert loop.finished == 2 and loop.max_running == 1  # first turn finished; second waited for it
     assert second == ["one ", "two ", "three "]
+
+
+async def test_cancel_stops_a_running_turn() -> None:
+    started = asyncio.Event()
+
+    class Slow:
+        async def handle_turn(self, utterance: str, on_speech: Any = None) -> Any:
+            started.set()
+            await asyncio.sleep(30)
+
+    bridge = AgentLoopLLM(Slow(), "m")  # type: ignore[arg-type]
+    lines: asyncio.Queue[str | None] = asyncio.Queue()
+    bridge.start_turn("hi", lines)
+    await started.wait()
+    await asyncio.wait_for(bridge.cancel(), 1)
+    assert not bridge._turns and lines.get_nowait() is None  # the stream still gets its end marker

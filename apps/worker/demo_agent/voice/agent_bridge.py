@@ -99,6 +99,13 @@ class AgentLoopLLM(llm.LLM[ExtraEvents]):
         while self._turns:
             await asyncio.gather(*self._turns, return_exceptions=True)
 
+    async def cancel(self) -> None:
+        """Stops running turns (session teardown: a turn may sit in a long LLM or browser call)."""
+        turns = list(self._turns)
+        for task in turns:
+            task.cancel()
+        await asyncio.gather(*turns, return_exceptions=True)
+
     async def aclose(self) -> None:
         await self.idle()
         await super().aclose()
