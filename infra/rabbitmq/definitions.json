@@ -59,7 +59,8 @@
       "durable": true,
       "auto_delete": false,
       "arguments": {
-        "x-queue-type": "quorum"
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
       }
     },
     {

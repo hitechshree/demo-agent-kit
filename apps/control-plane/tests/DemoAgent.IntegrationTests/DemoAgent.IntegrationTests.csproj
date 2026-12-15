@@ -27,6 +27,7 @@
     <!-- Aliased: Core.Api and the Gateway both expose a public Program. -->
     <ProjectReference Include="..\..\src\DemoAgent.Gateway\DemoAgent.Gateway.csproj" Aliases="gateway" />
     <ProjectReference Include="..\..\src\DemoAgent.Orchestrator\DemoAgent.Orchestrator.csproj" Aliases="orchestrator" />
+    <ProjectReference Include="..\..\src\DemoAgent.PostProcessing\DemoAgent.PostProcessing.csproj" Aliases="postprocessing" />
   </ItemGroup>
 
 </Project>

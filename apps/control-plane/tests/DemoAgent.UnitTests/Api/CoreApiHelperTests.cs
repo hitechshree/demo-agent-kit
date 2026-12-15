@@ -6,6 +6,7 @@ using DemoAgent.Core.Api.Data.Entities;
 using DemoAgent.Core.Api.Endpoints;
 using DemoAgent.Core.Api.Services;
 using DemoAgent.Shared.Secrets;
+using DemoAgent.Shared.Storage;
 
 namespace DemoAgent.UnitTests.Api;
 

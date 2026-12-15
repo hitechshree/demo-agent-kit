@@ -16,6 +16,7 @@ using DemoAgent.Core.Api.Seed;
 using DemoAgent.Core.Api.Services;
 using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Secrets;
+using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Telemetry;
 using FluentValidation;
 

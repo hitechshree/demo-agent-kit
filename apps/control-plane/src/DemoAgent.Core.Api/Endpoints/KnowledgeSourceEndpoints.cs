@@ -3,6 +3,7 @@ using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Data.Entities;
 using DemoAgent.Core.Api.Services;
+using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Tenancy;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;

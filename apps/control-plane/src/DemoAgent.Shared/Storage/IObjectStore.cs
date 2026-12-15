@@ -1,4 +1,4 @@
-namespace DemoAgent.Core.Api.Services;
+namespace DemoAgent.Shared.Storage;
 
 /// <summary>Object storage (MinIO locally, S3 or Azure Blob in cloud). Refs are keys, never URLs.</summary>
 public interface IObjectStore

@@ -37,7 +37,7 @@
 | `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
 | `SECRET_STORE_PATH` | `/run/secrets/dev-vault.json` | for `file` kind (gitignored) |
 | `IP_HASH_KEY` | generated | HMAC-SHA256 key for `sessions.client_ip_hash`; without it no address hash is stored |
-| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root, local/dev/test only: Core.Api uploads, and worker artefacts when `OBJECT_STORE_ENDPOINT` is empty |
+| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root, local/dev/test only: Core.Api uploads, and worker artefacts when `OBJECT_STORE_ENDPOINT` is empty (PostProcessing reads `transcript.json` from `<path>/sessions/`) |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | `LIVEKIT_URL` is the address workers use |
 | `LIVEKIT_PUBLIC_URL` | `LIVEKIT_URL` | LiveKit address returned to the visitor's browser |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | used for links and stage URLs |
@@ -70,7 +70,12 @@
 | `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | empty | |
 | `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET` | empty | |
 | `SLACK_SIGNING_SECRET` / `SLACK_BOT_TOKEN` | empty | `/demo-agent` command |
-| `SMTP_URL` | `smtp://mailpit:1025` | add mailpit container for local email |
+| `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief emails (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
+| `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief emails |
+| `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
+| `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, or `openai/` with `OPENAI_API_KEY`) |
+| `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`); https required outside local/dev/test |
+| `SLACK_WEBHOOK_HOSTS` | `hooks.slack.com` | comma list of hosts a tenant's Slack incoming-webhook URL (secret `webhook_url`) may point to |
 | `IP_HASH_SALT_ROTATION` | `daily` | |
 ### Worker
 | Var | Default | Description |

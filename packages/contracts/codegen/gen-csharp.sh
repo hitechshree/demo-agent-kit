@@ -10,3 +10,9 @@ trap 'rm -rf -- "$TMP"' EXIT
   "$ROOT/packages/contracts/schemas" "$TMP/bundle.json" --definitions)
 mkdir -p "$OUT"
 dotnet run --project "$ROOT/packages/contracts/codegen/CSharpGen" -v q -- "$TMP/bundle.json" "$OUT/Contracts.g.cs"
+# Message schemas the control plane validates at runtime (PostProcessing: brief.json, ADR 0019). Copied, because the
+# control-plane image is built from apps/control-plane only; a unit test fails when a copy drifts from its source.
+mkdir -p "$OUT/Schemas"
+for name in brief lead_score; do
+  cp "$ROOT/packages/contracts/schemas/messages/$name.json" "$OUT/Schemas/$name.json"
+done
