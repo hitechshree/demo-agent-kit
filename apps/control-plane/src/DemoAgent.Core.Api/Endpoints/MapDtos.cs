@@ -11,13 +11,13 @@ internal sealed record FeatureDto(
 
 internal sealed record ForbiddenRuleDto(Guid Id, string Kind, JsonElement Pattern, string Reason, bool Enabled);
 
-/// <summary>Body of PUT .../maps/{version} and of import (the export format minus server-owned fields).</summary>
+/// <summary>Body of PUT .../maps/{version}. Import and export use the richer format of MapImportDocument.</summary>
 internal sealed record MapRequest(string? Notes, MapPageDto[] Pages, FeatureDto[] Features);
 
 internal sealed record MapSummary(
     Guid Id, int Version, string Status, string Source, string? Notes, DateTimeOffset CreatedAt, DateTimeOffset? PublishedAt);
 
-/// <summary>The full map (03-api.md section 4.2); also the export and import format.</summary>
+/// <summary>The full map (03-api.md section 4.2).</summary>
 internal sealed record MapResponse(
     Guid Id, Guid AppId, int Version, string Status, string Source, string? Notes, DateTimeOffset CreatedAt,
     DateTimeOffset? PublishedAt, IReadOnlyList<MapPageDto> Pages, IReadOnlyList<FeatureDto> Features,

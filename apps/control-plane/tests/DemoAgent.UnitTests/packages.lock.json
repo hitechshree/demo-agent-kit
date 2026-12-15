@@ -754,6 +754,7 @@
           "FluentValidation": "[12.2.0, )",
           "FluentValidation.DependencyInjectionExtensions": "[12.2.0, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.16, )",
+          "NJsonSchema": "[11.6.2, )",
           "Pgvector.EntityFrameworkCore": "[0.3.0, )"
         }
       },

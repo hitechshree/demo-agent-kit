@@ -72,7 +72,11 @@ public sealed class WorkerApiTests(ApiFixture api)
         Assert.Equal(session, body.GetProperty("session").GetProperty("id").GetGuid());
         var app = body.GetProperty("app");
         Assert.Equal(DevSeeder.FixtureAppId, app.GetProperty("id").GetGuid());
+        // Login hints come from the pinned map version (import format, ADR 0021), not the app's login_script.
         Assert.Equal("Dashboard", app.GetProperty("home_marker").GetString());
+        Assert.Equal("http://fixture-app:4000/login**", app.GetProperty("login_url_globs")[0].GetString());
+        Assert.Equal("Globex", body.GetProperty("map").GetProperty("sample_data").GetProperty("customer").GetString());
+        Assert.False(string.IsNullOrEmpty(body.GetProperty("map").GetProperty("app_summary").GetString()));
         Assert.Equal("http_hook", app.GetProperty("reset_method").GetString());
         Assert.NotEmpty(body.GetProperty("map").GetProperty("pages").EnumerateArray());
         Assert.Equal(3, body.GetProperty("map").GetProperty("forbidden_rules").GetArrayLength());

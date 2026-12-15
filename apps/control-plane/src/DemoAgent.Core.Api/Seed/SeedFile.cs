@@ -1,32 +1,19 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
+using DemoAgent.Core.Api.Maps;
 
 namespace DemoAgent.Core.Api.Seed;
 
-/// <summary>Shape of Seed/fixture-app.seed.json.</summary>
-internal sealed record SeedFile(
-    IReadOnlyList<SeedPage> Pages, IReadOnlyList<SeedFeature> Features, IReadOnlyList<SeedPlaybook> Playbooks)
+/// <summary>Seed/fixture-app.seed.json: the fixture app's map in the import format v1 (ADR 0021).</summary>
+internal static class SeedFile
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip,
-    };
-
-    public static SeedFile Load()
+    public static string LoadText()
     {
         var assembly = typeof(SeedFile).Assembly;
         var name = assembly.GetManifestResourceNames().Single(n => n.EndsWith("fixture-app.seed.json", StringComparison.Ordinal));
         using var stream = assembly.GetManifestResourceStream(name)!;
-        return JsonSerializer.Deserialize<SeedFile>(stream, Options)
-            ?? throw new InvalidOperationException("Seed file is empty.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     }
+
+    /// <summary>The validated document with <c>{base_url}</c> resolved to <paramref name="baseUrl"/>.</summary>
+    public static MapImportDocument Load(string baseUrl) => MapImporter.Parse(LoadText(), baseUrl);
 }
-
-internal sealed record SeedPage(string Key, string UrlPattern, string Title, string Purpose);
-
-internal sealed record SeedFeature(
-    string Name, IReadOnlyList<string> PageKeys, string Description, IReadOnlyList<string> TalkingPoints, int Priority);
-
-internal sealed record SeedPlaybook(
-    string Key, string Intent, IReadOnlyList<string> TriggerPhrases, JsonArray Steps, JsonObject SuccessCheck);

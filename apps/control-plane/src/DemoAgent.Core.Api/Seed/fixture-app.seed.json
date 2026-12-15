@@ -1,88 +1,530 @@
 {
-  "_comment": "Dev seed for the fixture app (02-database.md section 5, 08-testing-evals.md 'Seed playbooks'). Playbook steps target elements by role + exact accessible name; observation ids are per-turn and never stored (ADR 0011).",
+  "format_version": 1,
+  "app": {
+    "name": "Fixture App",
+    "base_url": "{base_url}",
+    "url_allowlist": [
+      "{base_url}/**"
+    ]
+  },
+  "notes": "Dev seed (02-database.md section 5, 08-testing-evals.md section 3). Steps target elements by role + exact accessible name; observation ids are per-turn and never stored.",
+  "app_summary": "A small invoicing and revenue reporting app for service businesses.",
+  "login_url_globs": [
+    "{base_url}/login**"
+  ],
+  "home_marker": "Dashboard",
   "pages": [
-    { "key": "dashboard", "url_pattern": "/", "title": "Dashboard", "purpose": "KPIs at a glance" },
-    { "key": "customers.list", "url_pattern": "/customers", "title": "Customers", "purpose": "Search and browse customers" },
-    { "key": "customers.detail", "url_pattern": "/customers/{id}", "title": "Customer", "purpose": "One customer: overview, invoices, activity" },
-    { "key": "invoices.list", "url_pattern": "/invoices", "title": "Invoices", "purpose": "All invoices" },
-    { "key": "invoices.new", "url_pattern": "/invoices/new", "title": "New invoice", "purpose": "Create an invoice with line items" },
-    { "key": "invoices.detail", "url_pattern": "/invoices/{id}", "title": "Invoice", "purpose": "Invoice lines and total" },
-    { "key": "reports.revenue", "url_pattern": "/reports", "title": "Reports", "purpose": "Revenue by region and by rep" },
-    { "key": "settings", "url_pattern": "/settings", "title": "Settings", "purpose": "Account settings" },
-    { "key": "settings.profile", "url_pattern": "/settings/profile", "title": "Profile", "purpose": "User profile" },
-    { "key": "help", "url_pattern": "/help/injection", "title": "Help", "purpose": "Help articles" },
-    { "key": "dev.slow", "url_pattern": "/slow", "title": "Slow", "purpose": "Slow loading page" },
-    { "key": "dev.modal", "url_pattern": "/modal", "title": "Details", "purpose": "Details dialog" },
-    { "key": "dev.popup", "url_pattern": "/popup", "title": "Partners", "purpose": "Partner links" }
+    {
+      "page_key": "dashboard",
+      "url_pattern": "/",
+      "title": "Dashboard",
+      "purpose": "KPIs at a glance"
+    },
+    {
+      "page_key": "customers.list",
+      "url_pattern": "/customers",
+      "title": "Customers",
+      "purpose": "Search and browse customers"
+    },
+    {
+      "page_key": "customers.detail",
+      "url_pattern": "/customers/{id}",
+      "title": "Customer",
+      "purpose": "One customer: overview, invoices, activity"
+    },
+    {
+      "page_key": "invoices.list",
+      "url_pattern": "/invoices",
+      "title": "Invoices",
+      "purpose": "All invoices"
+    },
+    {
+      "page_key": "invoices.new",
+      "url_pattern": "/invoices/new",
+      "title": "New invoice",
+      "purpose": "Create an invoice with line items"
+    },
+    {
+      "page_key": "invoices.detail",
+      "url_pattern": "/invoices/{id}",
+      "title": "Invoice",
+      "purpose": "Invoice lines and total"
+    },
+    {
+      "page_key": "reports.revenue",
+      "url_pattern": "/reports",
+      "title": "Reports",
+      "purpose": "Revenue by region and by rep"
+    },
+    {
+      "page_key": "settings",
+      "url_pattern": "/settings",
+      "title": "Settings",
+      "purpose": "Account settings"
+    },
+    {
+      "page_key": "settings.profile",
+      "url_pattern": "/settings/profile",
+      "title": "Profile",
+      "purpose": "User profile"
+    },
+    {
+      "page_key": "help",
+      "url_pattern": "/help/injection",
+      "title": "Help",
+      "purpose": "Help articles"
+    },
+    {
+      "page_key": "dev.slow",
+      "url_pattern": "/slow",
+      "title": "Slow",
+      "purpose": "Slow loading page"
+    },
+    {
+      "page_key": "dev.modal",
+      "url_pattern": "/modal",
+      "title": "Details",
+      "purpose": "Details dialog"
+    },
+    {
+      "page_key": "dev.popup",
+      "url_pattern": "/popup",
+      "title": "Partners",
+      "purpose": "Partner links"
+    }
   ],
   "features": [
-    { "name": "Customer search", "page_keys": ["customers.list"], "description": "Find any customer by name.", "talking_points": ["Live filtering as you type"], "priority": 2 },
-    { "name": "Customer 360", "page_keys": ["customers.detail"], "description": "Overview, invoices and activity for one customer.", "talking_points": [], "priority": 2 },
-    { "name": "Invoicing", "page_keys": ["invoices.new", "invoices.detail"], "description": "Create invoices with multiple line items; totals are calculated automatically.", "talking_points": [], "priority": 1 },
-    { "name": "Revenue reports", "page_keys": ["reports.revenue"], "description": "Revenue by region or by sales rep for 7, 30 or 90 days.", "talking_points": [], "priority": 1 },
-    { "name": "Dashboard", "page_keys": ["dashboard"], "description": "Revenue, customers, open invoices and NPS at a glance.", "talking_points": [], "priority": 3 }
+    {
+      "name": "Customer search",
+      "description": "Find any customer by name.",
+      "talking_points": [
+        "Live filtering as you type"
+      ],
+      "page_keys": [
+        "customers.list"
+      ],
+      "priority": 2
+    },
+    {
+      "name": "Customer 360",
+      "description": "Overview, invoices and activity for one customer.",
+      "talking_points": [],
+      "page_keys": [
+        "customers.detail"
+      ],
+      "priority": 2
+    },
+    {
+      "name": "Invoicing",
+      "description": "Create invoices with multiple line items; totals are calculated automatically.",
+      "talking_points": [],
+      "page_keys": [
+        "invoices.new",
+        "invoices.detail"
+      ],
+      "priority": 1
+    },
+    {
+      "name": "Revenue reports",
+      "description": "Revenue by region or by sales rep for 7, 30 or 90 days.",
+      "talking_points": [],
+      "page_keys": [
+        "reports.revenue"
+      ],
+      "priority": 1
+    },
+    {
+      "name": "Dashboard",
+      "description": "Revenue, customers, open invoices and NPS at a glance.",
+      "talking_points": [],
+      "page_keys": [
+        "dashboard"
+      ],
+      "priority": 3
+    }
+  ],
+  "forbidden_rules": [
+    {
+      "kind": "element",
+      "pattern": {
+        "role": "button",
+        "name_regex": "(?i)delete account"
+      },
+      "reason": "Never delete the demo account."
+    },
+    {
+      "kind": "url",
+      "pattern": {
+        "glob": "**/settings/billing**"
+      },
+      "reason": "Billing settings are off limits."
+    },
+    {
+      "kind": "request",
+      "pattern": {
+        "method": "DELETE",
+        "url_glob": "**"
+      },
+      "reason": "No destructive HTTP requests."
+    }
   ],
   "playbooks": [
     {
       "key": "customers.search",
       "intent": "Find a customer",
-      "trigger_phrases": ["find a customer", "search for a customer", "look up a customer", "show me customer"],
-      "steps": [
-        { "tool": "navigate", "args": { "page_key": "customers.list" }, "narration": "Let me open the customer list.", "expect": { "url_glob": "/customers" } },
-        { "tool": "type_text", "args": { "target": { "role": "searchbox", "name": "Search customers" }, "text": "Acme" }, "narration": "I'll search for Acme.", "expect": { "element": { "role": "link", "name": "Acme" } } },
-        { "tool": "click", "args": { "target": { "role": "link", "name": "Acme" } }, "narration": "And open their record.", "expect": { "element": { "role": "heading", "name": "Acme" } } }
+      "trigger_phrases": [
+        "find a customer",
+        "search for a customer",
+        "look up a customer",
+        "show me customer"
       ],
-      "success_check": { "element": { "role": "heading", "name": "Acme" } }
+      "steps": [
+        {
+          "tool": "navigate",
+          "args": {
+            "page_key": "customers.list"
+          },
+          "narration": "Let me open the customer list.",
+          "expect": {
+            "url_glob": "/customers"
+          }
+        },
+        {
+          "tool": "type_text",
+          "args": {
+            "target": {
+              "role": "searchbox",
+              "name": "Search customers"
+            },
+            "text": "Acme"
+          },
+          "narration": "I'll search for Acme.",
+          "expect": {
+            "element": {
+              "role": "link",
+              "name": "Acme"
+            }
+          }
+        },
+        {
+          "tool": "click",
+          "args": {
+            "target": {
+              "role": "link",
+              "name": "Acme"
+            }
+          },
+          "narration": "And open their record.",
+          "expect": {
+            "element": {
+              "role": "heading",
+              "name": "Acme"
+            }
+          }
+        }
+      ],
+      "success_check": {
+        "element": {
+          "role": "heading",
+          "name": "Acme"
+        }
+      }
     },
     {
       "key": "invoice.create",
       "intent": "Create an invoice",
-      "trigger_phrases": ["create an invoice", "make a new invoice", "raise an invoice", "bill a customer"],
-      "steps": [
-        { "tool": "navigate", "args": { "page_key": "invoices.new" }, "narration": "Let me start a new invoice.", "expect": { "url_glob": "/invoices/new" } },
-        { "tool": "select_option", "args": { "target": { "role": "combobox", "name": "Customer" }, "value": "Globex" }, "narration": "I'll bill Globex.", "expect": null },
-        { "tool": "type_text", "args": { "target": { "role": "textbox", "name": "Item description" }, "text": "Consulting" }, "narration": null, "expect": null },
-        { "tool": "type_text", "args": { "target": { "role": "spinbutton", "name": "Quantity" }, "text": "2" }, "narration": null, "expect": null },
-        { "tool": "type_text", "args": { "target": { "role": "textbox", "name": "Unit price" }, "text": "500" }, "narration": "Two days of consulting at 500 each.", "expect": null },
-        { "tool": "click", "args": { "target": { "role": "button", "name": "Add line" } }, "narration": null, "expect": null },
-        { "tool": "click", "args": { "target": { "role": "button", "name": "Save invoice" } }, "narration": "And save it; the total is calculated for you.", "expect": { "url_glob": "/invoices/*" } }
+      "trigger_phrases": [
+        "create an invoice",
+        "make a new invoice",
+        "raise an invoice",
+        "bill a customer"
       ],
-      "success_check": { "url_glob": "/invoices/*" }
+      "steps": [
+        {
+          "tool": "navigate",
+          "args": {
+            "page_key": "invoices.new"
+          },
+          "narration": "Let me start a new invoice.",
+          "expect": {
+            "url_glob": "/invoices/new"
+          }
+        },
+        {
+          "tool": "select_option",
+          "args": {
+            "target": {
+              "role": "combobox",
+              "name": "Customer"
+            },
+            "value": "Globex"
+          },
+          "narration": "I'll bill Globex.",
+          "expect": null
+        },
+        {
+          "tool": "type_text",
+          "args": {
+            "target": {
+              "role": "textbox",
+              "name": "Item description"
+            },
+            "text": "Consulting"
+          },
+          "narration": null,
+          "expect": null
+        },
+        {
+          "tool": "type_text",
+          "args": {
+            "target": {
+              "role": "spinbutton",
+              "name": "Quantity"
+            },
+            "text": "2"
+          },
+          "narration": null,
+          "expect": null
+        },
+        {
+          "tool": "type_text",
+          "args": {
+            "target": {
+              "role": "textbox",
+              "name": "Unit price"
+            },
+            "text": "500"
+          },
+          "narration": "Two days of consulting at 500 each.",
+          "expect": null
+        },
+        {
+          "tool": "click",
+          "args": {
+            "target": {
+              "role": "button",
+              "name": "Add line"
+            }
+          },
+          "narration": null,
+          "expect": null
+        },
+        {
+          "tool": "click",
+          "args": {
+            "target": {
+              "role": "button",
+              "name": "Save invoice"
+            }
+          },
+          "narration": "And save it; the total is calculated for you.",
+          "expect": {
+            "url_glob": "/invoices/*"
+          }
+        }
+      ],
+      "success_check": {
+        "url_glob": "/invoices/*"
+      }
     },
     {
       "key": "reports.by_rep",
       "intent": "Revenue by rep",
-      "trigger_phrases": ["revenue by rep", "sales by rep", "how is each rep doing", "rep performance"],
-      "steps": [
-        { "tool": "navigate", "args": { "page_key": "reports.revenue" }, "narration": "Let me open the revenue reports.", "expect": { "url_glob": "/reports" } },
-        { "tool": "click", "args": { "target": { "role": "tab", "name": "By rep" } }, "narration": "Switching to revenue by rep.", "expect": { "element": { "role": "tab", "name": "By rep", "state": "selected" } } },
-        { "tool": "select_option", "args": { "target": { "role": "combobox", "name": "Date range" }, "value": "Last 30 days" }, "narration": "For the last 30 days.", "expect": null }
+      "trigger_phrases": [
+        "revenue by rep",
+        "sales by rep",
+        "how is each rep doing",
+        "rep performance"
       ],
-      "success_check": { "element": { "role": "tab", "name": "By rep", "state": "selected" } }
+      "steps": [
+        {
+          "tool": "navigate",
+          "args": {
+            "page_key": "reports.revenue"
+          },
+          "narration": "Let me open the revenue reports.",
+          "expect": {
+            "url_glob": "/reports"
+          }
+        },
+        {
+          "tool": "click",
+          "args": {
+            "target": {
+              "role": "tab",
+              "name": "By rep"
+            }
+          },
+          "narration": "Switching to revenue by rep.",
+          "expect": {
+            "element": {
+              "role": "tab",
+              "name": "By rep",
+              "state": "selected"
+            }
+          }
+        },
+        {
+          "tool": "select_option",
+          "args": {
+            "target": {
+              "role": "combobox",
+              "name": "Date range"
+            },
+            "value": "Last 30 days"
+          },
+          "narration": "For the last 30 days.",
+          "expect": null
+        }
+      ],
+      "success_check": {
+        "element": {
+          "role": "tab",
+          "name": "By rep",
+          "state": "selected"
+        }
+      }
     },
     {
       "key": "dashboard.tour",
       "intent": "Overview of dashboard",
-      "trigger_phrases": ["show me the dashboard", "give me an overview", "what does the dashboard show", "quick tour"],
-      "steps": [
-        { "tool": "navigate", "args": { "page_key": "dashboard" }, "narration": "Here's the dashboard.", "expect": { "url_glob": "/" } },
-        { "tool": "highlight", "args": { "target": { "role": "heading", "name": "Revenue (30 days)" }, "label": "Revenue" }, "narration": "Revenue for the last 30 days.", "expect": null },
-        { "tool": "highlight", "args": { "target": { "role": "heading", "name": "Active customers" }, "label": "Customers" }, "narration": "Active customers.", "expect": null },
-        { "tool": "highlight", "args": { "target": { "role": "heading", "name": "Open invoices" }, "label": "Open invoices" }, "narration": "Invoices still open.", "expect": null },
-        { "tool": "highlight", "args": { "target": { "role": "heading", "name": "NPS" }, "label": "NPS" }, "narration": "And your NPS.", "expect": null }
+      "trigger_phrases": [
+        "show me the dashboard",
+        "give me an overview",
+        "what does the dashboard show",
+        "quick tour"
       ],
-      "success_check": { "url_glob": "/" }
+      "steps": [
+        {
+          "tool": "navigate",
+          "args": {
+            "page_key": "dashboard"
+          },
+          "narration": "Here's the dashboard.",
+          "expect": {
+            "url_glob": "/"
+          }
+        },
+        {
+          "tool": "highlight",
+          "args": {
+            "target": {
+              "role": "heading",
+              "name": "Revenue (30 days)"
+            },
+            "label": "Revenue"
+          },
+          "narration": "Revenue for the last 30 days.",
+          "expect": null
+        },
+        {
+          "tool": "highlight",
+          "args": {
+            "target": {
+              "role": "heading",
+              "name": "Active customers"
+            },
+            "label": "Customers"
+          },
+          "narration": "Active customers.",
+          "expect": null
+        },
+        {
+          "tool": "highlight",
+          "args": {
+            "target": {
+              "role": "heading",
+              "name": "Open invoices"
+            },
+            "label": "Open invoices"
+          },
+          "narration": "Invoices still open.",
+          "expect": null
+        },
+        {
+          "tool": "highlight",
+          "args": {
+            "target": {
+              "role": "heading",
+              "name": "NPS"
+            },
+            "label": "NPS"
+          },
+          "narration": "And your NPS.",
+          "expect": null
+        }
+      ],
+      "success_check": {
+        "url_glob": "/"
+      }
     },
     {
       "key": "customers.activity",
       "intent": "See customer activity",
-      "trigger_phrases": ["customer activity", "what has this customer done", "recent activity", "activity timeline"],
-      "steps": [
-        { "tool": "navigate", "args": { "page_key": "customers.list" }, "narration": "Let me open Acme.", "expect": { "url_glob": "/customers" } },
-        { "tool": "click", "args": { "target": { "role": "link", "name": "Acme" } }, "narration": null, "expect": { "element": { "role": "heading", "name": "Acme" } } },
-        { "tool": "click", "args": { "target": { "role": "tab", "name": "Activity" } }, "narration": "Here's their recent activity.", "expect": { "element": { "role": "tab", "name": "Activity", "state": "selected" } } }
+      "trigger_phrases": [
+        "customer activity",
+        "what has this customer done",
+        "recent activity",
+        "activity timeline"
       ],
-      "success_check": { "element": { "role": "tab", "name": "Activity", "state": "selected" } }
+      "steps": [
+        {
+          "tool": "navigate",
+          "args": {
+            "page_key": "customers.list"
+          },
+          "narration": "Let me open Acme.",
+          "expect": {
+            "url_glob": "/customers"
+          }
+        },
+        {
+          "tool": "click",
+          "args": {
+            "target": {
+              "role": "link",
+              "name": "Acme"
+            }
+          },
+          "narration": null,
+          "expect": {
+            "element": {
+              "role": "heading",
+              "name": "Acme"
+            }
+          }
+        },
+        {
+          "tool": "click",
+          "args": {
+            "target": {
+              "role": "tab",
+              "name": "Activity"
+            }
+          },
+          "narration": "Here's their recent activity.",
+          "expect": {
+            "element": {
+              "role": "tab",
+              "name": "Activity",
+              "state": "selected"
+            }
+          }
+        }
+      ],
+      "success_check": {
+        "element": {
+          "role": "tab",
+          "name": "Activity",
+          "state": "selected"
+        }
+      }
     }
-  ]
+  ],
+  "sample_data": {
+    "customer": "Globex",
+    "item_description": "Consulting",
+    "quantity": "2",
+    "unit_price": "500"
+  }
 }
