@@ -15,9 +15,11 @@ namespace DemoAgent.Core.Api.Messaging;
 /// <see cref="LateGrace"/> ago (the final batch can arrive after SessionCompleted), only events of that session, and at
 /// most <see cref="MaxEventsPerSession"/> per session. Redelivered batches are idempotent: event ids are kept,
 /// duplicates are skipped. The broker publisher is trusted for the tenant/session pair (ADR 0015, HUMAN-TODO item 21).
+/// Stored events also feed the session metrics (<see cref="SessionEventMetrics"/>, ADR 0022); a redelivered batch of
+/// which some events were already stored is not counted again.
 /// </summary>
 public sealed partial class SessionEventBatchHandler(DemoAgentDb db, TenantContext tenant, SessionEventPartitions partitions,
-    ILogger<SessionEventBatchHandler> logger) : IMessageHandler<SessionEventBatch>
+    ILogger<SessionEventBatchHandler> logger, SessionEventMetrics? metrics = null) : IMessageHandler<SessionEventBatch>
 {
     public const int MaxEventsPerSession = 20_000;
     public static readonly TimeSpan LateGrace = TimeSpan.FromMinutes(15);
@@ -38,7 +40,7 @@ public sealed partial class SessionEventBatchHandler(DemoAgentDb db, TenantConte
 
         tenant.Set(message.TenantId);
         var session = await db.Sessions.AsNoTracking().Where(s => s.Id == message.SessionId)
-            .Select(s => new { s.Status, s.RequestedAt, s.EndedAt }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+            .Select(s => new { s.Status, s.RequestedAt, s.EndedAt, s.AppId, s.Channel }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
         var now = DateTimeOffset.UtcNow;
         if (session is null)
         {
@@ -68,7 +70,11 @@ public sealed partial class SessionEventBatchHandler(DemoAgentDb db, TenantConte
 
         if (rows.Count > 0)
         {
-            await InsertAsync(message.TenantId, message.SessionId, rows, ct).ConfigureAwait(false);
+            var inserted = await InsertAsync(message.TenantId, message.SessionId, rows, ct).ConfigureAwait(false);
+            if (inserted == rows.Count)
+            {
+                metrics?.Record(rows, message.TenantId, session.AppId, session.Channel);
+            }
         }
     }
 
@@ -79,7 +85,7 @@ public sealed partial class SessionEventBatchHandler(DemoAgentDb db, TenantConte
         && (e.TurnId?.Length ?? 0) <= MaxTextLength && (e.TraceId?.Length ?? 0) <= MaxTextLength
         && e.LatencyMs is null or (>= 0 and <= 3_600_000);
 
-    private async Task InsertAsync(Guid tenantId, Guid sessionId, List<SessionEvent> rows, CancellationToken ct)
+    private async Task<int> InsertAsync(Guid tenantId, Guid sessionId, List<SessionEvent> rows, CancellationToken ct)
     {
         const string Sql = """
             INSERT INTO core.session_events (id, tenant_id, session_id, turn_id, ts, type, actor, payload, latency_ms, trace_id)
@@ -115,6 +121,7 @@ public sealed partial class SessionEventBatchHandler(DemoAgentDb db, TenantConte
         }
 
         LogStored(sessionId, inserted, rows.Count);
+        return inserted;
     }
 
     private static NpgsqlParameter Copy(NpgsqlParameter p) => p.Clone();

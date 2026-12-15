@@ -244,6 +244,24 @@ public sealed class OrchestratorUnitTests : IDisposable
     }
 
     [Fact]
+    public async Task Heartbeats_record_worker_load_for_the_orchestrators_region()
+    {
+        using var metrics = Metrics();
+        using var cpu = new MetricCollector<double>(_services.GetRequiredService<IMeterFactory>(), OrchestratorMetrics.MeterName,
+            "worker_cpu_pct");
+        using var mem = new MetricCollector<double>(_services.GetRequiredService<IMeterFactory>(), OrchestratorMetrics.MeterName,
+            "worker_mem_mb");
+        var handler = new HeartbeatHandler(_sessions, _pool, MsOptions.Create(Options()), NullLogger<HeartbeatHandler>.Instance, metrics);
+        await handler.HandleAsync(Heartbeat(WorkerHeartbeatState.Ready, null), default);
+        metrics.RecordWorkerLoad("in", "busy", double.NaN, 1e9);
+
+        var first = cpu.GetMeasurementSnapshot()[0];
+        Assert.Equal((1.0, "in", "ready"), (first.Value, first.Tags["region"], first.Tags["state"]));
+        Assert.Equal([100.0, 1_000_000.0], mem.GetMeasurementSnapshot().Select(m => m.Value));
+        Assert.Equal(0, cpu.GetMeasurementSnapshot()[1].Value);
+    }
+
+    [Fact]
     public async Task Completion_is_recorded_for_the_assigned_worker_and_the_assignment_dropped()
     {
         var session = Guid.CreateVersion7();

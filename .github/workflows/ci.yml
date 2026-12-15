@@ -22,7 +22,7 @@ jobs:
         with:
           filters: |
             contracts: ['packages/contracts/**']
-            worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**']
+            worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**', 'infra/**']
             control_plane: ['apps/control-plane/**', 'packages/contracts/**']
             web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**']
 
