@@ -7,6 +7,7 @@ forbidden request rules get a local 403, new tabs outside the allowlist are clos
 from __future__ import annotations
 
 import contextlib
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -76,9 +77,20 @@ class BrowserRuntime:
             raise RuntimeError("browser runtime not started")
         return self._page
 
-    async def start(self, headless: bool = True) -> Page:
+    async def start(self, headless: bool = True, display: str | None = None) -> Page:
+        """`display`: an X display (Xvfb) to run Chromium headed on, for the x11grab source (ADR 0003)."""
         self._pw = await async_playwright().start()
-        self._browser = await self._pw.chromium.launch(headless=headless, args=list(LAUNCH_ARGS))
+        if display is None:
+            self._browser = await self._pw.chromium.launch(headless=headless, args=list(LAUNCH_ARGS))
+        else:
+            from demo_agent.browser.screencast import xvfb_launch_args
+
+            size = (self._map.viewport_width, self._map.viewport_height)
+            self._browser = await self._pw.chromium.launch(
+                headless=False,
+                args=[*LAUNCH_ARGS, *xvfb_launch_args(*size)],
+                env={**os.environ, "DISPLAY": display},
+            )
         self._context = await self._browser.new_context(
             viewport={"width": self._map.viewport_width, "height": self._map.viewport_height},
             accept_downloads=False,

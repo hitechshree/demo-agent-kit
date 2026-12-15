@@ -20,7 +20,6 @@ import os
 import sys
 import time
 import wave
-from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,6 +31,7 @@ from livekit.agents.voice.events import ConversationItemAddedEvent, MetricsColle
 from livekit.plugins import silero
 
 from demo_agent.providers.llm import build_provider
+from demo_agent.spikes.stats import percentile
 from demo_agent.spikes.voice_agent import metrics_payload, room_overrides, voice_instructions
 from demo_agent.spikes.voice_prompts import BARGE_IN, BUYER_VOICES, PROMPTS
 from demo_agent.voice.loopback import (
@@ -106,15 +106,6 @@ def read_wav(path: Path) -> tuple[bytes, int]:
         if wav.getnchannels() != 1 or wav.getsampwidth() != 2:
             raise ValueError(f"{path.name}: expected mono PCM16")
         return wav.readframes(wav.getnframes()), wav.getframerate()
-
-
-def percentile(values: Sequence[float], q: float) -> float | None:
-    if not values:
-        return None
-    ordered = sorted(values)
-    k = (len(ordered) - 1) * q
-    lo, hi = int(k), min(int(k) + 1, len(ordered) - 1)
-    return ordered[lo] + (ordered[hi] - ordered[lo]) * (k - lo)
 
 
 # ---------------------------------------------------------------- prompts

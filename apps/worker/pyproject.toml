@@ -10,6 +10,8 @@ dependencies = [
     "livekit-api==2.0.1",
     "livekit-plugins-silero==1.9.3",
     "livekit-plugins-turn-detector==1.9.3",
+    "numpy==2.5.5",
+    "pillow==13.0.0",
     "playwright>=1.66.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
@@ -73,5 +75,5 @@ dev = [
 
 [[tool.mypy.overrides]]
 # Local voice engines (optional extra `local-voice`) ship no type information.
-module = ["faster_whisper.*", "vosk.*", "piper.*", "kokoro_onnx.*", "onnxruntime.*"]
+module = ["faster_whisper.*", "vosk.*", "piper.*", "piper_tts.*", "kokoro_onnx.*", "onnxruntime.*"]
 ignore_missing_imports = true
