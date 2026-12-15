@@ -5,3 +5,5 @@
 *.jpg binary
 *.ico binary
 *.zip binary
+*.wav binary
+*.onnx binary

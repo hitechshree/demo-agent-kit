@@ -15,3 +15,22 @@
   `ghcr.io/soluto/oidc-server-mock:0.8.6`, `ghcr.io/astral-sh/uv:0.13.15`.
 - Tried: Docker Hub API (404 for minio), quay.io API and ghcr.io tags list (401).
 - Next: on a machine with Docker, `docker pull` each; replace any that fail (ADR 0007).
+
+## B-003 WebRTC to a local LiveKit server is blocked on this laptop
+- Seen: 2026-12-15, task 0.6.
+- Windows Firewall is on for the active (Public) network profile and blocks inbound UDP. A WebRTC client and a
+  natively run `livekit-server` 1.14.0 on the same machine could not complete ICE, neither on 127.0.0.1 (clients
+  offer no loopback candidates) nor on the LAN address. Changing the firewall is the machine owner's decision.
+- Impact: the in-room voice test (test bot playing WAVs into a room, `apps/widget/dev/voice-test.html`) cannot
+  run here.
+- Workaround: the same `AgentSession` is measured in-process with a paced microphone and speaker
+  (`voice/loopback.py`, ADR 0002 decision 8). WebRTC transport time is not in those numbers.
+- Next: HUMAN-TODO.md item 10.
+
+## B-004 Barge-in target conflicts with the turn-taking settings
+- Seen: 2026-12-15, task 0.6.
+- prompts/phase-0-spikes.md task 0.6 asks that agent audio "stops within 300 ms of buyer speech", while
+  docs/build/04-worker.md section 10 sets `min_interruption_duration` 0.5 s (plus at least 1 word): by
+  design the agent keeps talking for at least 500 ms of buyer speech, so 300 ms from speech start cannot be met.
+- Decision: follow section 10 (it avoids cutting off on coughs and "mm-hm"). docs/spikes/voice.md reports both
+  "speech start -> audio stopped" and that time minus the 0.5 s gate. A human should confirm which target is meant.

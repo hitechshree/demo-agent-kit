@@ -24,3 +24,19 @@
    (`node apps/fixture-app/src/main.ts`), and update docs/spikes/browser.md.
 9. **Ollama was installed on this laptop** (winget, user scope) with models qwen3:4b-instruct, llama3.2:3b and qwen3:4b
    (about 7 GB in `%USERPROFILE%\.ollama`), plus Playwright's Chromium. Remove them if your IT policy requires it.
+10. **Run the in-room voice test on a machine whose firewall allows WebRTC** (the Linux VM from item 1, or this
+    laptop on a Private network profile with LiveKit's UDP ports allowed, BLOCKERS.md B-003). Steps from
+    `apps/worker`, with `.env` loaded: `../../infra/livekit/run-local.sh <path-to-livekit-server>`, then
+    `uv run --extra local-voice python -m demo_agent.spikes.voice_agent dev`, then
+    `uv run python -m demo_agent.spikes.voice_test_server` and open http://127.0.0.1:8090/ to talk to the agent with
+    live captions and the latency table. Compare with the in-process numbers in docs/spikes/voice.md.
+11. **Confirm the barge-in target** (BLOCKERS.md B-004): 300 ms from buyer speech, or the 0.5 s minimum
+    interruption duration from 04-worker.md section 10.
+12. **Voice models and tools installed on this laptop for task 0.6**: LiveKit server 1.14.0 in
+    `%USERPROFILE%\.livekit` (SHA-256 checked), and about 1.3 GB of STT/TTS models in
+    `%USERPROFILE%\.cache\demo-agent\models` (faster-whisper base/small, Vosk small en/hi, Piper en/hi, Kokoro int8),
+    all checksum-pinned in `demo_agent/voice/models.py`, plus LiveKit's turn-detector model in the Hugging Face cache.
+    Remove them if your IT policy requires it.
+13. **Re-run the voice spike with vendor keys** (streaming STT such as Deepgram, a fast LLM, streaming TTS) and choose the
+    production providers: in local mode the 3-4B CPU LLM alone takes several seconds to the first sentence
+    (docs/spikes/voice.md), so the p50 <= 1.2 s target can only be judged with real providers.
