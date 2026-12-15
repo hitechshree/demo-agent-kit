@@ -11,4 +11,7 @@ internal sealed record IngestionLimits
     public long MaxFileBytes { get; init; } = 50L * 1024 * 1024;
 
     public int MaxPagesCap { get; init; } = 5000;
+
+    /// <summary>Total bytes one crawl may download; the crawl stops (keeping what it read) when it is reached.</summary>
+    public long MaxCrawlBytes { get; init; } = 200L * 1024 * 1024;
 }

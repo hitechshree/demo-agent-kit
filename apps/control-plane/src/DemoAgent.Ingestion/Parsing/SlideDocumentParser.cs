@@ -20,6 +20,11 @@ internal static class SlideDocumentParser
         var number = 0;
         foreach (var slideId in part?.Presentation?.SlideIdList?.Elements<SlideId>() ?? [])
         {
+            if (builder.IsFull)
+            {
+                break;
+            }
+
             ct.ThrowIfCancellationRequested();
             number++;
             if (slideId.RelationshipId?.Value is not { } rel || part!.GetPartById(rel) is not SlidePart slide)

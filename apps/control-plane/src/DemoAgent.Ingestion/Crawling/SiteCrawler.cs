@@ -11,7 +11,7 @@ namespace DemoAgent.Ingestion.Crawling;
 /// </summary>
 internal sealed class SiteCrawler(IResourceFetcher fetcher)
 {
-    public async Task<CrawlResult> CrawlAsync(Uri start, CrawlScope scope, int maxPages, CancellationToken ct)
+    public async Task<CrawlResult> CrawlAsync(Uri start, CrawlScope scope, int maxPages, long maxBytes, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(scope);
@@ -21,13 +21,15 @@ internal sealed class SiteCrawler(IResourceFetcher fetcher)
         var failed = 0;
         string? firstError = null;
         var fetched = 0;
-        while (queue.Count > 0 && fetched < maxPages)
+        long bytes = 0;
+        while (queue.Count > 0 && fetched < maxPages && bytes < maxBytes)
         {
             var uri = queue.Dequeue();
             fetched++;
             try
             {
                 var resource = await fetcher.FetchAsync(uri, scope.SameOrigin, ct).ConfigureAwait(false);
+                bytes += resource.Body.Length;
                 var (document, links) = Read(resource, ct);
                 if (document.Sections.Count > 0)
                 {

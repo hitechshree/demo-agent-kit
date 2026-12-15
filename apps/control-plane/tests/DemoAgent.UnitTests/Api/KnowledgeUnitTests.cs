@@ -80,6 +80,16 @@ public sealed class KnowledgeUnitTests
     [InlineData("fe80::1", false)]
     [InlineData("ff02::1", false)]
     [InlineData("fd00::1", false)]
+    [InlineData("64:ff9b::a9fe:a9fe", false)]
+    [InlineData("2002:a9fe:a9fe::1", false)]
+    [InlineData("2001:0:4136:e378::1", false)]
+    [InlineData("::a9fe:a9fe", false)]
+    [InlineData("192.0.2.10", false)]
+    [InlineData("198.18.0.1", false)]
+    [InlineData("198.51.100.1", false)]
+    [InlineData("203.0.113.1", false)]
+    [InlineData("192.0.0.170", false)]
+    [InlineData("2606:4700::1111", true)]
     public void Resolved_addresses_are_checked(string address, bool expected) =>
         Assert.Equal(expected, UrlPolicy.IsPublicAddress(IPAddress.Parse(address)));
 }

@@ -30,8 +30,8 @@ internal sealed class DocumentCollector(SiteCrawler crawler, SitemapReader sitem
         var maxPages = Math.Clamp(source.MaxPages, 1, limits.MaxPagesCap);
         return source.Type switch
         {
-            "url" => await crawler.CrawlAsync(start, scope, maxPages, ct).ConfigureAwait(false),
-            "sitemap" => await sitemaps.ReadAsync(start, scope, maxPages, ct).ConfigureAwait(false),
+            "url" => await crawler.CrawlAsync(start, scope, maxPages, limits.MaxCrawlBytes, ct).ConfigureAwait(false),
+            "sitemap" => await sitemaps.ReadAsync(start, scope, maxPages, limits.MaxCrawlBytes, ct).ConfigureAwait(false),
             _ => throw new IngestionException("Unknown source type."),
         };
     }

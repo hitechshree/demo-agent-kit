@@ -173,4 +173,32 @@ public sealed class ParserTests
         var doc = new ParsedDocument("u", "t", [new DocumentSection(["h"], "x")]);
         Assert.Equal("x", doc.Sections[0].Text);
     }
+
+    [Fact]
+    public void Deeply_nested_html_is_cut_off_instead_of_overflowing_the_stack()
+    {
+        var depth = HtmlDocumentParser.MaxDepth * 20;
+        var html = "<body>" + string.Concat(Enumerable.Repeat("<div>", depth)) + "deep" + "<p>top</p>";
+
+        var page = HtmlDocumentParser.Parse(html, new Uri("http://site.test/"));
+
+        Assert.DoesNotContain("deep", string.Concat(page.Document.Sections.Select(s => s.Text)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Office_packages_with_too_many_entries_are_refused_before_parsing()
+    {
+        using var buffer = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            for (var i = 0; i <= 2000; i++)
+            {
+                zip.CreateEntry($"x/{i}.xml");
+            }
+        }
+
+        var error = Assert.Throws<IngestionException>(() =>
+            DocumentParser.Parse(DocumentKind.Docx, buffer.ToArray(), FileUri, "bomb", default));
+        Assert.Equal("The document expands to more data than is allowed.", error.Message);
+    }
 }

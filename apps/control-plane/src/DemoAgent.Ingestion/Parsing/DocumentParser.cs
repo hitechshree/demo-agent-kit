@@ -18,8 +18,8 @@ internal static class DocumentParser
                 DocumentKind.Markdown => MarkdownDocumentParser.Parse(Decode(bytes), uri.OriginalString, title),
                 DocumentKind.Text => TextDocumentParser.Parse(Decode(bytes), uri.OriginalString, title),
                 DocumentKind.Pdf => PdfDocumentParser.Parse(bytes, uri.OriginalString, title, ct),
-                DocumentKind.Docx => WordDocumentParser.Parse(new MemoryStream(bytes, writable: false), uri.OriginalString, title, ct),
-                DocumentKind.Pptx => SlideDocumentParser.Parse(new MemoryStream(bytes, writable: false), uri.OriginalString, title, ct),
+                DocumentKind.Docx => WordDocumentParser.Parse(Checked(bytes), uri.OriginalString, title, ct),
+                DocumentKind.Pptx => SlideDocumentParser.Parse(Checked(bytes), uri.OriginalString, title, ct),
                 _ => throw new IngestionException("Unsupported document type."),
             };
         }
@@ -27,6 +27,12 @@ internal static class DocumentParser
         {
             throw new IngestionException($"The {format.ToString().ToLowerInvariant()} document could not be read.", ex);
         }
+    }
+
+    private static MemoryStream Checked(byte[] bytes)
+    {
+        OpenXmlLimits.CheckPackage(bytes);
+        return new MemoryStream(bytes, writable: false);
     }
 
     /// <summary>UTF-8 (BOM-aware, invalid bytes replaced); pages that declare other charsets are rare enough to accept the loss.</summary>

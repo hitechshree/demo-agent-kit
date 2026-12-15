@@ -32,7 +32,7 @@ internal static class HtmlDocumentParser
         var paragraph = new List<string>();
         if (root is not null)
         {
-            Walk(root, builder, paragraph);
+            Walk(root, builder, paragraph, 0);
         }
 
         builder.Paragraph(string.Join(' ', paragraph));
@@ -46,8 +46,16 @@ internal static class HtmlDocumentParser
             new ParsedDocument(uri.AbsoluteUri, title.Length == 0 ? null : title, builder.Build()), Links(document, uri));
     }
 
-    private static void Walk(INode node, SectionBuilder builder, List<string> paragraph)
+    /// <summary>Elements nested deeper than this are skipped, so hostile nesting cannot overflow the stack.</summary>
+    public const int MaxDepth = 256;
+
+    private static void Walk(INode node, SectionBuilder builder, List<string> paragraph, int depth)
     {
+        if (depth > MaxDepth)
+        {
+            return;
+        }
+
         foreach (var child in node.ChildNodes)
         {
             if (builder.IsFull)
@@ -80,7 +88,7 @@ internal static class HtmlDocumentParser
                 Flush(builder, paragraph);
             }
 
-            Walk(element, builder, paragraph);
+            Walk(element, builder, paragraph, depth + 1);
             if (block)
             {
                 Flush(builder, paragraph);

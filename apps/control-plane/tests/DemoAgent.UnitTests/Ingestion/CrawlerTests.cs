@@ -27,7 +27,7 @@ public sealed class CrawlerTests
         var start = new Uri(Base + "/index.html");
         var scope = new CrawlScope(start, [], ["/private/**"]);
 
-        var result = await new SiteCrawler(fetcher).CrawlAsync(start, scope, 10, default);
+        var result = await new SiteCrawler(fetcher).CrawlAsync(start, scope, 10, long.MaxValue, default);
 
         Assert.Equal<string?>(["Acme Ledger", "Pricing - Acme Ledger", "Security - Acme Ledger"], result.Documents.Select(d => d.Title));
         Assert.Equal(0, result.Failed);
@@ -43,7 +43,7 @@ public sealed class CrawlerTests
             .Add(Base + "/", "text/html", "<main><p>Home</p><a href=\"/a\">a</a><a href=\"/b\">b</a><a href=\"/c\">c</a></main>")
             .Add(Base + "/b", "text/plain", "Plain page b.");
 
-        var result = await new SiteCrawler(fetcher).CrawlAsync(new Uri(Base + "/"), new CrawlScope(new Uri(Base + "/"), [], []), 3, default);
+        var result = await new SiteCrawler(fetcher).CrawlAsync(new Uri(Base + "/"), new CrawlScope(new Uri(Base + "/"), [], []), 3, long.MaxValue, default);
 
         Assert.Equal(3, fetcher.Requested.Count);
         Assert.Equal(2, result.Documents.Count);
@@ -56,7 +56,7 @@ public sealed class CrawlerTests
     {
         var fetcher = new FakeFetcher().Add(Base + "/img", "image/png", [1, 2, 3]);
 
-        var result = await new SiteCrawler(fetcher).CrawlAsync(new Uri(Base + "/img"), new CrawlScope(new Uri(Base + "/img"), [], []), 5, default);
+        var result = await new SiteCrawler(fetcher).CrawlAsync(new Uri(Base + "/img"), new CrawlScope(new Uri(Base + "/img"), [], []), 5, long.MaxValue, default);
 
         Assert.Empty(result.Documents);
         Assert.Equal("Unsupported content type.", result.FirstError);
@@ -70,7 +70,7 @@ public sealed class CrawlerTests
             .Add(Base + "/", "text/html", "<main><p>Home</p><a href=\"/brochure.pdf\">pdf</a></main>")
             .Add(Base + "/brochure.pdf", "application/octet-stream", pdf);
 
-        var result = await new SiteCrawler(fetcher).CrawlAsync(new Uri(Base + "/"), new CrawlScope(new Uri(Base + "/"), [], []), 5, default);
+        var result = await new SiteCrawler(fetcher).CrawlAsync(new Uri(Base + "/"), new CrawlScope(new Uri(Base + "/"), [], []), 5, long.MaxValue, default);
 
         Assert.Contains(result.Documents, d => d.Sections.Any(s => s.Text.Contains("Linked brochure", StringComparison.Ordinal)));
     }
@@ -81,7 +81,7 @@ public sealed class CrawlerTests
         var fetcher = SiteFetcher();
         var sitemap = new Uri(Base + "/sitemap.xml");
 
-        var result = await new SitemapReader(fetcher).ReadAsync(sitemap, new CrawlScope(sitemap, [], []), 10, default);
+        var result = await new SitemapReader(fetcher).ReadAsync(sitemap, new CrawlScope(sitemap, [], []), 10, long.MaxValue, default);
 
         Assert.Equal<string?>(["Pricing - Acme Ledger", "Security - Acme Ledger"], result.Documents.Select(d => d.Title));
         Assert.DoesNotContain(fetcher.Requested, u => u.Host == "elsewhere.example");
@@ -101,7 +101,7 @@ public sealed class CrawlerTests
             .Add(Base + "/p1", "text/plain", "Page one text.");
         var index = new Uri(Base + "/index.xml");
 
-        var result = await new SitemapReader(fetcher).ReadAsync(index, new CrawlScope(index, [], []), 1, default);
+        var result = await new SitemapReader(fetcher).ReadAsync(index, new CrawlScope(index, [], []), 1, long.MaxValue, default);
 
         Assert.Single(result.Documents);
         Assert.Equal(0, result.Failed);
@@ -142,5 +142,28 @@ public sealed class CrawlerTests
         Assert.False(scope.Allows(new Uri("https://site.test/docs/a")));
         Assert.False(scope.Allows(new Uri("http://site.test:8080/docs/a")));
         Assert.False(scope.Allows(new Uri("http://evil.test/docs/a")));
+    }
+
+    [Fact]
+    public async Task Crawl_stops_when_the_byte_budget_is_used()
+    {
+        var fetcher = SiteFetcher();
+        var start = new Uri(Base + "/index.html");
+
+        var result = await new SiteCrawler(fetcher).CrawlAsync(start, new CrawlScope(start, [], []), 10, 1, default);
+
+        Assert.Single(fetcher.Requested);
+        Assert.Single(result.Documents);
+    }
+
+    [Fact]
+    public async Task Sitemap_stops_when_the_byte_budget_is_used()
+    {
+        var fetcher = SiteFetcher();
+        var sitemap = new Uri(Base + "/sitemap.xml");
+
+        var result = await new SitemapReader(fetcher).ReadAsync(sitemap, new CrawlScope(sitemap, [], []), 10, 1, default);
+
+        Assert.Single(result.Documents);
     }
 }

@@ -54,11 +54,14 @@ the worker's `knowledge/rag_client.py`. The schema (02-database.md) already has 
    resolved addresses re-checked at connect time against `UrlPolicy.IsPublicAddress` (DNS rebinding), 15 s per
    request, 5 MB per page (counted after decompression), sequential requests, `max_pages` capped at 5000. Private
    and loopback addresses and plain http are allowed only in local/dev/test (the fixture app on 127.0.0.1).
+   Blocked addresses also cover the IPv4 documentation, benchmarking and IETF ranges and IPv6 forms embedding IPv4
+   (compatible, NAT64, 6to4, Teredo). A crawl stops after 200 MB in total (`IngestionLimits.MaxCrawlBytes`).
    `robots.txt` is not read: tenants register their own sites.
 9. **Parsing.** AngleSharp 1.11.1 (MIT) for HTML (main/article/body; scripts, styles, nav, header, footer, aside,
    forms dropped), PdfPig 0.1.16 (Apache-2.0) one section per page, DocumentFormat.OpenXml 3.5.1 (MIT) for docx
    (Heading1-6/Title styles) and pptx (one section per slide, title placeholder as heading, notes included; parts over
-   20 M characters refused), own parsers for Markdown (ATX headings, fences ignored) and text. Pgvector 0.3.2 (MIT).
+   20 M characters refused), packages over 2000 entries or 100 MB declared uncompressed size refused before opening;
+   HTML nesting deeper than 256 elements is skipped, own parsers for Markdown (ATX headings, fences ignored) and text. Pgvector 0.3.2 (MIT).
    Text per document is capped at 2 M characters, chunks per source at 5000, uploads at 50 MB. Extracted text is
    untrusted (hard rule 5): it is only stored; the worker wraps chunks in `<untrusted_doc>`.
 10. **Chunking.** Chunks never cross a heading; within a section, paragraphs and sentences are packed to about 500

@@ -14,7 +14,7 @@ internal sealed class SitemapReader(IResourceFetcher fetcher)
     public const int MaxSitemaps = 10;
     private const string Namespace = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
-    public async Task<CrawlResult> ReadAsync(Uri sitemap, CrawlScope scope, int maxPages, CancellationToken ct)
+    public async Task<CrawlResult> ReadAsync(Uri sitemap, CrawlScope scope, int maxPages, long maxBytes, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(sitemap);
         ArgumentNullException.ThrowIfNull(scope);
@@ -22,11 +22,18 @@ internal sealed class SitemapReader(IResourceFetcher fetcher)
         var documents = new List<ParsedDocument>();
         var failed = 0;
         string? firstError = null;
+        long bytes = 0;
         foreach (var page in pages)
         {
+            if (bytes >= maxBytes)
+            {
+                break;
+            }
+
             try
             {
                 var resource = await fetcher.FetchAsync(page, scope.SameOrigin, ct).ConfigureAwait(false);
+                bytes += resource.Body.Length;
                 var (document, _) = SiteCrawler.Read(resource, ct);
                 if (document.Sections.Count > 0)
                 {
