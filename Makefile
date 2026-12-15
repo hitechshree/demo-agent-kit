@@ -19,11 +19,17 @@ up: ## Start the local stack (docker compose), migrate and seed
 down: ## Stop the local stack
 	$(COMPOSE) down
 
+# Host-side database commands: .env holds container host names, so these connect to DB_HOST:DB_PORT
+# (local Postgres without Docker: `make migrate DB_PORT=5433`, see infra/scripts/local-postgres.sh).
+DB_HOST ?= localhost
+DB_PORT ?= 5432
+DB_ENV = DB_HOST=$(DB_HOST) DB_PORT=$(DB_PORT) bash infra/scripts/db-env.sh
+
 migrate: ## Apply database migrations
-	dotnet run --project apps/control-plane/src/DemoAgent.Core.Api -- migrate
+	$(DB_ENV) dotnet run --project apps/control-plane/src/DemoAgent.Core.Api -- migrate
 
 seed: ## Load seed data (02-database.md section 5)
-	dotnet run --project apps/control-plane/src/DemoAgent.Core.Api -- seed
+	$(DB_ENV) dotnet run --project apps/control-plane/src/DemoAgent.Core.Api -- seed
 
 contracts: ## Regenerate C# and Python code from JSON Schemas
 	bash packages/contracts/codegen/gen-python.sh

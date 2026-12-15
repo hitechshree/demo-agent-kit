@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DemoAgent.Shared\DemoAgent.Shared.csproj" />
+    <ProjectReference Include="..\..\src\DemoAgent.Core.Api\DemoAgent.Core.Api.csproj" />
   </ItemGroup>
 
 </Project>

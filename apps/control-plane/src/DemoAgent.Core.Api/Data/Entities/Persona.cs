@@ -1,0 +1,23 @@
+using System.Text.Json;
+
+namespace DemoAgent.Core.Api.Data.Entities;
+
+/// <summary>Agent name, voice, tone, languages and qualification questions (core.personas).</summary>
+public sealed class Persona
+{
+    public required Guid Id { get; init; }
+    public required Guid TenantId { get; init; }
+    public required string Name { get; init; }
+    public required string DisplayTitle { get; init; }
+    public string? AvatarRef { get; init; }
+    public required JsonDocument Voice { get; init; }
+    public string[] Languages { get; init; } = ["en"];
+    public string DefaultLanguage { get; init; } = "en";
+    public string Tone { get; init; } = "friendly_professional";
+    public required JsonDocument QualificationFields { get; init; }
+    public string? Greeting { get; init; }
+    public JsonDocument? DisclosureText { get; init; }
+    public string? BookingLink { get; init; }
+    public int MaxMinutes { get; init; } = 30;
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+}
