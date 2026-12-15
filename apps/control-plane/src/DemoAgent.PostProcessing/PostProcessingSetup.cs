@@ -4,12 +4,14 @@ using DemoAgent.PostProcessing.Llm;
 using DemoAgent.PostProcessing.Messaging;
 using DemoAgent.PostProcessing.Sessions;
 using DemoAgent.PostProcessing.Transcripts;
+using DemoAgent.PostProcessing.Metering;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Shared.Secrets;
 using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Telemetry;
+using DemoAgent.Shared.Metering;
 using Npgsql;
 
 namespace DemoAgent.PostProcessing;
@@ -56,6 +58,9 @@ public static class PostProcessingSetup
         services.AddSingleton<BriefGenerator>();
         services.AddSingleton<BriefService>();
         services.AddSingleton<BriefDelivery>();
+        services.AddSingleton(new PlanAllowances(options.PlanMinutesAllowance));
+        services.AddSingleton<IUsageStore, PostgresUsageStore>();
+        services.AddSingleton<UsageMeter>();
 
         services.AddSingleton(sp => new RabbitMqConnection(options.RabbitMqUrl!, "postprocessing",
             sp.GetRequiredService<ILogger<RabbitMqConnection>>()));

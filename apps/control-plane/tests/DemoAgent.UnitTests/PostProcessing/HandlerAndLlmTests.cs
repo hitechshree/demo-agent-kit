@@ -22,7 +22,7 @@ namespace DemoAgent.UnitTests.PostProcessing;
 public sealed class HandlerAndLlmTests
 {
     private sealed record Rig(SessionCompletedHandler Handler, FakeSessionDataStore Store, FakePublisher Publisher, FakeEmailSender Email,
-        FakeSlackNotifier Slack, FakeLlm Llm);
+        FakeSlackNotifier Slack, FakeLlm Llm, FakeUsageStore Usage);
 
     private static Rig Build(FakeLlm llm)
     {
@@ -39,9 +39,10 @@ public sealed class HandlerAndLlmTests
             NullLogger<BriefService>.Instance);
         var metrics = DeliveryTests.Metrics();
         var delivery = new BriefDelivery(email, slack, secrets, metrics, NullLogger<BriefDelivery>.Instance);
-        var handler = new SessionCompletedHandler(store, briefs, delivery, publisher, metrics, options, TimeProvider.System,
-            NullLogger<SessionCompletedHandler>.Instance);
-        return new Rig(handler, store, publisher, email, slack, llm);
+        var usage = new FakeUsageStore();
+        var handler = new SessionCompletedHandler(store, briefs, delivery, UsageMeterTests.Meter(usage, email), publisher, metrics, options,
+            TimeProvider.System, NullLogger<SessionCompletedHandler>.Instance);
+        return new Rig(handler, store, publisher, email, slack, llm, usage);
     }
 
     [Fact]
@@ -51,8 +52,11 @@ public sealed class HandlerAndLlmTests
         var session = PpData.Session(PpData.Conversation());
         rig.Store.Sessions[(session.TenantId, session.SessionId)] = session;
         rig.Store.Targets = new DeliveryTargets(["sales@acme.test"], ["slack/ref"], [Crm_targets.Hubspot]);
+        rig.Usage.EndedSessions[session.SessionId] = 15;
 
         await rig.Handler.HandleAsync(PpData.Completed(session), default);
+
+        Assert.Equal([session.SessionId], rig.Usage.Metered);
 
         var stored = Assert.Single(rig.Store.Briefs.Values);
         Assert.Equal(LeadScore.Hot, stored.LeadScore);
@@ -80,6 +84,7 @@ public sealed class HandlerAndLlmTests
 
         Assert.Empty(rig.Llm.Calls);
         Assert.Empty(rig.Email.Sent);
+        Assert.Equal(1, rig.Usage.MeterCalls);
         Assert.Equal(LeadScore.Warm, Assert.IsType<BriefReady>(Assert.Single(rig.Publisher.Sent).Message).LeadScore);
     }
 
@@ -112,7 +117,7 @@ public sealed class HandlerAndLlmTests
             NullLogger<BriefService>.Instance);
         var handler = new SessionCompletedHandler(racing, briefs,
             new BriefDelivery(rig.Email, rig.Slack, new MemorySecretStore(), DeliveryTests.Metrics(), NullLogger<BriefDelivery>.Instance),
-            rig.Publisher, DeliveryTests.Metrics(), options, TimeProvider.System, NullLogger<SessionCompletedHandler>.Instance);
+            UsageMeterTests.Meter(rig.Usage, rig.Email), rig.Publisher, DeliveryTests.Metrics(), options, TimeProvider.System, NullLogger<SessionCompletedHandler>.Instance);
 
         await handler.HandleAsync(PpData.Completed(session), default);
         Assert.Empty(rig.Publisher.Sent);

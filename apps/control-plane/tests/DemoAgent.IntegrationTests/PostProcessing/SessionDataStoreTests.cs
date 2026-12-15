@@ -18,6 +18,8 @@ using postprocessing::DemoAgent.PostProcessing.Llm;
 using postprocessing::DemoAgent.PostProcessing.Messaging;
 using postprocessing::DemoAgent.PostProcessing.Sessions;
 using postprocessing::DemoAgent.PostProcessing.Transcripts;
+using postprocessing::DemoAgent.PostProcessing.Metering;
+using DemoAgent.Shared.Metering;
 using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace DemoAgent.IntegrationTests.PostProcessing;
@@ -140,6 +142,8 @@ public sealed class SessionDataStoreTests(TwoTenantsFixture fixture) : IClassFix
                 NullLogger<BriefService>.Instance),
             new BriefDelivery(new NoEmail(), new NoSlack(), new FileSecretStore(Path.Combine(Path.GetTempPath(), "none.json")), metrics,
                 NullLogger<BriefDelivery>.Instance),
+            new UsageMeter(new PostgresUsageStore(_app ?? throw new InvalidOperationException("Not initialised.")), new NoEmail(), new PlanAllowances(null), metrics, options, TimeProvider.System,
+                NullLogger<UsageMeter>.Instance),
             publisher, metrics, options, TimeProvider.System, NullLogger<SessionCompletedHandler>.Instance);
 
         var completed = new SessionCompleted(null, id, 0.1, EndReason.Buyer_done, DateTimeOffset.UtcNow, Guid.CreateVersion7(), null, null,
@@ -155,6 +159,8 @@ public sealed class SessionDataStoreTests(TwoTenantsFixture fixture) : IClassFix
         Assert.Empty(await schema.ValidateBriefAsync(body.ToJsonString()));
         Assert.Equal(2, publisher.Count);
         Assert.Single(llm.Calls);
+        // Metered once (600 s = 10 min) although the completion was handled twice.
+        Assert.NotNull(await fixture.Db.ScalarAsync<DateTime?>($"SELECT metered_at FROM core.sessions WHERE id = '{id}'"));
     }
 
     private sealed class ScriptedLlm(string answer) : ILlmClient

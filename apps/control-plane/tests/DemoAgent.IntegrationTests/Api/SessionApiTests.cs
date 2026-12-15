@@ -196,18 +196,36 @@ public sealed class SessionApiTests(ApiFixture api)
     [Fact]
     public async Task Quota_hard_stop_blocks_new_sessions()
     {
+        // The internal plan allows 1000 minutes (ADR 0027); the hard stop is the owner's setting.
+        var owner = api.Client(R.Owner);
+        var now = DateTimeOffset.UtcNow;
         await using (var ops = api.Db.CreateDb(DemoAgent.IntegrationTests.Database.Roles.Ops, tenant: null))
         {
-            var now = DateTimeOffset.UtcNow;
-            ops.UsageMonthly.Add(new UsageMonthly { TenantId = api.TenantA, Month = new DateOnly(now.Year, now.Month, 1), Minutes = 100_000 });
+            ops.UsageMonthly.Add(new UsageMonthly { TenantId = api.TenantA, Month = new DateOnly(now.Year, now.Month, 1), Minutes = 999 });
             await ops.SaveChangesAsync();
-            await ops.Tenants.Where(t => t.Id == api.TenantA).ExecuteUpdateAsync(t => t.SetProperty(x => x.HardStopAtAllowance, true));
         }
 
         try
         {
-            await ApiAssert.Problem(await Widget().PostJson("/v1/sessions", WidgetBody("quota@acme.test")),
+            await ApiAssert.Forbidden(await api.Client(R.Admin).PutJson("/v1/usage/settings", new { hard_stop = true }));
+            var settings = await ApiAssert.Ok(await owner.PutJson("/v1/usage/settings", new { hard_stop = true }));
+            Assert.True(settings.GetProperty("hard_stop").GetBoolean());
+            Assert.False(settings.GetProperty("blocked").GetBoolean());
+            await ApiAssert.Ok(await Widget().PostJson("/v1/sessions", WidgetBody("under-quota@acme.test")), HttpStatusCode.Created);
+
+            await using (var ops = api.Db.CreateDb(DemoAgent.IntegrationTests.Database.Roles.Ops, tenant: null))
+            {
+                await ops.UsageMonthly.Where(u => u.TenantId == api.TenantA).ExecuteUpdateAsync(u => u.SetProperty(x => x.Minutes, 1000m));
+            }
+
+            var problem = await ApiAssert.Problem(await Widget().PostJson("/v1/sessions", WidgetBody("quota@acme.test")),
                 HttpStatusCode.PaymentRequired, "quota_exceeded");
+            Assert.Equal("Tenant has used 1000 of 1000 minutes this month.", problem.GetProperty("detail").GetString());
+            await ApiAssert.Ok(await owner.PutJson("/v1/usage/settings", new { hard_stop = false }));
+            await ApiAssert.Ok(await Widget().PostJson("/v1/sessions", WidgetBody("soft@acme.test")), HttpStatusCode.Created);
+
+            await using var db = api.DbA();
+            Assert.Equal(2, await db.AuditLog.CountAsync(a => a.Action == "usage.hard_stop_changed"));
         }
         finally
         {

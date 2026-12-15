@@ -1370,6 +1370,61 @@
           }
         }
       }
+    },
+    "/v1/usage/current": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/usage/export": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/usage/settings": {
+      "put": {
+        "tags": [
+          "Usage"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsageSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2162,6 +2217,20 @@
           }
         }
       },
+      "UsageSettingsRequest": {
+        "required": [
+          "hard_stop"
+        ],
+        "type": "object",
+        "properties": {
+          "hard_stop": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
       "VoicePreviewRequest": {
         "required": [
           "text",
@@ -2206,6 +2275,9 @@
     },
     {
       "name": "Privacy"
+    },
+    {
+      "name": "Usage"
     }
   ]
 }

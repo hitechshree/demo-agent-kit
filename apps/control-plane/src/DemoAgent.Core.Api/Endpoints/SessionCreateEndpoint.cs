@@ -8,6 +8,7 @@ using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Data.Entities;
 using DemoAgent.Core.Api.Services;
+using DemoAgent.Core.Api.Metering;
 using DemoAgent.Shared.Tenancy;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -67,7 +68,7 @@ internal static partial class SessionCreateEndpoint
 
     private static async Task<IResult> CreateAsync(CreateSessionRequest body, HttpContext http, DemoAgentDb db,
         TenantContext tenant, WidgetKeyResolver widgetKeys, OpsDataSource ops, IWorkerAssigner workers, IpHasher ipHasher,
-        ConcurrencyLimits limits,
+        ConcurrencyLimits limits, UsageQuota quota,
         ILoggerFactory loggers, CancellationToken ct)
     {
         var caller = body.Channel == "widget"
@@ -88,7 +89,7 @@ internal static partial class SessionCreateEndpoint
         var persona = await db.Personas.AsNoTracking().OrderBy(p => p.CreatedAt).FirstOrDefaultAsync(ct).ConfigureAwait(false)
             ?? throw NotReady("The tenant has no persona.");
         var tenantRow = await db.Tenants.AsNoTracking().SingleAsync(t => t.Id == caller.TenantId, ct).ConfigureAwait(false);
-        await CheckQuotaAsync(db, tenantRow, ct).ConfigureAwait(false);
+        await quota.EnsureCanStartAsync(db, tenantRow, ct).ConfigureAwait(false);
         var language = body.Language ?? persona.DefaultLanguage;
         var session = await RecordRequestAsync(http, db, caller, body, app, map, persona, tenantRow, language, ipHasher, limits, ct)
             .ConfigureAwait(false);
@@ -263,24 +264,6 @@ internal static partial class SessionCreateEndpoint
         {
             await db.LinkTokens.Where(l => l.Id == linkId && l.Uses > 0)
                 .ExecuteUpdateAsync(s => s.SetProperty(l => l.Uses, l => l.Uses - 1), ct).ConfigureAwait(false);
-        }
-    }
-
-    private static async Task CheckQuotaAsync(DemoAgentDb db, Tenant tenant, CancellationToken ct)
-    {
-        if (!tenant.HardStopAtAllowance)
-        {
-            return;
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        var month = new DateOnly(now.Year, now.Month, 1);
-        var used = await db.UsageMonthly.Where(u => u.Month == month).Select(u => (decimal?)u.Minutes).FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false) ?? 0m;
-        if (used >= tenant.MonthlyMinutesAllowance)
-        {
-            throw new ApiException(ErrorCodes.QuotaExceeded, 402, "Monthly minutes allowance reached",
-                $"Tenant has used {used:0} of {tenant.MonthlyMinutesAllowance} minutes this month.");
         }
     }
 
