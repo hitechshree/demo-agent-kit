@@ -30,10 +30,10 @@ class WorkerSettings(BaseSettings):
     worker_id: str = ""
     mode: Literal["session", "explore"] = "session"
     worker_state_key: SecretStr = SecretStr("")
-    llm_fast_model: str = "ollama/qwen3:4b"
-    llm_strong_model: str = "ollama/qwen3:4b"
-    llm_classifier_model: str = "ollama/qwen3:4b"
-    llm_fallback_models: str = ""
+    llm_fast_model: str = "ollama/qwen3:4b-instruct"  # local-mode defaults: ADR 0005
+    llm_strong_model: str = "ollama/qwen3:4b-instruct"
+    llm_classifier_model: str = "ollama/qwen3:1.7b"
+    llm_fallback_models: str = "ollama/qwen3:1.7b"
     ollama_base_url: str = "http://127.0.0.1:11434"
     openai_api_key: SecretStr = SecretStr("")
     google_api_key: SecretStr = SecretStr("")
