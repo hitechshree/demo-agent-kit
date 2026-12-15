@@ -14,3 +14,6 @@
    Remove them if not; a VM per item 1 is the intended setup.
 6. **Re-run Phase 0 measurements with real provider keys** once keys are added to `.env` (local-mode numbers are not
    production numbers).
+
+7. **Run `make up` once on a Docker machine** and confirm every container is healthy within 120 s (task 0.3 check,
+   unverified here). Fix any image tag listed in BLOCKERS.md B-002 that fails to pull.

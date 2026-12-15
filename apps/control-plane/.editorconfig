@@ -1,0 +1,3 @@
+[*.cs]
+# DemoAgent.Shared is the namespace mandated by CLAUDE.md; "Shared" is only a VB keyword.
+dotnet_diagnostic.CA1716.severity = none

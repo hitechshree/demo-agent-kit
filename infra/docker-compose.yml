@@ -1,0 +1,260 @@
+# Local stack per docs/build/07-infra-config.md section 1. Run via `make up` (uses ../.env).
+# Image tags are pinned; see docs/adr/0007-local-infra.md for how they were chosen.
+name: demoagent
+
+x-cp-service: &cp-service
+  build:
+    context: ../apps/control-plane
+    dockerfile: Dockerfile
+  env_file: ../.env
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+  volumes:
+    - ../run/secrets:/run/secrets:ro
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health/ready || exit 1"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+    start_period: 10s
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg16
+    environment:
+      POSTGRES_DB: demoagent
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?run infra/scripts/gen_dev_secrets.py}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+      POSTGRES_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?}
+      POSTGRES_OPS_PASSWORD: ${POSTGRES_OPS_PASSWORD:?}
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d demoagent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4.7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3.13.7-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-demoagent}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: >-
+        -rabbitmq_management load_definitions "/etc/rabbitmq/definitions.json"
+    ports: ["5672:5672", "15672:15672"]
+    volumes:
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: ["--dev", "--node-ip", "127.0.0.1", "--bind", "0.0.0.0", "--config", "/etc/livekit.yaml"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?}: ${LIVEKIT_API_SECRET:?}"
+    ports: ["7880:7880", "7881:7881", "50000-50100:50000-50100/udp"]
+    volumes: [./livekit/livekit.yaml:/etc/livekit.yaml:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7880 >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${OBJECT_STORE_KEY:-demoagent}
+      MINIO_ROOT_PASSWORD: ${OBJECT_STORE_SECRET:?}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/ready || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio-init:
+    image: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio: { condition: service_healthy }
+    environment:
+      OBJECT_STORE_KEY: ${OBJECT_STORE_KEY:-demoagent}
+      OBJECT_STORE_SECRET: ${OBJECT_STORE_SECRET:?}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mc alias set local http://minio:9000 "$$OBJECT_STORE_KEY" "$$OBJECT_STORE_SECRET" &&
+        mc mb --ignore-existing local/sessions local/knowledge local/assets
+    restart: "no"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    ports: ["4317:4317", "4318:4318"]
+    volumes: [./otel/collector.yaml:/etc/otelcol/config.yaml:ro]
+    depends_on: [tempo, loki, prometheus]
+
+  tempo:
+    image: grafana/tempo:2.10.11
+    command: ["-config.file=/etc/tempo.yaml"]
+    ports: ["3200:3200"]
+    volumes: [./tempo/tempo.yaml:/etc/tempo.yaml:ro, tempodata:/var/tempo]
+
+  loki:
+    image: grafana/loki:3.7.1
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports: ["3100:3100"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3100/ready | grep -q ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-remote-write-receiver"]
+    ports: ["9090:9090"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+
+  grafana:
+    image: grafana/grafana:13.1.12
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    ports: ["3000:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health | grep -q ok"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  fake-idp:
+    image: ghcr.io/soluto/oidc-server-mock:0.8.6
+    ports: ["8081:8080"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      SERVER_OPTIONS_PATH: /config/server.json
+      CLIENTS_CONFIGURATION_PATH: /config/clients.json
+      API_SCOPES_INLINE: '[{"Name":"demoagent-api"}]'
+      API_RESOURCES_INLINE: '[{"Name":"demoagent-api","Scopes":["demoagent-api"]}]'
+      # Seed users (02-database.md section 5). tenant_id/role claims match `make seed`; password from .env.
+      USERS_CONFIGURATION_INLINE: >-
+        [{"SubjectId":"00000000-0000-7000-8000-0000000000a1","Username":"owner@local.test","Password":"${FAKE_IDP_USER_PASSWORD:?}",
+          "Claims":[{"Type":"email","Value":"owner@local.test"},{"Type":"tenant_id","Value":"00000000-0000-7000-8000-000000000001"},{"Type":"role","Value":"owner"}]},
+         {"SubjectId":"00000000-0000-7000-8000-0000000000a2","Username":"admin@local.test","Password":"${FAKE_IDP_USER_PASSWORD:?}",
+          "Claims":[{"Type":"email","Value":"admin@local.test"},{"Type":"tenant_id","Value":"00000000-0000-7000-8000-000000000001"},{"Type":"role","Value":"admin"}]}]
+    volumes: [./fake-idp:/config:ro]
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports: ["8025:8025", "1025:1025"]
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    ports: ["11434:11434"]
+    volumes: [ollamadata:/root/.ollama]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  fixture-app:
+    build: ../apps/fixture-app
+    environment:
+      FIXTURE_USER: ${FIXTURE_USER:?}
+      FIXTURE_PASS: ${FIXTURE_PASS:?}
+      PORT: "4000"
+    ports: ["4000:4000"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    <<: *cp-service
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Gateway } }
+    ports: ["8080:8080"]
+  core-api:
+    <<: *cp-service
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Core.Api } }
+  orchestrator:
+    <<: *cp-service
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Orchestrator } }
+  meetings:
+    <<: *cp-service
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Meetings } }
+  integrations:
+    <<: *cp-service
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Integrations } }
+  postprocessing:
+    <<: *cp-service
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.PostProcessing } }
+  ingestion:
+    <<: *cp-service
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Ingestion } }
+
+  worker:
+    build: ../apps/worker
+    env_file: ../.env
+    restart: always            # one session per container; it exits after the session (hard rule 6)
+    shm_size: 1gb
+    deploy:
+      replicas: ${WARM_POOL_SIZE:-2}
+    volumes: [../run/secrets:/run/secrets:ro]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-m", "demo_agent.health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Front-end apps join the stack once they exist (Phase 1/2): `docker compose --profile frontend up`.
+  admin-console:
+    profiles: [frontend]
+    build: ../apps/admin-console
+    ports: ["4200:80"]
+  widget-dev:
+    profiles: [frontend]
+    build: { context: ../apps/widget, target: dev }
+    ports: ["5173:5173"]
+  stage:
+    profiles: [frontend]
+    build: ../apps/stage
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  tempodata:
+  ollamadata:
