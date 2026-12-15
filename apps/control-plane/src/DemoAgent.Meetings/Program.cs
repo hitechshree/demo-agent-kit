@@ -1,9 +1,13 @@
+using DemoAgent.Meetings;
 using DemoAgent.Shared.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddDemoAgentHealth();
+builder.Configuration.AddDeploymentEnvironment();
+builder.Services.AddMeetings(builder.Configuration);
 
-var app = builder.Build();
-app.MapDemoAgentHealth();
-
+await using var app = builder.Build();
+app.UseMeetings();
 await app.RunAsync();
+
+/// <summary>Entry point; public for the API tests' WebApplicationFactory.</summary>
+public partial class Program;
