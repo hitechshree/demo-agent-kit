@@ -420,6 +420,53 @@ namespace DemoAgent.Shared.Contracts
     }
 
     /// <summary>
+    /// Core.Api -&gt; Ingestion (queue knowledge.ingest): (re-)ingest one knowledge source. tenant_id comes from the admin's validated JWT.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    public partial record IngestKnowledgeSource
+    {
+        [System.Text.Json.Serialization.JsonConstructor]
+        public IngestKnowledgeSource(System.Guid? @correlationId, System.Guid @messageId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid @sourceId, System.Guid @tenantId)
+        {
+            this.MessageId = @messageId;
+            this.CorrelationId = @correlationId;
+            this.SentAt = @sentAt;
+            this.SchemaVersion = @schemaVersion;
+            this.TenantId = @tenantId;
+            this.SourceId = @sourceId;
+        }
+
+        /// <summary>
+        /// UUIDv7
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("message_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid MessageId { get; }
+
+        /// <summary>
+        /// source_id
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("correlation_id")]
+        public System.Guid? CorrelationId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("sent_at")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.DateTimeOffset SentAt { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("schema_version")]
+        public int SchemaVersion { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("tenant_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid TenantId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("source_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid SourceId { get; }
+
+    }
+
+    /// <summary>
     /// Summary of the previous tool call.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
@@ -1789,7 +1836,7 @@ namespace DemoAgent.Shared.Contracts
     public partial record Contracts
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public Contracts(AssignSession? @assignSession, BookMeetingArgs? @bookMeetingArgs, Brief? @brief, BriefReady? @briefReady, ClickArgs? @clickArgs, EndReason? @endReason, EndSessionArgs? @endSessionArgs, ErrorCode? @errorCode, HandoffToHumanArgs? @handoffToHumanArgs, HighlightArgs? @highlightArgs, HoverArgs? @hoverArgs, LastAction? @lastAction, LeadScore? @leadScore, LeaveMeetingArgs? @leaveMeetingArgs, MeetingBotState? @meetingBotState, MeetingBotStateChanged? @meetingBotStateChanged, MeetingCommand? @meetingCommand, NavigateArgs? @navigateArgs, Observation? @observation, ObserveArgs? @observeArgs, ObservedElement? @observedElement, PresentSlidesArgs? @presentSlidesArgs, RecordQualificationArgs? @recordQualificationArgs, RunPlaybookArgs? @runPlaybookArgs, ScrollArgs? @scrollArgs, SearchKnowledgeArgs? @searchKnowledgeArgs, SelectOptionArgs? @selectOptionArgs, SendMeetingChatArgs? @sendMeetingChatArgs, SessionChannel? @sessionChannel, SessionCompleted? @sessionCompleted, SessionEvent? @sessionEvent, SessionEventBatch? @sessionEventBatch, SessionEventType? @sessionEventType, SetPresenceArgs? @setPresenceArgs, SwitchOutputArgs? @switchOutputArgs, ToolResult? @toolResult, TypeTextArgs? @typeTextArgs, Visitor? @visitor, WaitArgs? @waitArgs, WorkerHeartbeat? @workerHeartbeat)
+        public Contracts(AssignSession? @assignSession, BookMeetingArgs? @bookMeetingArgs, Brief? @brief, BriefReady? @briefReady, ClickArgs? @clickArgs, EndReason? @endReason, EndSessionArgs? @endSessionArgs, ErrorCode? @errorCode, HandoffToHumanArgs? @handoffToHumanArgs, HighlightArgs? @highlightArgs, HoverArgs? @hoverArgs, IngestKnowledgeSource? @ingestKnowledgeSource, LastAction? @lastAction, LeadScore? @leadScore, LeaveMeetingArgs? @leaveMeetingArgs, MeetingBotState? @meetingBotState, MeetingBotStateChanged? @meetingBotStateChanged, MeetingCommand? @meetingCommand, NavigateArgs? @navigateArgs, Observation? @observation, ObserveArgs? @observeArgs, ObservedElement? @observedElement, PresentSlidesArgs? @presentSlidesArgs, RecordQualificationArgs? @recordQualificationArgs, RunPlaybookArgs? @runPlaybookArgs, ScrollArgs? @scrollArgs, SearchKnowledgeArgs? @searchKnowledgeArgs, SelectOptionArgs? @selectOptionArgs, SendMeetingChatArgs? @sendMeetingChatArgs, SessionChannel? @sessionChannel, SessionCompleted? @sessionCompleted, SessionEvent? @sessionEvent, SessionEventBatch? @sessionEventBatch, SessionEventType? @sessionEventType, SetPresenceArgs? @setPresenceArgs, SwitchOutputArgs? @switchOutputArgs, ToolResult? @toolResult, TypeTextArgs? @typeTextArgs, Visitor? @visitor, WaitArgs? @waitArgs, WorkerHeartbeat? @workerHeartbeat)
         {
             this.AssignSession = @assignSession;
             this.BookMeetingArgs = @bookMeetingArgs;
@@ -1802,6 +1849,7 @@ namespace DemoAgent.Shared.Contracts
             this.HandoffToHumanArgs = @handoffToHumanArgs;
             this.HighlightArgs = @highlightArgs;
             this.HoverArgs = @hoverArgs;
+            this.IngestKnowledgeSource = @ingestKnowledgeSource;
             this.LastAction = @lastAction;
             this.LeadScore = @leadScore;
             this.LeaveMeetingArgs = @leaveMeetingArgs;
@@ -1867,6 +1915,9 @@ namespace DemoAgent.Shared.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("HoverArgs")]
         public HoverArgs? HoverArgs { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("IngestKnowledgeSource")]
+        public IngestKnowledgeSource? IngestKnowledgeSource { get; }
 
         [System.Text.Json.Serialization.JsonPropertyName("LastAction")]
         public LastAction? LastAction { get; }

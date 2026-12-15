@@ -141,6 +141,22 @@ class ErrorCode(StrEnum):
     INTERNAL = "INTERNAL"
 
 
+class IngestKnowledgeSource(BaseModel):
+    """
+    Core.Api -> Ingestion (queue knowledge.ingest): (re-)ingest one knowledge source. tenant_id comes from the admin's validated JWT.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message_id: Annotated[UUID, Field(description="UUIDv7")]
+    correlation_id: Annotated[UUID | None, Field(description="source_id")] = None
+    sent_at: AwareDatetime
+    schema_version: Literal[1]
+    tenant_id: UUID
+    source_id: UUID
+
+
 class LastAction(BaseModel):
     """
     Summary of the previous tool call.
@@ -886,6 +902,9 @@ class Contracts(BaseModel):
     HandoffToHumanArgs_1: Annotated[HandoffToHumanArgs | None, Field(alias="HandoffToHumanArgs")] = None
     HighlightArgs_1: Annotated[HighlightArgs | None, Field(alias="HighlightArgs")] = None
     HoverArgs_1: Annotated[HoverArgs | None, Field(alias="HoverArgs")] = None
+    IngestKnowledgeSource_1: Annotated[IngestKnowledgeSource | None, Field(alias="IngestKnowledgeSource")] = (
+        None
+    )
     LastAction_1: Annotated[LastAction | None, Field(alias="LastAction")] = None
     LeadScore_1: Annotated[LeadScore | None, Field(alias="LeadScore")] = None
     LeaveMeetingArgs_1: Annotated[LeaveMeetingArgs | None, Field(alias="LeaveMeetingArgs")] = None
