@@ -1,0 +1,72 @@
+# Dev cluster overrides: `helm template demo-agent infra/helm/demo-agent -f infra/helm/demo-agent/values-dev.yaml`.
+# Single replicas, no HPA, worker as a plain Deployment (no KEDA), in-cluster dependencies by private CIDR, and the
+# fixture app (port 4000) allowed through the egress proxy. Still no secret values: Secrets are created out of band.
+
+global:
+  environment: dev
+  region: in
+  imageRegistry: registry.example.invalid/demo-agent-dev
+  imageTag: dev
+  imagePullPolicy: Always
+  logLevel: debug
+
+sharedEnv:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4317
+  OTEL_METRIC_EXPORT_INTERVAL: "5000"
+  # Dev clusters use the same vault adapter as prod (the plaintext `file` store is for laptops only).
+  SECRET_STORE_KIND: azure_kv
+  PUBLIC_BASE_URL: https://dev.demo.example.invalid
+
+ingress:
+  host: dev.demo.example.invalid
+  adminHost: admin.dev.demo.example.invalid
+
+controlPlane:
+  defaults:
+    replicas: 1
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+    hpa: {enabled: false, minReplicas: 1, maxReplicas: 1, cpuUtilization: 70}
+    pdb: {enabled: false, minAvailable: 1}
+
+static:
+  apps:
+    stage: {image: stage, replicas: 1, ingressFrom: [gateway]}
+    widget-assets: {image: widget-assets, replicas: 1, ingressFrom: [gateway]}
+    admin-console: {image: admin-console, replicas: 1, ingressFrom: [ingress], egressTo: [gateway]}
+
+worker:
+  kind: Deployment
+  deploymentReplicas: 2
+  warmPoolSize: 2
+  resources:
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {cpu: "2", memory: 4Gi}
+
+egressProxy:
+  replicas: 1
+  safePorts: [80, 443, 4000]
+  # The dev fixture app runs in-cluster (10.x), so 10.0.0.0/8 is not blocked here. The session allowlist still limits
+  # each worker to the fixture app's host; never copy this override to staging or prod.
+  blockedCidrs: [172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, "fc00::/7", "fe80::/10", "::1/128"]
+
+# In a dev cluster the dependencies run in-cluster (Bitnami-style charts or similar) inside this range.
+externalServices:
+  postgres: {cidrs: [10.0.0.0/8], ports: [{port: 5432, protocol: TCP}]}
+  redis: {cidrs: [10.0.0.0/8], ports: [{port: 6379, protocol: TCP}]}
+  rabbitmq: {cidrs: [10.0.0.0/8], ports: [{port: 5672, protocol: TCP}]}
+  objectStore: {cidrs: [10.0.0.0/8], ports: [{port: 9000, protocol: TCP}]}
+  smtp: {cidrs: [10.0.0.0/8], ports: [{port: 1025, protocol: TCP}]}
+  livekit:
+    cidrs: [10.0.0.0/8]
+    ports:
+      - {port: 7880, protocol: TCP}
+      - {port: 7881, protocol: TCP}
+      - {port: 50000, endPort: 50100, protocol: UDP}
+
+secretStore:
+  csi:
+    enabled: true
+    parameters:
+      keyvaultName: kv-demoagent-dev

@@ -15,6 +15,7 @@ jobs:
       worker: ${{ steps.filter.outputs.worker }}
       control_plane: ${{ steps.filter.outputs.control_plane }}
       web: ${{ steps.filter.outputs.web }}
+      helm: ${{ steps.filter.outputs.helm }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -24,6 +25,7 @@ jobs:
             contracts: ['packages/contracts/**']
             worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**', 'infra/**']
             control_plane: ['apps/control-plane/**', 'packages/contracts/**']
+            helm: ['infra/helm/**', 'infra/egress-proxy/**']
             web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**', 'packages/contracts/schemas/api/**']
 
   skeleton:
@@ -124,6 +126,24 @@ jobs:
             apps/stage/e2e/__screenshots__/
             apps/stage/test-results/
           if-no-files-found: ignore
+
+  # Helm chart (ADR 0028): lint and render only. Nothing is installed or deployed from CI.
+  helm:
+    needs: changes
+    if: needs.changes.outputs.helm == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.3
+      - run: helm lint --strict infra/helm/demo-agent
+      - run: helm lint --strict infra/helm/demo-agent -f infra/helm/demo-agent/values-dev.yaml
+      - run: helm template demo-agent infra/helm/demo-agent > /dev/null
+      - run: helm template demo-agent infra/helm/demo-agent -f infra/helm/demo-agent/values-dev.yaml > /dev/null
+      - name: egress allowlist helper tests
+        working-directory: infra/egress-proxy
+        run: python3 -m unittest -v test_egress_allowlist
 
   evals-smoke:
     needs: changes
