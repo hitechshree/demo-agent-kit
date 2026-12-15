@@ -9,6 +9,8 @@ using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Endpoints;
+using DemoAgent.Core.Api.Jobs;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Core.Api.Messaging;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
@@ -41,6 +43,7 @@ public static class CoreApiSetup
         services.AddSingleton(_ => new IpHasher(configuration["IP_HASH_KEY"]));
         services.AddSingleton<UnavailableServices>();
         AddWorkerAssigner(services, configuration);
+        AddExploreJobs(services, configuration);
         services.AddSingleton<ISessionControl>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IAgentJobs>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IIngestionQueue>(sp => sp.GetRequiredService<UnavailableServices>());
@@ -101,6 +104,7 @@ public static class CoreApiSetup
         v1.MapLinks();
         v1.MapSessions();
         v1.MapPrivacy();
+        v1.MapJobs();
         app.MapWorkerEndpoints();
         return app;
     }
@@ -130,6 +134,21 @@ public static class CoreApiSetup
     }
 
     public const string SessionEventsQueue = "session.events";
+
+    /// <summary>
+    /// Explorer jobs (ADR 0031): the dispatcher is a documented stub until the Orchestrator has an explore-worker pool;
+    /// the weekly explore / nightly replay scheduler runs only with EXPLORE_SCHEDULE_ENABLED=true (it uses the ops role).
+    /// </summary>
+    private static void AddExploreJobs(IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IExploreDispatcher, PendingExploreDispatcher>();
+        services.AddScoped<JobProgressRecorder>();
+        if (string.Equals(configuration["EXPLORE_SCHEDULE_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddHostedService<ExploreScheduleService>();
+        }
+    }
 
     /// <summary>
     /// The Orchestrator client when ORCHESTRATOR_URL is set (ORCHESTRATOR_API_TOKEN then required); without it, in

@@ -49,6 +49,7 @@ internal static class SchemaMapping
         b.Entity<LinkToken>().ToTable("link_tokens", Core);
         b.Entity<Integration>().ToTable("integrations", Core);
         b.Entity<AuditLogEntry>().ToTable("audit_log", Core);
+        b.Entity<Job>().ToTable("jobs", Core);
         b.Entity<UsageMonthly>(e =>
         {
             e.ToTable("usage_monthly", Core);
