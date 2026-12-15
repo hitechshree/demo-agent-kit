@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: 0.9 (bake-off running) / 1.4 next
+Current task: 0.9 (bake-off running) / 1.5 next
 Last updated: 2026-12-15T15:15:00Z
 
 ## Environment (this machine)
@@ -31,7 +31,7 @@ Last updated: 2026-12-15T15:15:00Z
 | 1 | 1.1 Database and migrations | DONE (Testcontainers path unverified: no Docker) | 34f6b76 | 19 tables, RLS forced on all tenant tables, composite tenant FKs, monthly session_events partitions; 32 unit + 26 DB integration tests on local Postgres 16 + pgvector; ADR 0011 |
 | 1 | 1.2 Core.Api | DONE (orchestrator, worker jobs, ingestion return 503 until 1.4/1.5/1.7/1.8) | 2c16350 | 9 endpoint groups + OpenAPI with drift test; 116 unit + 89 integration tests (63 API) on local Postgres; 93.4% coverage of new code; code + security reviews applied (15 + 14 findings); ADR 0012 |
 | 1 | 1.3 Gateway | DONE (Redis limiter tested only with fakes here: SKIPPED-NEEDS-HUMAN, HUMAN-TODO 20) | ba4099a | YARP routes, JWT, widget key/Origin/CORS, 2-stage rate limits (Redis Lua + breaker fallback), /d link page; Core.Api concurrency limits + forwarded headers; 149 unit + 115 integration tests; 94.8% coverage of new code; code + security reviews applied; ADR 0013 |
-| 1 | 1.4 Orchestrator | TODO | | |
+| 1 | 1.4 Orchestrator | DONE (RabbitMQ tests need Docker, Redis tested on fakeredis: SKIPPED-NEEDS-HUMAN, HUMAN-TODO 21) | 11c524b | Redis warm pool + 3 s assignment, LiveKit/worker tokens, heartbeat/completion/sweeper session status bound to the assignment record; RabbitMQ.Client messaging with dead-letter queue replaces MassTransit (owner-approved); 184 unit + 127 integration tests; 85.5% coverage of new code; code + security reviews applied (13 + 13 findings); ADR 0014 |
 | 1 | 1.5 Worker production lifecycle | TODO | | |
 | 1 | 1.6 Agent brain | TODO | | |
 | 1 | 1.7 Voice production | TODO | | |
