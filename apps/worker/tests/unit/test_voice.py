@@ -25,8 +25,9 @@ from demo_agent.providers.llm import (
     RoutingProvider,
     ThinkFilter,
 )
+from demo_agent.spikes.stats import percentile
 from demo_agent.spikes.voice_agent import ROOM_PATTERN, metrics_payload, room_overrides
-from demo_agent.spikes.voice_bench import COMBOS, TurnRow, fill_breakdown, percentile, summarize, trim_silence
+from demo_agent.spikes.voice_bench import COMBOS, TurnRow, fill_breakdown, summarize, trim_silence
 from demo_agent.voice.cascaded import (
     DemoVoiceAgent,
     TurnClock,
