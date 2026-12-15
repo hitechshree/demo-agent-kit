@@ -145,6 +145,10 @@ async def run_worker(worker: Worker) -> int:  # pragma: no cover - process wirin
 
 def main() -> None:  # pragma: no cover - process entry
     settings = WorkerSettings()
+    if settings.mode == "explore":  # explorer job (04-worker.md section 15, ADR 0031): same image
+        from demo_agent.explore.__main__ import run_from_settings
+
+        sys.exit(run_from_settings(settings))
     sys.exit(asyncio.run(run_worker(build_worker(settings))))
 
 

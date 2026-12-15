@@ -33,7 +33,11 @@ PROMPT_VERSIONS: dict[str, int] = {
     "history_summary": 1,
     "meeting_addressed": 1,
     "recovery_step": 1,
+    "explorer_page_summary": 1,
+    "explorer_feature_grouping": 1,
 }
+# Explorer mode prompts (task 3.1) are not part of a demo session's prompt set.
+NON_SESSION_PROMPTS = frozenset({"explorer_page_summary", "explorer_feature_grouping"})
 _ENV = Environment(
     loader=FileSystemLoader(Path(__file__).parent / "prompt_templates"),
     undefined=StrictUndefined,
@@ -98,7 +102,11 @@ def render(name: str, **values: Any) -> RenderedPrompt:
 
 def prompt_version() -> str:
     """Versions of the prompts a session uses, e.g. `demo_system@v1,turn_input@v1,...` (session.started)."""
-    return ",".join(f"{name}@v{version}" for name, version in sorted(PROMPT_VERSIONS.items()))
+    return ",".join(
+        f"{name}@v{version}"
+        for name, version in sorted(PROMPT_VERSIONS.items())
+        if name not in NON_SESSION_PROMPTS
+    )
 
 
 def neutralize_untrusted(text: str) -> str:
