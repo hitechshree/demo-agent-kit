@@ -64,6 +64,9 @@ class LlmResponse:
     input_tokens: int = 0
     output_tokens: int = 0
     latency_ms: int = 0
+    # Server-side model load + prompt evaluation (prefill), when the provider reports it (Ollama). It is NOT
+    # the time to the first spoken token: it leaves out queueing, HTTP and decoding. None when unknown.
+    prefill_ms: int | None = None
 
 
 class LlmProvider(Protocol):
@@ -182,6 +185,16 @@ def _openai_message(m: ChatMessage, *, json_args: bool) -> dict[str, Any]:
     return out
 
 
+def _ollama_prefill_ms(data: dict[str, Any]) -> int | None:
+    """Model load + prompt evaluation, from the nanosecond durations in Ollama's reply."""
+    parts = [
+        p
+        for p in (data.get("load_duration"), data.get("prompt_eval_duration"))
+        if isinstance(p, int | float) and not isinstance(p, bool)
+    ]
+    return int(sum(parts) // 1_000_000) if parts else None
+
+
 class OllamaProvider:
     def __init__(
         self,
@@ -231,6 +244,7 @@ class OllamaProvider:
             input_tokens=int(data.get("prompt_eval_count") or 0),
             output_tokens=int(data.get("eval_count") or 0),
             latency_ms=(time.monotonic_ns() - started) // 1_000_000,
+            prefill_ms=_ollama_prefill_ms(data),
         )
 
     async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
