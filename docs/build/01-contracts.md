@@ -198,6 +198,10 @@ For meetings, `meeting` = `{ "meeting_bot_id", "platform", "bot_name", "stage_ur
 - `MeetingBotStateChanged` [`meeting.state`]: `{ meeting_bot_id, session_id, from, to, at, detail }`
 - `MeetingCommand` [`meeting.command.<session_id>`] control plane → worker: `{ command: "pause"|"resume"|"leave"|"stop_recording", by: "api"|"chat"|"voice" }`
 
+### 3.7 `IngestKnowledgeSource` [`knowledge.ingest`] Core.Api → Ingestion
+`{ tenant_id, source_id }` (+ envelope; `correlation_id` = source_id). Sent by `POST /v1/knowledge-sources/{id}/ingest`
+and `POST /v1/knowledge/upload`; the tenant is the admin's JWT tenant (ADR 0017).
+
 ---
 
 ## 4. Session events (`SessionEvent`)

@@ -89,7 +89,7 @@ can publish audio only, can subscribe) -> return. p95 latency target 400 ms.
 ### 4.3 Personas, knowledge, links
 - CRUD `/v1/personas`; `POST /v1/personas/{id}/preview-voice` `{ "text": "...", "language": "hi" }` -> audio URL.
 - CRUD `/v1/knowledge-sources`; `POST /v1/knowledge-sources/{id}/ingest`; `POST /v1/knowledge/upload` (multipart, max 50 MB, pdf/docx/pptx/md/txt).
-- `POST /v1/knowledge/search` `{ "query": "...", "top_k": 5, "app_id": "..." }` (used by worker and the admin test console).
+- `POST /v1/knowledge/search` `{ "query": "...", "top_k": 5, "app_id": "..." }` (used by worker and the admin test console). `top_k` 1-8; admins (viewer+) may pass `app_id` (else all sources); workers (worker JWT) always search their session's app; tenant-wide sources (no app) are always included. Response `{ "results": [ { chunk_id, source_id, doc_uri, doc_title, heading_path, text, language, score } ] }` (ADR 0017).
 - `POST /v1/links` `{ app_id, prefill: {name,email,company,role,reason_contacted}, expires_in_days: 14, max_uses: 5 }` -> `{ url, token_shown_once }`.
 - `POST /v1/links/bulk` CSV upload -> CSV with URLs (for sequences). Merge-field docs for HubSpot/Outreach/Apollo in Phase 2.
 

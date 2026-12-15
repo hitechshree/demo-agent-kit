@@ -34,8 +34,8 @@ internal sealed class KnowledgeSourceRequestValidator : AbstractValidator<Knowle
 }
 
 /// <summary>
-/// CRUD /v1/knowledge-sources, ingest and file upload (03-api.md 4.3). Reads: viewer; writes: editor. Search is task
-/// 1.8 (Ingestion service).
+/// CRUD /v1/knowledge-sources, ingest and file upload (03-api.md 4.3). Reads: viewer; writes: editor. Ingest and upload
+/// enqueue for the Ingestion service; search is <see cref="KnowledgeSearchEndpoint"/> (ADR 0017).
 /// </summary>
 internal static class KnowledgeSourceEndpoints
 {

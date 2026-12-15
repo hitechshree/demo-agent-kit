@@ -37,7 +37,7 @@
 | `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
 | `SECRET_STORE_PATH` | `/run/secrets/dev-vault.json` | for `file` kind (gitignored) |
 | `IP_HASH_KEY` | generated | HMAC-SHA256 key for `sessions.client_ip_hash`; without it no address hash is stored |
-| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root, local/dev/test only: Core.Api uploads, and worker artefacts when `OBJECT_STORE_ENDPOINT` is empty (PostProcessing reads `transcript.json` from `<path>/sessions/`) |
+| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root, local/dev/test only: Core.Api uploads (read by Ingestion; shared volume `objectdata` in compose), and worker artefacts when `OBJECT_STORE_ENDPOINT` is empty (PostProcessing reads `transcript.json` from `<path>/sessions/`) |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | `LIVEKIT_URL` is the address workers use |
 | `LIVEKIT_PUBLIC_URL` | `LIVEKIT_URL` | LiveKit address returned to the visitor's browser |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | used for links and stage URLs |
@@ -63,7 +63,7 @@
 | `SESSION_IDLE_SECONDS` | 180 | `AssignSession.limits.idle_seconds` |
 | `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API; required outside local/dev/test |
 | `ORCHESTRATOR_API_TOKEN` | generated | bearer token for that API (internal secret); `WORKER_TOKEN_SIGNING_KEY` signs worker JWTs |
-| `WORKER_TOKEN_SIGNING_KEY` / `RABBITMQ_URL` (Core.Api) | generated / see above | Core.Api validates worker JWTs on `/internal/v1/worker/*` and consumes `session.events`; both required outside local/dev/test (ADR 0015) |
+| `WORKER_TOKEN_SIGNING_KEY` / `RABBITMQ_URL` (Core.Api) | generated / see above | Core.Api validates worker JWTs on `/internal/v1/worker/*` and consumes `session.events`; both required outside local/dev/test (ADR 0015). Without RABBITMQ_URL, knowledge ingest answers 503 (ADR 0017) |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
 | `SESSION_MAX_MINUTES_DEFAULT` | 30 | |
 | `MEETING_MAX_MINUTES_DEFAULT` | 60 | |
@@ -88,7 +88,7 @@
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
 | `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
-| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | from ADR / 1536 | must match DB vector size |
+| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `ollama/bge-m3` / 1024 | Same value for worker, Core.Api (search) and Ingestion. `ollama/<model>` (OLLAMA_BASE_URL), `openai/<model>` (OPENAI_API_KEY) or `fake/hash` (local/dev/test only; the default there when unset). DIM is the model's native size, at most 1536 (the DB column); shorter vectors are stored zero-padded, which keeps cosine distances exact (ADR 0017). Changing the model requires re-ingesting every source |
 | `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
 | `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
 | `VOICE_PIPELINE` | `cascaded` | cascaded, realtime (realtime needs a vendor key; ADR 0002) |

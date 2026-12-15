@@ -101,6 +101,16 @@
       }
     },
     {
+      "name": "knowledge.ingest",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
+      }
+    },
+    {
       "name": "dead.letters",
       "vhost": "/",
       "durable": true,

@@ -15,9 +15,10 @@ namespace DemoAgent.Shared.Messaging;
 /// so one poison message cannot block the queue and none is lost silently.
 /// </summary>
 public sealed partial class RabbitMqConsumer<T>(string queue, RabbitMqConnection connection, IServiceScopeFactory scopes,
-    ILogger<RabbitMqConsumer<T>> logger) : BackgroundService
+    ILogger<RabbitMqConsumer<T>> logger, ushort prefetch = 20) : BackgroundService
 {
-    private const ushort Prefetch = 20;
+    // prefetch: unacked messages per consumer (default 20). Long-running handlers (ingestion) pass 1 so queued
+    // messages do not hit the broker's consumer timeout while they wait.
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
     private readonly MessageDispatcher<T> _dispatcher = new(queue, scopes, logger, MessageDispatcher<T>.Backoff);
 
@@ -41,7 +42,7 @@ public sealed partial class RabbitMqConsumer<T>(string queue, RabbitMqConnection
     {
         var conn = await connection.GetAsync(ct).ConfigureAwait(false);
         await using var channel = await conn.CreateChannelAsync(cancellationToken: ct).ConfigureAwait(false);
-        await channel.BasicQosAsync(0, Prefetch, false, ct).ConfigureAwait(false);
+        await channel.BasicQosAsync(0, prefetch, false, ct).ConfigureAwait(false);
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         channel.ChannelShutdownAsync += (_, _) =>
         {
