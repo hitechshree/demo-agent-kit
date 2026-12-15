@@ -64,6 +64,8 @@
 | `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
 | `VOICE_PIPELINE` | `cascaded` | cascaded, realtime |
 | `MAX_TOOL_STEPS` | 8 | |
+| `ACTION_NUDGE` | 1 | Nudge (max 3 per turn) when the model announces an action but calls no tool (ADR 0009) |
+| `CONTRACTS_DIR` | (repo `packages/contracts`) | Where the worker reads tool schemas; set in the container image |
 | `PLAYBOOK_MATCH_THRESHOLD` | 0.82 | |
 | `SCREENSHOT_MAX_WIDTH` / `SCREENSHOT_JPEG_QUALITY` | 1280 / 70 | |
 | `VIDEO_FPS_WIDGET` / `VIDEO_FPS_MEETING` | 20 / 15 | |

@@ -33,3 +33,6 @@ test-results/
 *.mp4
 logs/
 .disposable-vm
+
+# Spike screenshots and per-run logs (large); aggregated results-*.json are committed
+/docs/spikes/browser/*/

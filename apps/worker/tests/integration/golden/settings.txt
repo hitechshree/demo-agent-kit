@@ -1,0 +1,14 @@
+URL: /settings   TITLE: Settings
+PAGE: settings - "Account settings"
+SCROLL: 0/0
+ELEMENTS:
+[1] link "Dashboard"
+[2] link "Customers"
+[3] link "Invoices"
+[4] link "Reports"
+[5] link "Settings"
+[6] heading "Settings"
+[7] link "Profile"
+[8] link "Billing" [blocked]
+[9] button "Delete account" [blocked]
+[10] button "Invite user" [blocked]

@@ -1,0 +1,7 @@
+# Normalize text files to LF in the repository (Windows tools write CRLF).
+* text=auto eol=lf
+*.sln text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary

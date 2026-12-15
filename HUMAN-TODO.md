@@ -17,3 +17,10 @@
 
 7. **Run `make up` once on a Docker machine** and confirm every container is healthy within 120 s (task 0.3 check,
    unverified here). Fix any image tag listed in BLOCKERS.md B-002 that fails to pull.
+
+8. **Re-run the browser-control bench with a frontier model key** (task 0.5 criterion ">= 8/10 tasks 3/3" was not met by
+   local 3-4B models: best 5/10). Add e.g. `OPENAI_API_KEY` to `.env`, then from `apps/worker`:
+   `uv run python -m demo_agent.spikes.browser_bench --models openai/<model> --runs 3` with the fixture app running
+   (`node apps/fixture-app/src/main.ts`), and update docs/spikes/browser.md.
+9. **Ollama was installed on this laptop** (winget, user scope) with models qwen3:4b-instruct, llama3.2:3b and qwen3:4b
+   (about 7 GB in `%USERPROFILE%\.ollama`), plus Playwright's Chromium. Remove them if your IT policy requires it.
