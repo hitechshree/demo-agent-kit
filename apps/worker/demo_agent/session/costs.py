@@ -1,11 +1,21 @@
-"""Cost accounting (04-worker.md section 13): prices from PRICES_FILE (config/prices.yaml)."""
+"""Cost accounting (04-worker.md section 13): per-model prices from config/prices.yaml (`PRICES_FILE`)."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+
+
+def _price(value: object) -> float | None:
+    """A finite, non-negative number (bools and strings rejected), else None."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) and number >= 0 else None
+
 
 DEFAULT_PRICES_FILE = Path(__file__).resolve().parents[2] / "config" / "prices.yaml"
 PER_MILLION = 1_000_000
@@ -38,11 +48,8 @@ def load_prices(path: Path = DEFAULT_PRICES_FILE) -> PriceTable:
     for model, entry in data["llm"].items():
         if not isinstance(entry, dict):
             raise ValueError(f"{path.name}: price for {model} must be a mapping")
-        try:
-            inp, out = float(entry["input_per_mtok"]), float(entry["output_per_mtok"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError(f"{path.name}: bad price for {model}") from exc
-        if inp < 0 or out < 0:
-            raise ValueError(f"{path.name}: negative price for {model}")
+        inp, out = _price(entry.get("input_per_mtok")), _price(entry.get("output_per_mtok"))
+        if inp is None or out is None:
+            raise ValueError(f"{path.name}: price for {model} must be a finite number >= 0")
         llm[str(model)] = TokenPrice(inp, out)
     return PriceTable(version=int(data.get("version", 1)), llm=llm)

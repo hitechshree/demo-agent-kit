@@ -58,7 +58,7 @@ async def test_ollama_parses_tool_calls_tokens_and_strips_thinking() -> None:
     assert out.text == "Opening it."
     assert out.tool_calls == (ToolCall(id="call_0", name="click", arguments={"element_id": 3}),)
     assert (out.input_tokens, out.output_tokens) == (120, 9)
-    assert out.first_token_ms == 300  # model load + prompt evaluation
+    assert out.prefill_ms == 300  # model load + prompt evaluation
     body = json.loads(route.calls[0].request.content)
     assert body["model"] == "qwen3:4b" and body["think"] is False
     assert body["options"]["num_predict"] == MAX_OUTPUT_TOKENS
@@ -68,12 +68,17 @@ async def test_ollama_parses_tool_calls_tokens_and_strips_thinking() -> None:
 
 
 @respx.mock
-async def test_ollama_first_token_unknown_without_durations() -> None:
-    respx.post("http://ollama.test/api/chat").respond(
-        json={"message": {"content": "hi"}, "load_duration": "x"}
-    )
-    out = await OllamaProvider("http://ollama.test").complete("ollama/qwen3:4b", MSGS)
-    assert out.first_token_ms is None
+async def test_ollama_prefill_from_whichever_durations_exist() -> None:
+    route = respx.post("http://ollama.test/api/chat")
+    provider = OllamaProvider("http://ollama.test")
+    for extra, want in (
+        ({"load_duration": "x", "prompt_eval_duration": True}, None),
+        ({"load_duration": 40_000_000}, 40),
+        ({"prompt_eval_duration": 7_500_000}, 7),
+    ):
+        route.respond(json={"message": {"content": "hi"}, **extra})
+        out = await provider.complete("ollama/qwen3:4b", MSGS)
+        assert out.prefill_ms == want
 
 
 @respx.mock
