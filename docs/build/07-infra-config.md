@@ -59,6 +59,7 @@
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
 | `SESSION_IDLE_SECONDS` | 180 | `AssignSession.limits.idle_seconds` |
 | `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API; required outside local/dev/test |
+| `EXPLORE_SCHEDULE_ENABLED` | `false` | Core.Api: hourly pass that queues the weekly explorer re-run and nightly playbook replay per app (ops role; ADR 0031) |
 | `ORCHESTRATOR_API_TOKEN` | generated | bearer token for that API (internal secret); `WORKER_TOKEN_SIGNING_KEY` signs worker JWTs |
 | `WORKER_TOKEN_SIGNING_KEY` / `RABBITMQ_URL` (Core.Api) | generated / see above | Core.Api validates worker JWTs on `/internal/v1/worker/*` and consumes `session.events`; both required outside local/dev/test (ADR 0015) |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
@@ -77,6 +78,9 @@
 | `WORKER_ID` | random per process (`w-<16 hex>`) | leave unset: a restarted container must not reuse an id (ADR 0014) |
 | `BUILD_SHA` | `dev` | reported in `WorkerHeartbeat` |
 | `MODE` | `session` | session, explore |
+| `EXPLORE_JOB_FILE` | `/run/explore/job.json` | `MODE=explore`: job spec (app, forbidden rules, published map, `credential_ref`; ADR 0031) |
+| `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json`, `report.json`, `progress.jsonl` and screenshots go |
+| `EXPLORE_USE_LLM` | `true` | `MODE=explore`: page summaries and feature grouping with `LLM_FAST_MODEL` / `LLM_STRONG_MODEL`; `false` = heuristics only |
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | from ADR | format `provider/model-id` |
 | `LLM_FALLBACK_MODELS` | comma list | used by circuit breaker |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
