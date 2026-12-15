@@ -541,6 +541,62 @@
         }
       }
     },
+    "/v1/leads": {
+      "get": {
+        "tags": [
+          "Leads"
+        ],
+        "parameters": [
+          {
+            "name": "score",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/v1/apps/{appId}/maps": {
       "get": {
         "tags": [
@@ -1549,6 +1605,38 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DeleteVisitorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/settings/tenant": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Settings"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantSettingsRequest"
               }
             }
           },
@@ -2906,6 +2994,32 @@
           }
         }
       },
+      "TenantSettingsRequest": {
+        "required": [
+          "name",
+          "allowed_widget_origins",
+          "recording_enabled",
+          "meeting_recording_enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "allowed_widget_origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recording_enabled": {
+            "type": "boolean"
+          },
+          "meeting_recording_enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "VoicePreviewRequest": {
         "required": [
           "text",
@@ -2940,6 +3054,9 @@
       "name": "Audit log"
     },
     {
+      "name": "Leads"
+    },
+    {
       "name": "Product maps"
     },
     {
@@ -2953,6 +3070,9 @@
     },
     {
       "name": "Privacy"
+    },
+    {
+      "name": "Settings"
     }
   ]
 }

@@ -45,7 +45,7 @@ public sealed class OpenApiDocumentTests
                      "/v1/sessions", "/v1/sessions/{id}/end", "/v1/apps", "/v1/apps/{id}/credentials",
                      "/v1/apps/{appId}/maps/{version}", "/v1/apps/{appId}/forbidden-rules", "/v1/apps/{appId}/playbooks/{id}/publish",
                      "/v1/personas", "/v1/knowledge-sources", "/v1/knowledge/upload", "/v1/links", "/v1/links/bulk",
-                     "/v1/privacy/delete-visitor", "/v1/privacy/export-visitor", "/v1/apps/{id}/onboarding", "/v1/audit-log",
+                     "/v1/privacy/delete-visitor", "/v1/privacy/export-visitor", "/v1/apps/{id}/onboarding", "/v1/audit-log", "/v1/leads", "/v1/settings/tenant",
                  })
         {
             Assert.Contains(expected, paths);

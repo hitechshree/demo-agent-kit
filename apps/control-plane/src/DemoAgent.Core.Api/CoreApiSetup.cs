@@ -114,6 +114,8 @@ public static class CoreApiSetup
         v1.MapSessions();
         v1.MapPrivacy();
         v1.MapAuditLog();
+        v1.MapLeads();
+        v1.MapTenantSettings();
         app.MapWorkerEndpoints();
         return app;
     }
