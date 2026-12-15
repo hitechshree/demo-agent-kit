@@ -755,6 +755,13 @@ class AssignSession(BaseModel):
     meeting: MeetingAssignment | None = None
     limits: Annotated[SessionLimits, Field(title="SessionLimits")]
     credential_ref: str
+    worker_token: Annotated[
+        str | None,
+        Field(
+            description="Short-lived JWT for worker -> control plane calls, scoped to this session (03-api.md section 1: claims session_id, tenant_id, scope=worker). Optional until the worker uses it (task 1.5).",
+            max_length=4096,
+        ),
+    ] = None
     model_routing: Annotated[ModelRouting, Field(title="ModelRouting")]
     feature_flags: dict[str, bool] | None = None
 

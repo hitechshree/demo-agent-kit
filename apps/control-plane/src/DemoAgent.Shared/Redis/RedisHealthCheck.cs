@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using StackExchange.Redis;
 
-namespace DemoAgent.Gateway.RateLimiting;
+namespace DemoAgent.Shared.Redis;
 
 /// <summary>Ready only when Redis answers: without it the shared rate limits are not enforced.</summary>
 public sealed class RedisHealthCheck(IConnectionMultiplexer redis) : IHealthCheck

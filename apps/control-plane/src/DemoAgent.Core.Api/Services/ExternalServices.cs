@@ -2,8 +2,24 @@ using DemoAgent.Core.Api.Data.Entities;
 
 namespace DemoAgent.Core.Api.Services;
 
-/// <summary>What Core.Api asks the Orchestrator for when a session starts (task 1.4 implements it).</summary>
-internal sealed record WorkerRequest(Guid TenantId, Guid SessionId, Guid AppId, string Language, string Channel);
+/// <summary>What Core.Api asks the Orchestrator for when a session starts: what the worker needs in AssignSession.</summary>
+internal sealed record WorkerRequest(Guid TenantId, Guid SessionId, Guid AppId, string Language, string Channel)
+{
+    public string Region { get; init; } = "in";
+
+    public Guid MapVersionId { get; init; }
+
+    public Guid PersonaId { get; init; }
+
+    public int MaxMinutes { get; init; } = 30;
+
+    public string CredentialRef { get; init; } = string.Empty;
+
+    public WorkerVisitor Visitor { get; init; } = new(null, null, null, null);
+}
+
+/// <summary>The visitor as recorded for the session (prefill already applied). Sent to the worker, never logged.</summary>
+internal sealed record WorkerVisitor(Guid? VisitorId, string? Name, string? Email, string? Company);
 
 /// <summary>A worker accepted the session: the room to join and the visitor's LiveKit token.</summary>
 internal sealed record WorkerAssignment(string WorkerId, string LiveKitUrl, string VisitorToken);

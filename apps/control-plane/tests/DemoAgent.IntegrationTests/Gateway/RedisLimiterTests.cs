@@ -1,5 +1,6 @@
 extern alias gateway;
 
+using DemoAgent.Shared.Redis;
 using gateway::DemoAgent.Gateway.RateLimiting;
 using StackExchange.Redis;
 using Testcontainers.Redis;

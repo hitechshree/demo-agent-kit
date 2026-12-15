@@ -1,6 +1,6 @@
 using StackExchange.Redis;
 
-namespace DemoAgent.Gateway.RateLimiting;
+namespace DemoAgent.Shared.Redis;
 
 /// <summary>Turns <c>redis://[user:password@]host[:port][/db]</c> (or <c>rediss://</c> for TLS) into client options.</summary>
 public static class RedisUrl

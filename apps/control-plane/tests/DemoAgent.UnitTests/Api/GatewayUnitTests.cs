@@ -1,5 +1,6 @@
 extern alias gateway;
 
+using DemoAgent.Shared.Redis;
 using System.Net;
 using System.Security.Claims;
 using DemoAgent.Core.Api.Sessions;

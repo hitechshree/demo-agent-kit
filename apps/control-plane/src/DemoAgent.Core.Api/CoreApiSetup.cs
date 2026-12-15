@@ -37,7 +37,7 @@ public static class CoreApiSetup
         services.AddSingleton(_ => new UrlPolicy(allowPrivate: DeploymentEnvironment.IsDevelopmentLike(configuration)));
         services.AddSingleton(_ => new IpHasher(configuration["IP_HASH_KEY"]));
         services.AddSingleton<UnavailableServices>();
-        services.AddSingleton<IWorkerAssigner>(sp => sp.GetRequiredService<UnavailableServices>());
+        AddWorkerAssigner(services, configuration);
         services.AddSingleton<ISessionControl>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IAgentJobs>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IIngestionQueue>(sp => sp.GetRequiredService<UnavailableServices>());
@@ -97,6 +97,35 @@ public static class CoreApiSetup
         v1.MapSessions();
         v1.MapPrivacy();
         return app;
+    }
+
+    /// <summary>
+    /// The Orchestrator client when ORCHESTRATOR_URL is set (ORCHESTRATOR_API_TOKEN then required); without it, in
+    /// local/dev/test only, session creation answers 503 (no orchestrator).
+    /// </summary>
+    private static void AddWorkerAssigner(IServiceCollection services, IConfiguration configuration)
+    {
+        var url = configuration["ORCHESTRATOR_URL"];
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            if (!DeploymentEnvironment.IsDevelopmentLike(configuration))
+            {
+                throw new InvalidOperationException("ORCHESTRATOR_URL is required outside local, dev and test.");
+            }
+
+            services.AddSingleton<IWorkerAssigner>(sp => sp.GetRequiredService<UnavailableServices>());
+            return;
+        }
+
+        var token = configuration["ORCHESTRATOR_API_TOKEN"] is { Length: > 0 } t
+            ? t
+            : throw new InvalidOperationException("ORCHESTRATOR_API_TOKEN is required with ORCHESTRATOR_URL.");
+        services.AddHttpClient("orchestrator", http =>
+            {
+                http.BaseAddress = new Uri(url);
+                http.Timeout = TimeSpan.FromSeconds(10);
+            })
+            .AddTypedClient<IWorkerAssigner>(http => new OrchestratorClient(http, token));
     }
 
     /// <summary>Dev default (local, dev, test only): private networks. Elsewhere the Gateway's CIDRs must be set.</summary>

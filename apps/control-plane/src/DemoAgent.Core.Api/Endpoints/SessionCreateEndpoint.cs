@@ -53,7 +53,11 @@ internal static partial class SessionCreateEndpoint
 {
     public const string WidgetKeyHeader = "X-Widget-Key";
     public const string RateLimitPolicy = "session-create";
-    public static readonly TimeSpan AssignTimeout = TimeSpan.FromSeconds(3);
+    /// <summary>
+    /// Outlasts the Orchestrator's own wait (ASSIGN_TIMEOUT_MS, 3 s, plus up to 2 s to send AssignSession), so Core.Api
+    /// does not give up on a session the Orchestrator has just handed to a worker (ADR 0014).
+    /// </summary>
+    public static readonly TimeSpan AssignTimeout = TimeSpan.FromSeconds(6);
 
     public static RouteHandlerBuilder MapCreateSession(this RouteGroupBuilder v1) =>
         v1.MapPost("/sessions", CreateAsync).WithTags("Sessions").AllowAnonymous().RequireRateLimiting(RateLimitPolicy)
@@ -92,8 +96,16 @@ internal static partial class SessionCreateEndpoint
         WorkerAssignment? assignment;
         try
         {
-            assignment = await AssignAsync(workers, new WorkerRequest(session.TenantId, session.Id, app.Id, language, body.Channel),
-                loggers.CreateLogger(typeof(SessionCreateEndpoint)), ct).ConfigureAwait(false);
+            var visitor = session.VisitorId is { } visitorId
+                ? await db.Visitors.AsNoTracking().Where(v => v.Id == visitorId)
+                    .Select(v => new WorkerVisitor(v.Id, v.Name, v.Email, v.Company)).FirstOrDefaultAsync(ct).ConfigureAwait(false)
+                : null;
+            var request = new WorkerRequest(session.TenantId, session.Id, app.Id, language, body.Channel)
+            {
+                Region = session.Region, MapVersionId = map.Id, PersonaId = persona.Id, MaxMinutes = persona.MaxMinutes,
+                CredentialRef = app.CredentialRef, Visitor = visitor ?? new WorkerVisitor(null, null, null, null),
+            };
+            assignment = await AssignAsync(workers, request, loggers.CreateLogger(typeof(SessionCreateEndpoint)), ct).ConfigureAwait(false);
         }
         catch (Exception)
         {

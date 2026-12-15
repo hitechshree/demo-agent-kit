@@ -1,24 +1,186 @@
 {
-  "vhosts": [{ "name": "/" }],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
   "exchanges": [
-    { "name": "demo.sessions", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+    {
+      "name": "demo.sessions",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "demo.dead",
+      "vhost": "/",
+      "type": "fanout",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
   ],
   "queues": [
-    { "name": "session.assign.in", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
-    { "name": "worker.heartbeat", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum", "x-message-ttl": 30000 } },
-    { "name": "session.events", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
-    { "name": "session.completed.postprocessing", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
-    { "name": "session.completed.core-api", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
-    { "name": "brief.ready", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
-    { "name": "meeting.state", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
+    {
+      "name": "session.assign.in",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "worker.heartbeat",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-message-ttl": 30000
+      }
+    },
+    {
+      "name": "session.events",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "session.completed.postprocessing",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "session.completed.core-api",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "brief.ready",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "meeting.state",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "session.completed.orchestrator",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
+      }
+    },
+    {
+      "name": "dead.letters",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    }
   ],
   "bindings": [
-    { "source": "demo.sessions", "vhost": "/", "destination": "session.assign.in", "destination_type": "queue", "routing_key": "session.assign.in", "arguments": {} },
-    { "source": "demo.sessions", "vhost": "/", "destination": "worker.heartbeat", "destination_type": "queue", "routing_key": "worker.heartbeat", "arguments": {} },
-    { "source": "demo.sessions", "vhost": "/", "destination": "session.events", "destination_type": "queue", "routing_key": "session.events", "arguments": {} },
-    { "source": "demo.sessions", "vhost": "/", "destination": "session.completed.postprocessing", "destination_type": "queue", "routing_key": "session.completed", "arguments": {} },
-    { "source": "demo.sessions", "vhost": "/", "destination": "session.completed.core-api", "destination_type": "queue", "routing_key": "session.completed", "arguments": {} },
-    { "source": "demo.sessions", "vhost": "/", "destination": "brief.ready", "destination_type": "queue", "routing_key": "brief.ready", "arguments": {} },
-    { "source": "demo.sessions", "vhost": "/", "destination": "meeting.state", "destination_type": "queue", "routing_key": "meeting.state", "arguments": {} }
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "session.assign.in",
+      "destination_type": "queue",
+      "routing_key": "session.assign.in",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "worker.heartbeat",
+      "destination_type": "queue",
+      "routing_key": "worker.heartbeat",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "session.events",
+      "destination_type": "queue",
+      "routing_key": "session.events",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "session.completed.postprocessing",
+      "destination_type": "queue",
+      "routing_key": "session.completed",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "session.completed.core-api",
+      "destination_type": "queue",
+      "routing_key": "session.completed",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "brief.ready",
+      "destination_type": "queue",
+      "routing_key": "brief.ready",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "meeting.state",
+      "destination_type": "queue",
+      "routing_key": "meeting.state",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "session.completed.orchestrator",
+      "destination_type": "queue",
+      "routing_key": "session.completed",
+      "arguments": {}
+    },
+    {
+      "source": "demo.dead",
+      "vhost": "/",
+      "destination": "dead.letters",
+      "destination_type": "queue",
+      "routing_key": "",
+      "arguments": {}
+    }
   ]
 }
