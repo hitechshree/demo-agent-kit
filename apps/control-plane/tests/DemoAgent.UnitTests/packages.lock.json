@@ -646,6 +646,11 @@
           "Pgvector": "0.3.2"
         }
       },
+      "Polly.Core": {
+        "type": "Transitive",
+        "resolved": "8.9.1",
+        "contentHash": "L0vfggkkI2nDAW9lCFYSqX9g/+3TkVXhAq+sh6owBq656X9XW0kE2NG+dPYGNQGeK66HS1rKHRPWMm1bMv91kw=="
+      },
       "RabbitMQ.Client": {
         "type": "Transitive",
         "resolved": "7.3.1",
@@ -762,6 +767,13 @@
         "dependencies": {
           "DemoAgent.Shared": "[1.0.0, )",
           "Yarp.ReverseProxy": "[2.3.0, )"
+        }
+      },
+      "demoagent.integrations": {
+        "type": "Project",
+        "dependencies": {
+          "DemoAgent.Shared": "[1.0.0, )",
+          "Polly.Core": "[8.9.1, )"
         }
       },
       "demoagent.orchestrator": {

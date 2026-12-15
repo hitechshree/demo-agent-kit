@@ -19,7 +19,7 @@ public sealed class SchemaTests(PostgresFixture db) : IClassFixture<PostgresFixt
     public async Task Every_tenant_table_has_forced_rls_and_a_tenant_policy()
     {
         var tables = (await db.ScalarAsync<string>(TenantTablesSql))!.Split(',');
-        Assert.Equal(18, tables.Length);
+        Assert.Equal(20, tables.Length);
         foreach (var table in tables.Append("core.tenants"))
         {
             var ok = await db.ScalarAsync<bool>($"""

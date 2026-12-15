@@ -30,7 +30,7 @@ public sealed class DatabaseModelTests
     {
         using var db = OfflineDb();
         var entities = db.Model.GetEntityTypes().ToList();
-        Assert.Equal(19, entities.Count);
+        Assert.Equal(21, entities.Count);
         Assert.All(entities, e => Assert.True(e.GetSchema() is "core" or "knowledge", e.Name));
         Assert.All(entities.SelectMany(e => e.GetProperties()),
             p => Assert.Equal(p.GetColumnName().ToLowerInvariant(), p.GetColumnName()));
