@@ -40,3 +40,12 @@
 13. **Re-run the voice spike with vendor keys** (streaming STT such as Deepgram, a fast LLM, streaming TTS) and choose the
     production providers: in local mode the 3-4B CPU LLM alone takes several seconds to the first sentence
     (docs/spikes/voice.md), so the p50 <= 1.2 s target can only be judged with real providers.
+14. **Check screen streaming end to end in a LiveKit room** (task 0.7; needs WebRTC, see item 10): run the fixture app
+    with `FIXTURE_TS_OVERLAY=1`, publish the `product` track from a worker, watch it in the room next to a clock and
+    confirm >= 15 fps and < 400 ms from the overlay's time to the viewer's clock. Also run
+    `uv run python -m demo_agent.spikes.screen_bench --source cdp xvfb` on Linux with Xvfb and ffmpeg to measure the
+    Xvfb source (docs/spikes/screen.md).
+15. **Run the meeting spike against real meetings** (task 0.8) once `RECALL_API_KEY` is in `.env`: one test meeting each
+    on Zoom, Microsoft Teams and Google Meet with only your own test accounts, and record time to lobby, time from
+    admit to first video frame and voice reply time per platform (docs/adr/0004-meeting-transport.md). The agent's
+    meeting behaviour is already checked on a fake transport.

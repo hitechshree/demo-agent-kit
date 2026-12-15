@@ -1,7 +1,7 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: 0.6
-Last updated: 2026-12-15T11:40:00Z
+Current task: 0.9 (bake-off running) / 1.1 in parallel
+Last updated: 2026-12-15T15:15:00Z
 
 ## Environment (this machine)
 - Windows 11 work laptop, 8 CPU, no GPU. NOT the disposable Linux VM that README-AUTONOMOUS.md asks for (see HUMAN-TODO.md #1).
@@ -23,12 +23,12 @@ Last updated: 2026-12-15T11:40:00Z
 | 0 | 0.3 Local infrastructure | DONE (runtime unverified) | e6dace4 | compose validated vs compose-spec schema; `make up` not run (B-001, B-002); ADR 0007 |
 | 0 | 0.4 Fixture app | DONE | ff1545d | 31 unit (99% cov) + 12 Playwright tests pass; compose run unverified (B-001); ADR 0008 |
 | 0 | 0.5 Browser control spike | DONE (8/10 criterion SKIPPED-NEEDS-HUMAN) | e296bbd | local models: best 5/10 tasks 3/3 (qwen3:4b-instruct), refusals 12/12; 276 tests; ADR 0009; docs/spikes/browser.md |
-| 0 | 0.6 Voice spike | TODO | | |
-| 0 | 0.7 Screen streaming spike | TODO | | |
-| 0 | 0.8 Meeting spike | TODO | | RECALL_API_KEY empty -> fakes only |
+| 0 | 0.6 Voice spike | DONE (p50 criterion met by filler only; in-room, pipeline B SKIPPED-NEEDS-HUMAN) | dffb741 | local mode: vosk+piper first audio p50 1132 ms en / 1203 ms hi, answer p50 10.8 s (CPU LLM); barge-in 570-906 ms (B-004); ADR 0002; docs/spikes/voice.md |
+| 0 | 0.7 Screen streaming spike | DONE (WebRTC leg, Xvfb SKIPPED-NEEDS-HUMAN) | b545322 | CDP 1280x800 21.3 fps, p99 70 ms paint -> LiveKit source; ADR 0003; docs/spikes/screen.md |
+| 0 | 0.8 Meeting spike | DONE (fakes only; real calls SKIPPED-NEEDS-HUMAN) | e2209ba | RECALL_API_KEY empty; stage page + meeting mode on a fake transport, 21/21 replay events; ADR 0004 |
 | 0 | 0.9 Model bake-off | TODO | | |
 | 0 | 0.10 Phase 0 demo and report | TODO | | |
-| 1 | 1.1 Database and migrations | TODO | | |
+| 1 | 1.1 Database and migrations | IN_PROGRESS | | local Postgres without Docker (micromamba) |
 | 1 | 1.2 Core.Api | TODO | | |
 | 1 | 1.3 Gateway | TODO | | |
 | 1 | 1.4 Orchestrator | TODO | | |
@@ -61,10 +61,11 @@ Last updated: 2026-12-15T11:40:00Z
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
 
 ## Current task working notes
-Task 0.6 Voice spike (branch phase0/task-0.6-voice, code committed 2471008). Left: run
-`voice_bench --langs en hi --turns 30 --barge-in 5` with the CPU otherwise idle, fill docs/spikes/voice.md
-(VOICE_RESULTS_PLACEHOLDER), add the 0.6 items to HUMAN-TODO/BLOCKERS, merge. In-room run (WebRTC) is blocked by this
-laptop's firewall (Public profile; not ours to change): SKIPPED-NEEDS-HUMAN, measured in-process instead (ADR 0002).
+Phase 0 merges in order 0.6 -> 0.10. 0.6, 0.7, 0.8 merged. 0.9 (branch phase0/task-0.9-model-bakeoff) is
+committed; its bake-off run is in progress and then models.md + ADR 0005 are written. 0.10
+(phase0/task-0.10-demo, built on 0.9) waits for that, then records docs/spikes/demo.mp4 and writes
+docs/spikes/phase-0-report.md. Task 1.1 (phase1/task-1.1-database) is being built in parallel from main; local
+Postgres 16 + pgvector runs without Docker on 127.0.0.1:5433 (infra/scripts/local-postgres.sh).
 
 ## Assumptions
 - A1: Repo root is `D:\AI AGENT\demo-agent-kit` (the unpacked kit). docs/spec.md was not supplied; CLAUDE.md and docs/build/* are
@@ -82,11 +83,17 @@ laptop's firewall (Public profile; not ours to change): SKIPPED-NEEDS-HUMAN, mea
 ## Measured numbers (label local-mode vs real-provider)
 - 0.5 browser control, local-mode (Ollama CPU): qwen3:4b-instruct 5/10 tasks 3/3, 17/30 runs, refusals 12/12,
   1.1 tool calls/run, median 77 s per demo task; llama3.2:3b (1 run) 3/10. Fixture login 188-243 ms (median).
+- 0.6 voice, local-mode (CPU): see docs/spikes/voice.md. Best vosk+piper: first audio (filler) p50 1132 / p90 2281 ms
+  en, 1203 / 1899 ms hi; answer p50 10.8 s en, 29.4 s hi; barge-in stop p50 570-828 ms.
+- 0.7 screen, local-mode: CDP 1280x800 21.3 fps (20 fps cap), paint -> LiveKit source p50 41-54 / p99 58-70 ms.
 
 ## Decisions (ADR links)
 - docs/adr/0001-repo-and-toolchain.md
+- docs/adr/0002-voice-pipeline.md
+- docs/adr/0003-screen-capture.md
+- docs/adr/0004-meeting-transport.md
 - docs/adr/0006-contracts-codegen.md
 - docs/adr/0007-local-infra.md
 - docs/adr/0008-fixture-app-stack.md
 - docs/adr/0009-browser-control.md
-- ADR numbers 0002-0005 are reserved for the voice, screen capture, meeting transport and model ADRs named in phase 0.
+- ADR 0005 is reserved for the model bake-off (task 0.9).
