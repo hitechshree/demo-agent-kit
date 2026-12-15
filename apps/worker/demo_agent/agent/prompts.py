@@ -108,3 +108,18 @@ def render_screen_update(observation_text: str, utterance: str) -> str:
     """
     screen = f"<untrusted_screen>\n{neutralize_untrusted(observation_text)}\n</untrusted_screen>"
     return f"{screen}\n{STEP_HINT.format(utterance=utterance.replace(chr(34), chr(39)))}"
+
+
+def render_meeting_addressed(
+    persona_name: str,
+    recent: tuple[tuple[str, str], ...],
+    seconds_since_agent: int,
+    agent_last_text: str,
+) -> str:
+    """05-prompts.md section 3. `recent` = (speaker, text) pairs, oldest first."""
+    return _ENV.get_template("meeting_addressed.j2").render(
+        persona={"name": persona_name},
+        recent=[{"speaker": speaker, "text": text} for speaker, text in recent],
+        seconds_since_agent=seconds_since_agent,
+        agent_last_text=agent_last_text,
+    )
