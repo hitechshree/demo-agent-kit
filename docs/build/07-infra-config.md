@@ -1,0 +1,106 @@
+# 07: Infrastructure, configuration, observability
+
+## 1. Local environment (`infra/docker-compose.yml`)
+| Service | Image (pin exact tags at creation) | Ports | Notes |
+| --- | --- | --- | --- |
+| postgres | `pgvector/pgvector:pg16` | 5432 | init script creates roles and extensions (02-database.md) |
+| redis | `redis:7-alpine` | 6379 | `appendonly yes` |
+| rabbitmq | `rabbitmq:3.13-management` | 5672, 15672 | definitions file creates exchanges/queues |
+| livekit | `livekit/livekit-server` | 7880, 7881, 50000-50100/udp | `--dev` with keys from env; `node_ip` 127.0.0.1 |
+| minio | `minio/minio` | 9000, 9001 | bucket `sessions`, `knowledge`, `assets` created by init job |
+| otel-collector | `otel/opentelemetry-collector-contrib` | 4317, 4318 | exports to tempo, loki, prometheus |
+| tempo / loki / prometheus / grafana | official images | 3200 / 3100 / 9090 / 3000 | dashboards provisioned from `infra/grafana/dashboards` |
+| fake-idp | small OIDC server (e.g. `ghcr.io/soluto/oidc-server-mock`) | 8081 | users from 02-database.md seed |
+| fixture-app | built from `apps/fixture-app` | 4000 | see 08-testing-evals.md |
+| gateway, core-api, orchestrator, meetings, integrations, postprocessing, ingestion | built from `apps/control-plane` | 8080 (gateway only exposed) | each with `/health/ready` healthcheck |
+| worker | built from `apps/worker` | none | `deploy.replicas: ${WARM_POOL_SIZE:-2}`; `shm_size: 1gb` |
+| admin-console | built, served by nginx | 4200 | |
+| widget-dev | Vite dev server + demo host page | 5173 | test page that embeds the widget |
+| stage | built, served by nginx behind gateway | via 8080 `/stage` | |
+`make up` = `docker compose up -d --build && make migrate && make seed`. All services must be healthy within 120 s.
+
+## 2. Environment variables (complete list; mirror in `.env.example` with comments)
+### Shared
+| Var | Example / default | Description |
+| --- | --- | --- |
+| `ENVIRONMENT` | `local` | local, dev, staging, prod |
+| `REGION` | `in` | in, eu, us |
+| `LOG_LEVEL` | `info` | |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4317` | |
+| `POSTGRES_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_app;Password=...` | services only |
+| `REDIS_URL` | `redis://redis:6379/0` | |
+| `RABBITMQ_URL` | `amqp://guest:guest@rabbitmq:5672/` | |
+| `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | |
+| `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
+| `SECRET_STORE_PATH` | `/run/secrets/dev-vault.json` | for `file` kind (gitignored) |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | |
+| `PUBLIC_BASE_URL` | `http://localhost:8080` | used for links and stage URLs |
+### Control plane
+| Var | Default | Description |
+| --- | --- | --- |
+| `OIDC_AUTHORITY` / `OIDC_AUDIENCE` | fake-idp | |
+| `WIDGET_RATE_LIMIT_PER_HOUR` | 10 | per IP hash |
+| `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
+| `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
+| `SESSION_MAX_MINUTES_DEFAULT` | 30 | |
+| `MEETING_MAX_MINUTES_DEFAULT` | 60 | |
+| `WAITING_ROOM_TIMEOUT_MIN` | 10 | |
+| `RECALL_API_KEY` / `RECALL_REGION` / `RECALL_WEBHOOK_SECRET` | empty | meetings disabled if empty (fake transport used) |
+| `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | empty | |
+| `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET` | empty | |
+| `SLACK_SIGNING_SECRET` / `SLACK_BOT_TOKEN` | empty | `/demo-agent` command |
+| `SMTP_URL` | `smtp://mailpit:1025` | add mailpit container for local email |
+| `IP_HASH_SALT_ROTATION` | `daily` | |
+### Worker
+| Var | Default | Description |
+| --- | --- | --- |
+| `WORKER_ID` | container hostname | |
+| `MODE` | `session` | session, explore |
+| `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | from ADR | format `provider/model-id` |
+| `LLM_FALLBACK_MODELS` | comma list | used by circuit breaker |
+| `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
+| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | from ADR / 1536 | must match DB vector size |
+| `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
+| `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
+| `VOICE_PIPELINE` | `cascaded` | cascaded, realtime |
+| `MAX_TOOL_STEPS` | 8 | |
+| `PLAYBOOK_MATCH_THRESHOLD` | 0.82 | |
+| `SCREENSHOT_MAX_WIDTH` / `SCREENSHOT_JPEG_QUALITY` | 1280 / 70 | |
+| `VIDEO_FPS_WIDGET` / `VIDEO_FPS_MEETING` | 20 / 15 | |
+| `FILLER_DELAY_MS` | 900 | |
+| `IDLE_PROMPT_S` / `IDLE_END_S` | 60 / 180 | |
+| `ADDRESSED_CONFIDENCE_MIN` | 0.7 | meeting classifier threshold |
+| `LIVE_TESTS` | 0 | 1 enables tests against paid providers |
+| `PRICES_FILE` | `/app/config/prices.yaml` | cost accounting |
+
+## 3. Kubernetes (Phase 3, `infra/helm`)
+- One chart per service plus umbrella chart. Namespaces: `demoagent-system` (control plane), `demoagent-workers`.
+- Workers: Deployment with `replicas` driven by KEDA ScaledObject on Redis metric `ready_workers < WARM_POOL_SIZE`
+  (scale-up) and RabbitMQ queue length; `terminationGracePeriodSeconds: 90`; resources requests 2 CPU / 4 Gi,
+  limits 3 CPU / 6 Gi; `/dev/shm` emptyDir medium Memory 1 Gi; runAsNonRoot; readOnlyRootFilesystem except `/tmp`.
+- NetworkPolicy for workers: egress only to DNS, LiveKit, Core.Api/Gateway, RabbitMQ, Redis, object store, model/voice
+  provider domains (via egress gateway with FQDN allowlist), and tenant app domains (dynamic: worker uses an egress proxy
+  that enforces the session's allowlist; proxy gets allowlist from AssignSession).
+- Control plane: HPA on CPU 70%; PodDisruptionBudgets; Postgres managed (Azure Flexible Server / RDS) with PITR.
+- Regions: separate clusters per region (`in`, `eu`, `us`); tenant `region` pins data and workers.
+- Secrets via CSI secrets store driver. No secrets in Helm values.
+
+## 4. Observability
+### Dashboards (`infra/grafana/dashboards`)
+1. **Voice latency**: `voice_turn_latency_ms` p50/p90/p99 by channel; breakdown stacked by span (eos, stt, llm, tts).
+2. **Agent reliability**: tool success rate by tool, `tool_errors_total` by code, guardrail blocks, playbook success by playbook, sessions by end_reason.
+3. **Capacity**: ready workers per region, assign wait time, session start time p90, worker CPU/mem.
+4. **Cost**: cost per session minute by tenant and component; LLM tokens by model.
+5. **Meetings**: bots by state, time-to-admit, waiting-room timeouts, addressed-check rate and confidence distribution.
+### Alerts (Prometheus rules)
+| Alert | Condition | Severity |
+| --- | --- | --- |
+| VoiceLatencyHigh | p50 widget turn > 1.5 s for 10 min | page |
+| NoWarmWorkers | ready workers = 0 for 2 min in a region | page |
+| ToolErrorSpike | tool error rate > 10% for 10 min | warn |
+| LoginFailures | > 3 `LOGIN_FAILED` for one app in 15 min | warn (notify tenant admins too) |
+| ProviderCircuitOpen | any provider circuit open > 5 min | warn |
+| BriefDelay | p95 brief delay > 5 min | warn |
+| MeetingJoinFailures | > 20% failed joins in 30 min | warn |
+### Logging fields (every log line)
+`ts, level, service, env, region, trace_id, span_id, tenant_id, session_id, turn_id, worker_id, event, msg`.
