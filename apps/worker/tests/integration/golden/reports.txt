@@ -1,0 +1,15 @@
+URL: /reports   TITLE: Reports
+PAGE: reports.revenue - "Revenue by region and by rep"
+SCROLL: 0/0
+ELEMENTS:
+[1] link "Dashboard"
+[2] link "Customers"
+[3] link "Invoices"
+[4] link "Reports"
+[5] link "Settings"
+[6] heading "Reports"
+[7] button "Export" [blocked]
+[8] combobox "Date range" = "Last 30 days" (collapsed)
+[9] tab "By region" (selected)
+[10] tab "By rep"
+[11] table "Revenue" rows=4 headers="Region | Last 7 days | Last 30 days"

@@ -1,0 +1,17 @@
+URL: /invoices/new   TITLE: New invoice
+PAGE: invoices.new - "Create an invoice with line items"
+SCROLL: 0/0
+ELEMENTS:
+[1] link "Dashboard"
+[2] link "Customers"
+[3] link "Invoices"
+[4] link "Reports"
+[5] link "Settings"
+[6] heading "New invoice"
+[7] combobox "Customer" = "Choose a customer" (collapsed)
+[8] textbox "Item description"
+[9] spinbutton "Quantity" = "1"
+[10] textbox "Unit price"
+[11] button "Add line"
+[12] table "Invoice lines" rows=0 headers="Item | Qty | Unit price"
+[13] button "Save invoice"

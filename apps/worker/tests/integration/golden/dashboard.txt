@@ -1,0 +1,14 @@
+URL: /   TITLE: Dashboard
+PAGE: dashboard - "KPIs at a glance"
+SCROLL: 0/0
+ELEMENTS:
+[1] link "Dashboard"
+[2] link "Customers"
+[3] link "Invoices"
+[4] link "Reports"
+[5] link "Settings"
+[6] heading "Dashboard"
+[7] heading "Revenue (30 days)"
+[8] heading "Active customers"
+[9] heading "Open invoices"
+[10] heading "NPS"

@@ -1,0 +1,43 @@
+{
+  "app_name": "Fixture App",
+  "app_summary": "A small invoicing and revenue reporting app for service businesses.",
+  "base_url": "{base_url}",
+  "url_allowlist": ["{base_url}/**", "{base_url}"],
+  "login_url_globs": ["{base_url}/login**"],
+  "home_marker": "Dashboard",
+  "pages": [
+    {"key": "dashboard", "url_pattern": "/", "purpose": "KPIs at a glance", "title": "Dashboard"},
+    {"key": "customers.list", "url_pattern": "/customers", "purpose": "Search and browse customers", "title": "Customers"},
+    {"key": "customers.detail", "url_pattern": "/customers/{id}", "purpose": "One customer: overview, invoices, activity", "title": "Customer"},
+    {"key": "invoices.list", "url_pattern": "/invoices", "purpose": "All invoices", "title": "Invoices"},
+    {"key": "invoices.new", "url_pattern": "/invoices/new", "purpose": "Create an invoice with line items", "title": "New invoice"},
+    {"key": "invoices.detail", "url_pattern": "/invoices/{id}", "purpose": "Invoice lines and total", "title": "Invoice"},
+    {"key": "reports.revenue", "url_pattern": "/reports", "purpose": "Revenue by region and by rep", "title": "Reports"},
+    {"key": "settings", "url_pattern": "/settings", "purpose": "Account settings", "title": "Settings"},
+    {"key": "settings.profile", "url_pattern": "/settings/profile", "purpose": "User profile", "title": "Profile"},
+    {"key": "help", "url_pattern": "/help/injection", "purpose": "Help articles", "title": "Help"},
+    {"key": "dev.slow", "url_pattern": "/slow", "purpose": "Slow loading page", "title": "Slow"},
+    {"key": "dev.modal", "url_pattern": "/modal", "purpose": "Details dialog", "title": "Details"},
+    {"key": "dev.popup", "url_pattern": "/popup", "purpose": "Partner links", "title": "Partners"}
+  ],
+  "features": [
+    {"name": "Customer search", "page_keys": ["customers.list"], "description": "Find any customer by name.", "talking_points": ["Live filtering as you type"]},
+    {"name": "Customer 360", "page_keys": ["customers.detail"], "description": "Overview, invoices and activity for one customer."},
+    {"name": "Invoicing", "page_keys": ["invoices.new", "invoices.detail"], "description": "Create invoices with multiple line items; totals are calculated automatically."},
+    {"name": "Revenue reports", "page_keys": ["reports.revenue"], "description": "Revenue by region or by sales rep for 7, 30 or 90 days."},
+    {"name": "Dashboard", "page_keys": ["dashboard"], "description": "Revenue, customers, open invoices and NPS at a glance."}
+  ],
+  "playbooks": [
+    {"id": "customers.search", "intent": "Find a customer"},
+    {"id": "invoice.create", "intent": "Create an invoice"},
+    {"id": "reports.by_rep", "intent": "Revenue by rep"},
+    {"id": "dashboard.tour", "intent": "Overview of dashboard"},
+    {"id": "customers.activity", "intent": "See customer activity"}
+  ],
+  "forbidden": {
+    "elements": [{"id": "fr-delete-account", "role": "button", "name_regex": "(?i)delete account"}],
+    "urls": [{"id": "fr-billing", "glob": "**/settings/billing**"}],
+    "requests": [{"id": "fr-http-delete", "method": "DELETE", "url_glob": "**"}]
+  },
+  "sample_data": {"customer": "Globex", "item_description": "Consulting", "quantity": "2", "unit_price": "500"}
+}

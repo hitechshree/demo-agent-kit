@@ -1,0 +1,8 @@
+<untrusted_screen>
+{{ observation_text }}
+</untrusted_screen>
+{% if knowledge_chunks %}<untrusted_doc>
+{% for c in knowledge_chunks %}[doc {{ loop.index }}: {{ c.doc_title }} > {{ c.heading_path|join(" > ") }}]
+{{ c.text }}
+{% endfor %}</untrusted_doc>{% endif %}
+Buyer said: "{{ utterance }}"
