@@ -27,6 +27,7 @@ import httpx
 import structlog
 from playwright.async_api import Page
 
+from demo_agent.agent import prompts
 from demo_agent.browser.guardrails import Guardrails
 from demo_agent.browser.login import LoginFailedError, sign_in
 from demo_agent.contracts.models import (
@@ -371,6 +372,7 @@ class Worker:
                 "channel": a.channel.value,
                 "language": context.session.language,
                 "map_version_id": str(a.map_version_id),
+                "prompt_version": prompts.prompt_version(),
             },
         )
         runner = self._runner

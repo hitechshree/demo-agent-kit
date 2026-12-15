@@ -13,6 +13,7 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from demo_agent.agent.playbooks import Playbook
 from demo_agent.knowledge.map_client import (
     ElementRule,
     Feature,
@@ -78,6 +79,25 @@ class RuleInfo(_Model):
 class PlaybookInfo(_Model):
     id: UUID
     intent: str
+    trigger_phrases: tuple[str, ...] = ()
+    steps: tuple[dict[str, Any], ...] = ()
+    success_check: dict[str, Any] | None = None
+    params_schema: dict[str, Any] | None = None
+    version: int = 1
+
+    def to_playbook(self) -> Playbook:
+        """The runnable form used by agent/playbooks.py."""
+        return Playbook.model_validate(
+            {
+                "id": str(self.id),
+                "intent": self.intent,
+                "trigger_phrases": list(self.trigger_phrases),
+                "steps": list(self.steps),
+                "success_check": self.success_check,
+                "params_schema": self.params_schema,
+                "version": self.version,
+            }
+        )
 
 
 class MapInfo(_Model):
