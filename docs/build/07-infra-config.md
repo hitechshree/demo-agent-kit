@@ -52,6 +52,9 @@
 | `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
 | `VISITOR_CONCURRENT_SESSIONS` | 3 | Core.Api: open sessions per visitor email |
 | `PLAN_CONCURRENT_SESSIONS` | empty | Core.Api: `plan=limit` overrides of the built-in plan limits (starter 2, growth 5, enterprise 20, internal 5); see ADR 0013 |
+| `CAPTCHA_SESSIONS_PER_HOUR` | 3 | Core.Api: widget sessions per client address hash and tenant in the last hour; from that count on, `POST /v1/sessions` needs a valid `X-Captcha-Token` or answers 429 `captcha_required`. 0 = off. Needs `IP_HASH_KEY`. Fake verifier in local/dev/test (token `fake-captcha-pass`); elsewhere every token is refused until a provider adapter exists (ADR 0028) |
+| `RETENTION_JOB_ENABLED` | `false` | Core.Api: run the retention job (sessions, briefs, events and session artefacts older than the tenant's `data_retention_days`; ADR 0028). The Helm chart sets `true` |
+| `RETENTION_INTERVAL_HOURS` | 24 | Core.Api: hours between retention runs (1-168) |
 | `CORE_API_URL` / `MEETINGS_URL` / `INTEGRATIONS_URL` | `http://<service>:8080` | Gateway upstreams; workers read their session context from `CORE_API_URL` (internal, never through the Gateway) |
 | `STAGE_URL` | `http://stage:80` | Gateway upstream for `/stage` and, unless `WIDGET_ASSETS_URL` is set, `/widget` |
 | `WIDGET_ASSETS_URL` | empty | Gateway upstream for `/widget` assets (CDN or bucket) |
@@ -119,6 +122,7 @@
 - Control plane: HPA on CPU 70%; PodDisruptionBudgets; Postgres managed (Azure Flexible Server / RDS) with PITR.
 - Regions: separate clusters per region (`in`, `eu`, `us`); tenant `region` pins data and workers.
 - Secrets via CSI secrets store driver. No secrets in Helm values.
+- Implemented in `infra/helm/demo-agent` (one umbrella chart; `values.yaml` prod-shaped, `values-dev.yaml`), with the egress proxy in `infra/egress-proxy`. Workers default to a KEDA ScaledJob (a fresh pod per session) instead of a Deployment; NetworkPolicies are default-deny; see ADR 0028. CI runs `helm lint --strict` and `helm template` only.
 
 ## 4. Observability
 Metric names, types and labels: `infra/prometheus/metrics.yaml` (the catalogue; a worker unit test checks every
