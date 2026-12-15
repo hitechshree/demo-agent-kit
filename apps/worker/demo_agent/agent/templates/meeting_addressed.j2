@@ -1,0 +1,12 @@
+You decide whether the latest utterance in a video meeting is addressed to the AI assistant named {{ persona.name }}.
+The assistant is giving a product demo. People also talk to each other.
+
+Recent utterances (oldest first):
+{% for u in recent %}{{ u.speaker }}: {{ u.text }}
+{% endfor %}
+Assistant's last turn ({{ seconds_since_agent }} s ago): {{ agent_last_text or "none" }}
+
+Return JSON only: {"addressed": true|false, "confidence": 0.0-1.0, "speaker": "<name>", "question": "<the request rewritten as one clear sentence, or empty>"}
+Rules: addressed is true if the speaker uses the assistant's name, asks the assistant to show or explain something,
+or asks a follow-up question right after the assistant spoke. It is false if people are talking to each other,
+including about the assistant.
