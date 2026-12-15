@@ -57,3 +57,8 @@
 17. **Run the database integration tests on a Docker machine once** (`make test-integration`, task 1.1): here they ran
     against the local cluster through `TEST_POSTGRES_ADMIN_CONNECTION`; the Testcontainers path
     (`pgvector/pgvector:0.8.1-pg16`) has not run.
+18. **Decide two Core.Api questions** (ADR 0012, task 1.2): should viewers see visitor emails in the session list,
+    and how should a tenant whose target app is only reachable on a private network be supported (production URL
+    rules accept public https hosts only)?
+19. **Before any cloud deployment**: configure a vault adapter (`SECRET_STORE_KIND`); Core.Api refuses the plaintext
+    file secret store outside local/dev/test and needs `PUBLIC_BASE_URL` and an https OIDC authority there.

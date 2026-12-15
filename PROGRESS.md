@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: 0.9 (bake-off running) / 1.2 next
+Current task: 0.9 (bake-off running) / 1.3 next
 Last updated: 2026-12-15T15:15:00Z
 
 ## Environment (this machine)
@@ -29,7 +29,7 @@ Last updated: 2026-12-15T15:15:00Z
 | 0 | 0.9 Model bake-off | TODO | | |
 | 0 | 0.10 Phase 0 demo and report | TODO | | |
 | 1 | 1.1 Database and migrations | DONE (Testcontainers path unverified: no Docker) | 34f6b76 | 19 tables, RLS forced on all tenant tables, composite tenant FKs, monthly session_events partitions; 32 unit + 26 DB integration tests on local Postgres 16 + pgvector; ADR 0011 |
-| 1 | 1.2 Core.Api | TODO | | |
+| 1 | 1.2 Core.Api | DONE (orchestrator, worker jobs, ingestion return 503 until 1.4/1.5/1.7/1.8) | 2c16350 | 9 endpoint groups + OpenAPI with drift test; 116 unit + 89 integration tests (63 API) on local Postgres; 93.4% coverage of new code; code + security reviews applied (15 + 14 findings); ADR 0012 |
 | 1 | 1.3 Gateway | TODO | | |
 | 1 | 1.4 Orchestrator | TODO | | |
 | 1 | 1.5 Worker production lifecycle | TODO | | |
@@ -66,7 +66,9 @@ committed; its bake-off run is in progress and then models.md + ADR 0005 are wri
 (phase0/task-0.10-demo, built on 0.9) waits for that, then records docs/spikes/demo.mp4 and writes
 docs/spikes/phase-0-report.md. Task 1.1 merged. Local Postgres 16 + pgvector runs without Docker on
 127.0.0.1:5433 (`infra/scripts/local-postgres.sh start`); DB tests need TEST_POSTGRES_ADMIN_CONNECTION pointing at it
-(superuser `postgres`, password POSTGRES_SUPERUSER_PASSWORD from .env); `make migrate DB_PORT=5433`.
+(superuser `postgres`, password POSTGRES_SUPERUSER_PASSWORD from .env); `make migrate DB_PORT=5433`. Task 1.2 merged:
+Core.Api needs DEPLOYMENT_ENVIRONMENT=local/dev/test to use the file secret store; `make openapi` regenerates
+packages/contracts/schemas/api/openapi.json.
 
 ## Assumptions
 - A1: Repo root is `D:\AI AGENT\demo-agent-kit` (the unpacked kit). docs/spec.md was not supplied; CLAUDE.md and docs/build/* are
@@ -98,4 +100,5 @@ docs/spikes/phase-0-report.md. Task 1.1 merged. Local Postgres 16 + pgvector run
 - docs/adr/0008-fixture-app-stack.md
 - docs/adr/0009-browser-control.md
 - docs/adr/0011-database-migrations.md
+- docs/adr/0012-core-api.md
 - ADR 0005 is reserved for the model bake-off (task 0.9); 0010 comes with task 0.10.
