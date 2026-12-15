@@ -24,7 +24,7 @@ jobs:
             contracts: ['packages/contracts/**']
             worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**', 'infra/**']
             control_plane: ['apps/control-plane/**', 'packages/contracts/**']
-            web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**']
+            web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**', 'packages/contracts/schemas/api/**']
 
   skeleton:
     runs-on: ubuntu-24.04
@@ -90,6 +90,12 @@ jobs:
         if: matrix.app == 'widget'
         working-directory: apps/widget
         run: npx playwright install --with-deps chromium && npm run e2e
+      - name: e2e admin-console (Playwright; IdP and API faked by route interception)
+        if: matrix.app == 'admin-console'
+        working-directory: apps/admin-console
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
 
   stage-visual:
     needs: changes

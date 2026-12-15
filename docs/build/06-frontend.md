@@ -86,7 +86,8 @@ Personas · Links · Integrations · Analytics · Settings (Team, Security, Usag
 
 ### 3.3 Technical rules
 - Angular standalone components, signals store per feature (`*.store.ts`), HTTP via generated OpenAPI client
-  (`openapi-generator` typescript-angular) from `packages/contracts/schemas/api/openapi.json`.
+  (`openapi-generator` typescript-angular) from `packages/contracts/schemas/api/openapi.json`. v0 uses typed hand-written
+  services checked against `openapi.json` until the document describes responses (ADR 0020).
 - Route guards by role; hide disallowed actions and also rely on API 403s.
 - Real-time: SSE for Live and Leads feeds; LiveKit for watching sessions and the test console.
 - i18n-ready (`@angular/localize`), English first.
