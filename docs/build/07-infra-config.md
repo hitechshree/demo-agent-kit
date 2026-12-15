@@ -69,8 +69,17 @@
 | `MEETING_MAX_MINUTES_DEFAULT` | 60 | |
 | `WAITING_ROOM_TIMEOUT_MIN` | 10 | |
 | `RECALL_API_KEY` / `RECALL_REGION` / `RECALL_WEBHOOK_SECRET` | empty | meetings disabled if empty (fake transport used) |
-| `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | empty | |
-| `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET` | empty | |
+| `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | empty | HubSpot public app (OAuth install, ADR 0026). Client id read by Core.Api (authorize URL) and Integrations; secret by Integrations only |
+| `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET` | empty | Salesforce connected app (OAuth with PKCE, scopes `api refresh_token`) |
+| `SALESFORCE_LOGIN_URL` | `https://login.salesforce.com` | `https://test.salesforce.com` for sandboxes, or a My Domain URL |
+| `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` | empty | Zoho CRM server-based client (OAuth, offline access) |
+| `ZOHO_ACCOUNTS_URL` | `https://accounts.zoho.com` | Zoho accounts server used when the callback names none (`https://accounts.zoho.eu`, `.in`, ...) |
+| `CRM_CONNECTORS` | `fake` | `fake` (in-memory CRMs and token endpoint; install skips the vendor; local/dev/test only) or `live` (vendor HTTP adapters) |
+| `CRM_RETRY_BASE_DELAY_MS` | 2000 | first CRM retry delay; Polly doubles it with jitter, 3 tries in all |
+| `CRM_HTTP_TIMEOUT_SECONDS` | 20 | timeout (5-120) of one CRM or token-endpoint call |
+| `WEBHOOK_POLL_SECONDS` | 5 | Integrations polls for due outbound webhook deliveries this often (1-300) |
+| `WEBHOOK_TIMEOUT_SECONDS` | 10 | timeout (1-30) of one outbound webhook POST |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | false | allow http and private/loopback webhook targets; honoured only in local/dev/test |
 | `SLACK_SIGNING_SECRET` / `SLACK_BOT_TOKEN` | empty | `/demo-agent` command |
 | `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief emails (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
 | `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief emails |
