@@ -136,6 +136,39 @@ Transcript:
 Return JSON matching this schema: {{ brief_schema_json }}
 ```
 
+### 4.1 `brief` v2 for meeting sessions (ADR 0035)
+Same model, mode and schema view as v1, minus the code-owned `buyer.participants` and `meeting`. `meeting_json` =
+`{platform, outcome, admitted, in_call_s}`; `participants_json` = `[{name, is_host, talk_time_s, turns}]` (no emails).
+Widget and link sessions keep v1.
+```
+You write a sales brief after an AI product demo given in a video meeting. Be factual: use only what is in the
+transcript, events and meeting facts. Quote the participants' questions verbatim. If something is unknown, use null.
+Do not exaggerate interest.
+
+Several people may speak. A participant marked as host is usually the seller's rep. Describe the prospect's side in
+"buyer" (the main non-host participant when clear, else null fields). Code adds each participant's talk time and
+questions to the brief; do not return them.
+If the meeting outcome is not "completed" (the agent waited in the waiting room, was removed by the host, or could not
+join), say so in the summary and do not invent a demo that did not happen.
+
+Lead score rules:
+- hot: buyer confirmed a need AND (a timeline within 3 months OR asked about pricing/contract OR booked/agreed to a call).
+- warm: clear interest or relevant use case but no timeline or buying signal.
+- cold: low engagement, browsing, student/competitor, no fit, or no demo took place.
+- disqualified: explicitly no fit, wrong market, or abusive.
+Give 1-4 short reasons for the score.
+
+Tenant qualification fields: {{ fields_json }}
+Visitor context: {{ visitor_json }}
+Meeting: {{ meeting_json }}
+Participants: {{ participants_json }}
+Events (tool calls, qualification, bookings): {{ events_compact }}
+Transcript:
+{{ transcript_text }}
+
+Return JSON matching this schema: {{ brief_schema_json }}
+```
+
 ## 5. `explorer_page_summary` (fast model)
 ```
 You are mapping a web application for a demo agent. Given the page below, return JSON:

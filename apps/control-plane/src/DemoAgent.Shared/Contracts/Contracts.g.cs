@@ -136,7 +136,7 @@ namespace DemoAgent.Shared.Contracts
     public partial record Brief
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public Brief(System.Guid @briefId, Buyer @buyer, System.Collections.Generic.IReadOnlyList<Features_viewed>? @featuresViewed, string? @followUpQuestion, System.DateTimeOffset @generatedAt, string @language, LeadScore @leadScore, System.Collections.Generic.IReadOnlyList<string>? @leadScoreReasons, Links? @links, string? @nextStep, System.Collections.Generic.IReadOnlyList<string>? @objections, System.Collections.Generic.IReadOnlyList<string>? @openQuestions, System.Collections.Generic.IReadOnlyDictionary<string, string?>? @qualification, System.Collections.Generic.IReadOnlyList<Questions>? @questions, System.Guid @sessionId, string @summary, string @useCase)
+        public Brief(System.Guid @briefId, Buyer @buyer, System.Collections.Generic.IReadOnlyList<Features_viewed>? @featuresViewed, string? @followUpQuestion, System.DateTimeOffset @generatedAt, string @language, LeadScore @leadScore, System.Collections.Generic.IReadOnlyList<string>? @leadScoreReasons, Links? @links, Meeting2? @meeting, string? @nextStep, System.Collections.Generic.IReadOnlyList<string>? @objections, System.Collections.Generic.IReadOnlyList<string>? @openQuestions, System.Collections.Generic.IReadOnlyDictionary<string, string?>? @qualification, System.Collections.Generic.IReadOnlyList<Questions>? @questions, System.Guid @sessionId, string @summary, string @useCase)
         {
             this.BriefId = @briefId;
             this.SessionId = @sessionId;
@@ -154,6 +154,7 @@ namespace DemoAgent.Shared.Contracts
             this.NextStep = @nextStep;
             this.OpenQuestions = @openQuestions;
             this.Language = @language;
+            this.Meeting = @meeting;
             this.Links = @links;
         }
 
@@ -215,6 +216,12 @@ namespace DemoAgent.Shared.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("language")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public string Language { get; }
+
+        /// <summary>
+        /// Meeting sessions only (code-built from meetings.meeting_bots, ADR 0035).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("meeting")]
+        public Meeting2? Meeting { get; }
 
         [System.Text.Json.Serialization.JsonPropertyName("links")]
         public Links? Links { get; }
@@ -580,13 +587,14 @@ namespace DemoAgent.Shared.Contracts
     public partial record MeetingBotStateChanged
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public MeetingBotStateChanged(System.DateTimeOffset @at, System.Guid? @correlationId, string? @detail, MeetingBotState @from, System.Guid @meetingBotId, System.Guid @messageId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid? @sessionId, MeetingBotState @to)
+        public MeetingBotStateChanged(System.DateTimeOffset @at, System.Guid? @correlationId, string? @detail, MeetingBotState @from, System.Guid @meetingBotId, System.Guid @messageId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid? @sessionId, System.Guid? @tenantId, MeetingBotState @to)
         {
             this.MessageId = @messageId;
             this.CorrelationId = @correlationId;
             this.SentAt = @sentAt;
             this.SchemaVersion = @schemaVersion;
             this.MeetingBotId = @meetingBotId;
+            this.TenantId = @tenantId;
             this.SessionId = @sessionId;
             this.From = @from;
             this.To = @to;
@@ -617,6 +625,12 @@ namespace DemoAgent.Shared.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("meeting_bot_id")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public System.Guid MeetingBotId { get; }
+
+        /// <summary>
+        /// The bot's tenant, so consumers can work under RLS without the ops role (ADR 0035).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("tenant_id")]
+        public System.Guid? TenantId { get; }
 
         [System.Text.Json.Serialization.JsonPropertyName("session_id")]
         public System.Guid? SessionId { get; }
@@ -2147,6 +2161,9 @@ namespace DemoAgent.Shared.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("role")]
         public string? Role { get; }
 
+        /// <summary>
+        /// Meeting sessions only: the people on the call (code-built from meetings.participants and speaker-labelled utterances, ADR 0035).
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("participants")]
         public System.Collections.Generic.IReadOnlyList<Participants>? Participants { get; }
 
@@ -2191,6 +2208,35 @@ namespace DemoAgent.Shared.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("console")]
         public string? Console { get; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    public partial record Meeting2
+    {
+        [System.Text.Json.Serialization.JsonConstructor]
+        public Meeting2(bool? @admitted, double? @inCallS, Meeting2Outcome @outcome, string? @platform)
+        {
+            this.Platform = @platform;
+            this.Outcome = @outcome;
+            this.Admitted = @admitted;
+            this.InCallS = @inCallS;
+        }
+
+        [System.Text.Json.Serialization.JsonPropertyName("platform")]
+        public string? Platform { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("outcome")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<Meeting2Outcome>))]
+        public Meeting2Outcome Outcome { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("admitted")]
+        public bool? Admitted { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("in_call_s")]
+        [System.ComponentModel.DataAnnotations.Range(0D, double.MaxValue)]
+        public double? InCallS { get; }
 
     }
 
@@ -2595,23 +2641,80 @@ namespace DemoAgent.Shared.Contracts
     public partial record Participants
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public Participants(string @name, System.Collections.Generic.IReadOnlyList<string>? @questions, double? @talkTimeS)
+        public Participants(string? @emailMasked, bool? @isHost, string @name, System.Collections.Generic.IReadOnlyList<string>? @questions, double? @talkTimeS, int? @turns)
         {
             this.Name = @name;
             this.TalkTimeS = @talkTimeS;
             this.Questions = @questions;
+            this.EmailMasked = @emailMasked;
+            this.IsHost = @isHost;
+            this.Turns = @turns;
         }
 
         [System.Text.Json.Serialization.JsonPropertyName("name")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public string Name { get; }
 
+        /// <summary>
+        /// Provider-measured talk time when known, else estimated from the utterances (ADR 0035).
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("talk_time_s")]
         [System.ComponentModel.DataAnnotations.Range(0D, double.MaxValue)]
         public double? TalkTimeS { get; }
 
+        /// <summary>
+        /// Questions this participant asked, verbatim (heuristic in ADR 0035).
+        /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("questions")]
         public System.Collections.Generic.IReadOnlyList<string>? Questions { get; }
+
+        /// <summary>
+        /// Masked as j***@acme.com (hard rule 12).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("email_masked")]
+        public string? EmailMasked { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("is_host")]
+        public bool? IsHost { get; }
+
+        /// <summary>
+        /// Number of final utterances.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("turns")]
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+        public int? Turns { get; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<Meeting2Outcome>))]
+    public enum Meeting2Outcome
+    {
+
+        [System.Runtime.Serialization.EnumMember(Value = @"completed")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("completed")]
+        Completed = 0,
+
+
+        [System.Runtime.Serialization.EnumMember(Value = @"waiting_room_timeout")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("waiting_room_timeout")]
+        Waiting_room_timeout = 1,
+
+
+        [System.Runtime.Serialization.EnumMember(Value = @"removed_by_host")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("removed_by_host")]
+        Removed_by_host = 2,
+
+
+        [System.Runtime.Serialization.EnumMember(Value = @"not_admitted")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("not_admitted")]
+        Not_admitted = 3,
+
+
+        [System.Runtime.Serialization.EnumMember(Value = @"bot_failed")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("bot_failed")]
+        Bot_failed = 4,
+
 
     }
 }

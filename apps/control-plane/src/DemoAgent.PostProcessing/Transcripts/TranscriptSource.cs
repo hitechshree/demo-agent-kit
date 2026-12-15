@@ -29,7 +29,8 @@ public sealed partial class TranscriptSource(IObjectStore objects, ILogger<Trans
 
     public static IReadOnlyList<RawUtterance> FromEvents(IEnumerable<StoredEvent> events) =>
         [.. events.Where(e => e.Type == UtteranceFinal)
-            .Select(e => new RawUtterance(e.Ts, e.TurnId, e.Actor, e.Text("text") ?? "", e.Text("language"), e.Text("speaker_name")))];
+            .Select(e => new RawUtterance(e.Ts, e.TurnId, e.Actor, e.Text("text") ?? "", e.Text("language"), e.Text("speaker_name"),
+                e.Text("participant_id"), e.Number("duration_ms")))];
 
     /// <summary>Parses transcript.json (<c>{"turns": [{ts, turn_id, actor, text, language, speaker_name}]}</c>); null when malformed.</summary>
     public static IReadOnlyList<RawUtterance>? Parse(ReadOnlySpan<byte> json)
@@ -54,7 +55,8 @@ public sealed partial class TranscriptSource(IObjectStore objects, ILogger<Trans
                     continue;
                 }
 
-                result.Add(new RawUtterance(at, Str(t, "turn_id"), actor, Str(t, "text") ?? "", Str(t, "language"), Str(t, "speaker_name")));
+                result.Add(new RawUtterance(at, Str(t, "turn_id"), actor, Str(t, "text") ?? "", Str(t, "language"), Str(t, "speaker_name"),
+                    Str(t, "participant_id"), Int(t, "duration_ms")));
             }
 
             return result;
@@ -117,6 +119,9 @@ public sealed partial class TranscriptSource(IObjectStore objects, ILogger<Trans
             return null;
         }
     }
+
+    private static int? Int(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : null;
 
     private static string? Str(JsonElement e, string key) =>
         e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
