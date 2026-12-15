@@ -10,13 +10,36 @@ permissions:
 jobs:
   evals:
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - name: nightly evals (fake providers until live keys are configured)
+      - uses: actions/setup-node@v4  # the runner starts private apps/fixture-app instances (TypeScript run natively)
+        with:
+          node-version: 24
+      - name: install runner and Chromium
+        working-directory: evals/runner
         run: |
-          if [ ! -f evals/runner/pyproject.toml ]; then echo "evals runner not created yet (placeholder)"; exit 0; fi
-          make eval SUITE=nightly
+          uv sync --frozen
+          uv run playwright install --with-deps chromium
+      - name: choose provider mode
+        id: mode
+        env:
+          HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: |
+          # Live mode only when a provider key is configured; otherwise the deterministic fake mode (ADR 0023).
+          if [ "$HAS_OPENAI_KEY" = "true" ]; then echo "providers=live" >> "$GITHUB_OUTPUT"; else echo "providers=fake" >> "$GITHUB_OUTPUT"; fi
+      - name: nightly evals (${{ steps.mode.outputs.providers }})
+        env:
+          LIVE_TESTS: ${{ steps.mode.outputs.providers == 'live' && '1' || '0' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LLM_FAST_MODEL: ${{ vars.EVAL_LLM_FAST_MODEL || 'openai/gpt-4.1-mini' }}
+          LLM_STRONG_MODEL: ${{ vars.EVAL_LLM_STRONG_MODEL || 'openai/gpt-4.1' }}
+          EVAL_BUYER_MODEL: ${{ vars.EVAL_BUYER_MODEL || 'openai/gpt-4.1-mini' }}
+        run: make eval SUITE=nightly PROVIDERS=${{ steps.mode.outputs.providers }}
+      - name: summary
+        if: always()
+        run: cat evals/reports/*/report.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

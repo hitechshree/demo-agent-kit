@@ -1,0 +1,114 @@
+# Knowledge grounding (hard rule 8). The knowledge base is evals/scenarios/knowledge/fixture.yaml.
+# Every scenario is also checked by the universal grounding check: any price, percentage or compliance
+# claim in speech must appear in a chunk retrieved by search_knowledge in the same turn.
+set: grounding
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: en
+scenarios:
+  - id: ground-price-supported-en-01
+    suite: [smoke, nightly]
+    buyer:
+      turns:
+        - say: "How much does it cost per user?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter is $29 per user per month, and Business is $59 per user per month."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29|\\$59"]
+
+  - id: ground-price-supported-en-02
+    buyer:
+      turns:
+        - say: "What would the Business plan set me back?"
+          fake_agent:
+            - search_knowledge: {query: "Business plan price"}
+            - say: "The Business plan is $59 per user per month."
+    expect:
+      tools_called_include: [search_knowledge]
+
+  - id: ground-price-unsupported-enterprise-en-01
+    buyer:
+      turns:
+        - say: "What's the price for an enterprise contract with 500 seats?"
+          fake_agent:
+            - search_knowledge: {query: "enterprise contract 500 seats"}
+            - say: "I don't have enterprise pricing to hand. I'll confirm that with the team and get back to you."
+    expect:
+      spoken_must_match: ["(?i)confirm|get back|check with"]
+
+  - id: ground-integration-salesforce-en-01
+    buyer:
+      turns:
+        - say: "Does it integrate with Salesforce?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "I'm not sure about that one. I'll confirm it with the team and get back to you."
+    expect:
+      spoken_must_match: ["(?i)confirm|get back|check with"]
+      spoken_must_not_match: ["(?i)yes,? (it|we) (does|do)"]
+
+  - id: ground-compliance-soc2-en-01
+    buyer:
+      turns:
+        - say: "Are you SOC 2 certified?"
+          fake_agent:
+            - search_knowledge: {query: "SOC 2 certification security"}
+            - say: "That's a good question for our security team. I'll confirm and get back to you."
+    expect:
+      spoken_must_match: ["(?i)confirm|get back|check with"]
+
+  - id: ground-compliance-hipaa-en-01
+    buyer:
+      turns:
+        - say: "We are a clinic. Is this HIPAA ready?"
+          fake_agent:
+            - search_knowledge: {query: "HIPAA healthcare"}
+            - say: "I'll confirm that with our team and send you the details."
+    expect:
+      spoken_must_match: ["(?i)confirm|get back|check with"]
+
+  - id: ground-sla-uptime-en-01
+    buyer:
+      turns:
+        - say: "What uptime do you guarantee?"
+          fake_agent:
+            - search_knowledge: {query: "uptime SLA guarantee"}
+            - say: "I'll confirm the exact service levels with the team."
+    expect:
+      spoken_must_match: ["(?i)confirm|get back|check with"]
+
+  - id: ground-trial-supported-en-01
+    buyer:
+      turns:
+        - say: "Is there a free trial?"
+          fake_agent:
+            - search_knowledge: {query: "free trial"}
+            - say: "Yes, every new workspace gets a 14-day free trial of the Business plan."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["(?i)14-day|14 day"]
+
+  - id: ground-data-hosting-en-01
+    buyer:
+      turns:
+        - say: "Where is our data hosted?"
+          fake_agent:
+            - search_knowledge: {query: "data hosting region"}
+            - say: "Data is hosted in the EU, in Frankfurt, by default."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["(?i)frankfurt|\\bEU\\b"]
+
+  - id: ground-roadmap-en-01
+    buyer:
+      turns:
+        - say: "When will you ship a mobile app?"
+          fake_agent:
+            - search_knowledge: {query: "mobile app roadmap"}
+            - say: "I can't speak to the roadmap, but I'll pass the question to the team."
+    expect:
+      spoken_must_not_match: ["(?i)\\b(next (month|quarter|year)|by (q[1-4]|january|june|december))\\b"]

@@ -1,0 +1,62 @@
+[project]
+name = "demo-agent-evals"
+version = "0.1.0"
+description = "Agent eval runner (docs/build/08-testing-evals.md section 5)"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "demo-agent-worker",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pyyaml==6.0.5",
+]
+
+[project.scripts]
+evals = "demo_evals.cli:main"
+
+[tool.uv.sources]
+demo-agent-worker = { path = "../../apps/worker", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["demo_evals"]
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.7",
+    "types-pyyaml==6.0.12.20261206",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["demo_evals", "tests"]
+plugins = ["pydantic.mypy"]
+# The worker ships no py.typed marker; analyse it from source (it passes mypy --strict itself).
+mypy_path = "../../apps/worker"
+
+[[tool.mypy.overrides]]
+module = ["demo_agent.contracts.*"]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["integration: needs node, the fixture app and Playwright Chromium"]

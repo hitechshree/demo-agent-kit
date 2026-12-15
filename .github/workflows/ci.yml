@@ -88,6 +88,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: |
-          if [ ! -f evals/runner/pyproject.toml ]; then echo "evals runner not created yet"; exit 0; fi
-          make eval SUITE=smoke
+      - uses: actions/setup-node@v4  # the runner starts a private apps/fixture-app (TypeScript run natively)
+        with:
+          node-version: 24
+      - name: runner lint and unit tests
+        working-directory: evals/runner
+        run: |
+          uv sync --frozen
+          uv run ruff check . && uv run ruff format --check . && uv run mypy
+          uv run pytest -q -m "not integration"
+          uv run playwright install --with-deps chromium
+      - run: make eval SUITE=smoke

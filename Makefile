@@ -2,6 +2,8 @@
 SHELL := bash
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 SUITE ?= smoke
+PROVIDERS ?= fake
+EVALS := evals/runner
 CP := apps/control-plane/DemoAgent.sln
 WORKER := apps/worker
 
@@ -40,6 +42,7 @@ contracts: ## Regenerate C# and Python code from JSON Schemas
 
 lint: ## Run all linters and type checks
 	@if [ -f $(WORKER)/pyproject.toml ]; then (cd $(WORKER) && uv run ruff check . && uv run ruff format --check . && uv run mypy) || exit 1; fi
+	@if [ -f $(EVALS)/pyproject.toml ]; then (cd $(EVALS) && uv run ruff check . && uv run ruff format --check . && uv run mypy) || exit 1; fi
 	@if [ -f $(CP) ]; then dotnet build $(CP) -warnaserror --nologo -v q || exit 1; fi
 	@for app in fixture-app widget stage admin-console; do if [ -f apps/$$app/package.json ]; then (cd apps/$$app && npm run --if-present lint) || exit 1; fi; done
 
@@ -49,21 +52,23 @@ fmt: ## Format all code
 
 test: ## Run unit tests for every app (no paid providers, no Docker needed)
 	@if [ -f $(WORKER)/pyproject.toml ]; then (cd $(WORKER) && uv run pytest tests/unit -q) || exit 1; fi
+	@if [ -f $(EVALS)/pyproject.toml ]; then (cd $(EVALS) && uv run pytest -q -m "not integration") || exit 1; fi
 	@if [ -f $(CP) ]; then dotnet test $(CP) --filter "Category!=Integration" --nologo -v q || exit 1; fi
 	@for app in fixture-app widget stage admin-console; do if [ -f apps/$$app/package.json ]; then (cd apps/$$app && npm test) || exit 1; fi; done
 
 test-integration: ## Integration tests (need Docker for Testcontainers)
 	dotnet test $(CP) --filter "Category=Integration" --nologo
 	cd $(WORKER) && uv run pytest tests/integration -q
+	cd $(EVALS) && uv run pytest -q -m integration
 
 e2e: ## Playwright end-to-end tests
 	@for app in fixture-app widget admin-console; do if [ -f apps/$$app/package.json ]; then (cd apps/$$app && npm run --if-present e2e) || exit 1; fi; done
 
-eval: ## Run agent evals: make eval SUITE=smoke|nightly|prompts|meetings
-	cd evals/runner && uv run evals run --suite $(SUITE) --app fixture --providers fake --out ../reports/$$(date +%Y%m%d-%H%M%S)
+eval: ## Run agent evals: make eval SUITE=smoke|nightly [PROVIDERS=fake|live] (live needs LIVE_TESTS=1)
+	cd $(EVALS) && uv run evals run --suite $(SUITE) --app fixture --providers $(PROVIDERS) --out ../reports/$$(date +%Y%m%d-%H%M%S)
 
 eval-baseline: ## Update evals/baseline.json from the latest nightly report (main only, manual)
-	cd evals/runner && uv run evals baseline --from ../reports
+	cd $(EVALS) && uv run evals baseline --from ../reports --suite nightly
 
 test-live: ## Tests against paid providers (requires LIVE_TESTS=1 and keys)
 	@if [ "$$LIVE_TESTS" != "1" ]; then echo "Set LIVE_TESTS=1 to run live tests"; exit 1; fi

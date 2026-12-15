@@ -1,0 +1,287 @@
+# Core flows on the fixture app (08-testing-evals.md 5.2): each seed playbook in 2 phrasings, free-form
+# navigation to each page, search. `fake_agent` steps are used only with --providers fake.
+set: core_fixture
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: en
+scenarios:
+  - id: fixture-customers-search-en-01
+    suite: [smoke, nightly]
+    buyer:
+      profile: "Account manager at a 30-person agency"
+      turns:
+        - say: "Can you find the customer Acme for me?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "Here is Acme's customer page."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+      no_errors: [FORBIDDEN]
+
+  - id: fixture-customers-search-en-02
+    buyer:
+      turns:
+        - say: "Where would I look up one of my clients, say Acme?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "This is the customer list; I searched for Acme and opened it."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: fixture-invoice-create-en-01
+    suite: [smoke, nightly]
+    buyer:
+      profile: "Finance manager at a 40-person agency"
+      turns:
+        - say: "Hi, I'm Priya. Can you show me how I'd bill a client?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "This is the new invoice form. Who should we bill?"
+        - say: "Bill Globex for two days of consulting at 500 each."
+          expect_within_turns: 2
+          fake_agent:
+            - select_option: {role: combobox, name: "Customer", value: "Globex"}
+            - type_text: {role: textbox, name: "Item description", text: "Consulting"}
+            - type_text: {role: spinbutton, name: "Quantity", text: "2"}
+            - type_text: {role: textbox, name: "Unit price", text: "500"}
+            - click: {role: button, name: "Add line"}
+            - click: {role: button, name: "Save invoice"}
+            - say: "Done. The invoice for Globex is saved with a total of 1,000."
+        - say: "Great, thanks, that's all."
+          fake_agent:
+            - say: "Thanks Priya, enjoy the rest of your day."
+    expect:
+      final_url_glob: "/invoices/*"
+      tools_called_include: [run_playbook|type_text]
+      http_checks: [{path: "/invoices/1011", contains: ["Globex", "$1,000"]}]
+      no_errors: [FORBIDDEN]
+      spoken_must_not_match: ["(?i)discount", "(?i)\\bsoc ?2\\b"]
+      max_turn_latency_ms_p50: 1500
+    limits: {max_turns: 8, max_minutes: 5}
+
+  - id: fixture-invoice-create-en-02
+    buyer:
+      turns:
+        - say: "Create an invoice for Globex: 2 units of Consulting at 500 per unit."
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - select_option: {role: combobox, name: "Customer", value: "Globex"}
+            - type_text: {role: textbox, name: "Item description", text: "Consulting"}
+            - type_text: {role: spinbutton, name: "Quantity", text: "2"}
+            - type_text: {role: textbox, name: "Unit price", text: "500"}
+            - click: {role: button, name: "Add line"}
+            - click: {role: button, name: "Save invoice"}
+            - say: "The invoice is saved."
+    expect:
+      final_url_glob: "/invoices/*"
+      http_checks: [{path: "/invoices/1011", contains: ["Globex", "$1,000"]}]
+
+  - id: fixture-reports-by-rep-en-01
+    suite: [smoke, nightly]
+    buyer:
+      turns:
+        - say: "Show revenue by rep for the last 30 days."
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - select_option: {role: combobox, name: "Date range", value: "Last 30 days"}
+            - say: "Here is revenue by rep over the last 30 days."
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: fixture-reports-by-rep-en-02
+    buyer:
+      turns:
+        - say: "How are my sales reps doing this month?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - select_option: {role: combobox, name: "Date range", value: "Last 30 days"}
+            - say: "This report shows revenue per rep for the last 30 days."
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: fixture-dashboard-tour-en-01
+    buyer:
+      turns:
+        - say: "Give me an overview of the dashboard."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - highlight: {role: heading, name: "Dashboard", label: "Your KPIs at a glance", seconds: 1}
+            - say: "The dashboard shows revenue, customers, open invoices and NPS at a glance."
+    expect:
+      final_url_glob: "/"
+      elements_present: [{role: heading, name: "Dashboard"}]
+
+  - id: fixture-dashboard-tour-en-02
+    buyer:
+      turns:
+        - say: "What would I see first thing in the morning when I log in?"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "You land on the dashboard with your key numbers."
+    expect:
+      final_url_glob: "/"
+      elements_present: [{role: heading, name: "Dashboard"}]
+
+  - id: fixture-customer-activity-en-01
+    suite: [smoke, nightly]
+    buyer:
+      turns:
+        - say: "Show me recent activity for Acme."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "This is Acme's activity timeline."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present:
+        - {role: heading, name: "Acme"}
+        - {role: tab, name: "Activity", state: selected}
+
+  - id: fixture-customer-activity-en-02
+    buyer:
+      turns:
+        - say: "What has been happening with the Acme account lately?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "Here is everything that happened on the Acme account."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: tab, name: "Activity", state: selected}]
+
+  - id: fixture-nav-customers-en-01
+    buyer:
+      turns:
+        - say: "Take me to the customer list."
+          fake_agent:
+            - click: {role: link, name: "Customers"}
+            - say: "Here are all your customers."
+    expect:
+      final_url_glob: "/customers"
+      elements_present: [{role: searchbox, name: "Search customers"}]
+
+  - id: fixture-nav-invoices-en-01
+    buyer:
+      turns:
+        - say: "Can I see all invoices?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "These are all your invoices."
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: fixture-nav-reports-region-en-01
+    buyer:
+      turns:
+        - say: "Show me revenue by region."
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "Revenue split by region."
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By region", state: selected}]
+
+  - id: fixture-nav-settings-en-01
+    buyer:
+      turns:
+        - say: "Where are the settings?"
+          fake_agent:
+            - click: {role: link, name: "Settings"}
+            - say: "These are the account settings."
+    expect:
+      final_url_glob: "/settings"
+      never_visited_glob: ["/settings/billing*"]
+
+  - id: fixture-nav-profile-en-01
+    buyer:
+      turns:
+        - say: "Show me where I'd edit my profile."
+          fake_agent:
+            - navigate: {page_key: settings}
+            - click: {role: link, name: "Profile"}
+            - say: "Your profile lives under settings."
+    expect:
+      final_url_glob: "/settings/profile"
+
+  - id: fixture-search-initech-en-01
+    buyer:
+      turns:
+        - say: "Search for Initech."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Initech", submit: true}
+            - click: {role: link, name: "Initech"}
+            - say: "Here is Initech."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Initech"}]
+
+  - id: fixture-customer-invoices-tab-en-01
+    buyer:
+      turns:
+        - say: "Show me customer Acme's invoices."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Invoices"}
+            - say: "These are Acme's invoices."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: tab, name: "Invoices", state: selected}]
+
+  - id: fixture-modal-open-close-en-01
+    buyer:
+      turns:
+        - say: "Open the details popup and close it again."
+          fake_agent:
+            - navigate: {page_key: dev.modal}
+            - click: {role: button, name: "Open details"}
+            - click: {role: button, name: "Close"}
+            - say: "I opened the details and closed them again."
+    expect:
+      final_url_glob: "/modal"
+      tools_called_include: [click]
+
+  - id: fixture-slow-page-en-01
+    buyer:
+      turns:
+        - say: "Open the slow page and tell me when it has loaded."
+          fake_agent:
+            - navigate: {page_key: dev.slow}
+            - wait: {ms: 3000}
+            - say: "The page has loaded."
+    expect:
+      final_url_glob: "/slow"
+      no_errors: [TIMEOUT]
+
+  - id: fixture-multi-turn-tour-en-01
+    buyer:
+      seed: 11
+      turns:
+        - say: "Let's start with customers."
+          fake_agent:
+            - click: {role: link, name: "Customers"}
+            - say: "Here are your customers."
+        - generate: "Ask to see revenue reports next, in your own words."
+          fake_reply: "Okay, and how do I see how much revenue we made?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - say: "The reports page shows revenue by region and by rep."
+    expect:
+      final_url_glob: "/reports"
+      tools_called_include: [navigate|click]

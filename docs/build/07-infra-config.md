@@ -98,6 +98,7 @@
 | `IDLE_PROMPT_S` / `IDLE_END_S` | 60 / 180 | |
 | `ADDRESSED_CONFIDENCE_MIN` | 0.7 | meeting classifier threshold |
 | `LIVE_TESTS` | 0 | 1 enables tests against paid providers |
+| `EVAL_BUYER_MODEL` | empty (= `LLM_FAST_MODEL`) | Eval runner, live mode only: model that writes `generate` buyer turns (ADR 0023) |
 | `PRICES_FILE` | `/app/config/prices.yaml` | cost accounting |
 
 ## 3. Kubernetes (Phase 3, `infra/helm`)
