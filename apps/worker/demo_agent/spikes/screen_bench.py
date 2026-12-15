@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import secrets
@@ -24,8 +25,8 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,6 +39,7 @@ from demo_agent.browser.guardrails import Guardrails
 from demo_agent.browser.login import login
 from demo_agent.browser.runtime import BrowserRuntime
 from demo_agent.browser.screencast import (
+    STOP_TIMEOUT_S,
     TARGET_FPS,
     CdpScreencast,
     FrameSource,
@@ -57,6 +59,8 @@ TS_CELL_PX = 12  # apps/fixture-app/src/html.ts TS_CELL_PX / TS_CELLS
 TS_CELLS = 34
 MIN_CONTRAST = 100  # white minus black calibration cell, in luma levels
 WRAP_MS = 2**32
+CLOCK_SLACK_MS = 1000
+STARTUP_TIMEOUT_S = 20.0
 PAGES = ("/", "/customers", "/reports", "/invoices")
 
 
@@ -77,8 +81,13 @@ def read_page_clock(frame: ScreenFrame) -> int | None:
 
 
 def unwrap_ms(low32: int, now_ms: int) -> int:
-    """The full millisecond time closest to (and not after) `now_ms` whose low 32 bits are `low32`."""
-    return now_ms - ((now_ms - low32) % WRAP_MS)
+    """The full millisecond time whose low 32 bits are `low32`, at most CLOCK_SLACK_MS after `now_ms`.
+
+    The slack keeps a frame whose paint time reads slightly later than `now_ms` (coarse clocks) close to now
+    instead of 49.7 days in the past; such frames show up as small negative delays.
+    """
+    ref = now_ms + CLOCK_SLACK_MS
+    return ref - ((ref - low32) % WRAP_MS)
 
 
 @dataclass
@@ -99,6 +108,7 @@ class RunResult:
     frames_published: int = 0
     repeats: int = 0
     dropped: int = 0
+    undecodable: int = 0
     unreadable: int = 0
     rows: list[FrameRow] = field(default_factory=list)
 
@@ -113,6 +123,7 @@ class RunResult:
             "achieved_fps": round(self.frames_published / self.seconds, 1) if self.seconds else 0.0,
             "repeats": self.repeats,
             "dropped_before_decode": self.dropped,
+            "undecodable_frames": self.undecodable,
             "unreadable_frames": self.unreadable,
             **{f"capture_ms_p{q}": _r(percentile(cap, q / 100)) for q in (50, 90, 99)},
             **{f"publish_ms_p{q}": _r(percentile(pub, q / 100)) for q in (50, 90, 99)},
@@ -147,19 +158,41 @@ def fixture_app(credential: LoginCredential) -> Iterator[str]:
     )
     url = f"http://127.0.0.1:{port}"
     try:
-        deadline = time.monotonic() + 20
-        while True:
-            try:
-                if httpx.get(f"{url}/health", timeout=1).status_code == 200:
-                    break
-            except httpx.HTTPError:
-                if time.monotonic() > deadline:
-                    raise RuntimeError("fixture app did not start") from None
-                time.sleep(0.2)
+        _wait_healthy(proc, url)
         yield url
     finally:
         proc.terminate()
-        proc.wait(timeout=10)
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def _wait_healthy(proc: subprocess.Popen[bytes], url: str) -> None:
+    deadline = time.monotonic() + STARTUP_TIMEOUT_S
+    while True:
+        if proc.poll() is not None:
+            raise RuntimeError(f"fixture app exited during startup (code {proc.returncode})")
+        try:
+            if httpx.get(f"{url}/health", timeout=1).status_code == 200:
+                return
+        except httpx.HTTPError:
+            pass
+        if time.monotonic() > deadline:
+            raise RuntimeError("fixture app did not start")
+        time.sleep(0.2)
+
+
+@asynccontextmanager
+async def running_fixture_app(credential: LoginCredential) -> AsyncIterator[str]:
+    """`fixture_app` with its blocking start and stop moved off the event loop."""
+    manager = fixture_app(credential)
+    url = await asyncio.to_thread(manager.__enter__)
+    try:
+        yield url
+    finally:
+        await asyncio.to_thread(manager.__exit__, None, None, None)
 
 
 async def measure(
@@ -168,7 +201,7 @@ async def measure(
     # Throwaway login that exists only in this process's fixture app.
     credential = LoginCredential(username="bench@fixture.test", password=secrets.token_urlsafe(18))
     result = RunResult(source=source_name, seconds=seconds, target_fps=fps)
-    with fixture_app(credential) as url:
+    async with running_fixture_app(credential) as url:
         product_map = load_map(FIXTURE_MAP, url)
         guard = Guardrails(product_map.forbidden, product_map.url_allowlist, product_map.base_url, "widget")
         runtime = BrowserRuntime(product_map, guard, lambda _kind, _payload: None)
@@ -184,6 +217,7 @@ async def measure(
             )
             await _stream(source, page, url, result, seconds, fps, navigate_every_s)
             result.dropped = getattr(source, "dropped", 0)
+            result.undecodable = getattr(source, "undecodable", 0)
         finally:
             await runtime.close()
     return result
@@ -204,7 +238,7 @@ async def _stream(
         result.width, result.height = frame.width, frame.height
         low = read_page_clock(frame)
         if low is None:
-            result.unreadable += 1
+            result.unreadable += 0 if repeat else 1
             result.rows.append(FrameRow(at, None, None, repeat))
             return
         painted = unwrap_ms(low, int(frame.received_at * 1000)) / 1000
@@ -221,14 +255,23 @@ async def _stream(
         started = time.monotonic()
         i = 0
         while (left := seconds - (time.monotonic() - started)) > 0:
-            await asyncio.sleep(min(left, navigate_every_s or left))
+            await asyncio.wait({runner}, timeout=min(left, navigate_every_s or left))
+            if runner.done():
+                runner.result()  # the publisher stopped early: raise its error instead of reporting 0 fps
+                raise RuntimeError("frame source ended before the run finished")
             if navigate_every_s and time.monotonic() - started < seconds:
                 i += 1
                 await page.goto(base_url + PAGES[i % len(PAGES)])
     finally:
         await source.stop()
-        runner.cancel()
-        await video.aclose()
+        try:
+            await asyncio.wait_for(runner, timeout=STOP_TIMEOUT_S)  # ends on its own once the source stops
+        except TimeoutError:
+            runner.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await runner
+        finally:
+            await video.aclose()
     result.frames_published, result.repeats = publisher.published, publisher.repeats
 
 

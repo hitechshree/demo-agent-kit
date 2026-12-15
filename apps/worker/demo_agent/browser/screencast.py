@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import binascii
+import contextlib
 import io
 import shutil
 import sys
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 import structlog
@@ -32,7 +35,7 @@ KEEPALIVE_S = 0.5
 MAX_BITRATE_BPS = 2_500_000
 TARGET_FPS = {"widget": 20, "meeting": 15}
 JPEG_QUALITY = 80
-_END: Any = object()
+STOP_TIMEOUT_S = 3.0
 
 
 @dataclass(frozen=True)
@@ -76,12 +79,15 @@ class CdpSender(Protocol):
 
     async def send(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]: ...
 
+    async def detach(self) -> None: ...
+
 
 class CdpScreencast:
     """`Page.startScreencast`; each frame is acknowledged at once so Chromium keeps producing them.
 
-    Frames are decoded one at a time in a worker thread. When decoding falls behind, the oldest waiting frame
-    is dropped: a live view wants the newest screen, not every screen.
+    Only the newest undecoded frame is kept: a frame that arrives before the previous one was decoded replaces
+    it (`dropped`), since a live view wants the newest screen, not every screen. Frames that fail to decode
+    are skipped and counted (`undecodable`).
     """
 
     def __init__(
@@ -91,11 +97,11 @@ class CdpScreencast:
         max_width: int = 1280,
         max_height: int = 800,
         quality: int = JPEG_QUALITY,
-        backlog: int = 2,
         cdp: CdpSender | None = None,
     ) -> None:
         self._page = page
         self._cdp = cdp
+        self._owns_cdp = cdp is None
         self._params = {
             "format": "jpeg",
             "quality": quality,
@@ -103,10 +109,12 @@ class CdpScreencast:
             "maxHeight": max_height,
             "everyNthFrame": 1,
         }
-        self._raw: asyncio.Queue[tuple[str, float]] = asyncio.Queue(maxsize=backlog)
-        self._tasks: set[asyncio.Task[Any]] = set()
+        self._pending: tuple[str, float] | None = None
+        self._ready = asyncio.Event()
+        self._stopped = False
+        self._acks: set[asyncio.Task[None]] = set()
         self.dropped = 0
-        self._stopped = asyncio.Event()
+        self.undecodable = 0
 
     async def start(self) -> None:
         if self._cdp is None:
@@ -117,56 +125,78 @@ class CdpScreencast:
         await self._cdp.send("Page.startScreencast", self._params)
 
     async def stop(self) -> None:
-        self._stopped.set()
-        if self._cdp is not None:
-            try:
-                await self._cdp.send("Page.stopScreencast")
-            except Exception as exc:  # the page may already be gone; stopping must not fail
-                log.info("screencast.stop_failed", error=type(exc).__name__)
-        for task in list(self._tasks):
+        if self._stopped:
+            return
+        self._stopped = True
+        self._ready.set()  # wakes frames(), which then ends
+        for task in list(self._acks):
             task.cancel()
+        if self._cdp is None:
+            return
+        try:
+            await self._cdp.send("Page.stopScreencast")
+            if self._owns_cdp:
+                await self._cdp.detach()  # no more events after this
+        except Exception as exc:  # the page may already be gone; stopping must not fail
+            log.info("screencast.stop_failed", error=type(exc).__name__)
 
     def _on_frame(self, params: dict[str, Any]) -> None:
+        if self._stopped:
+            return
         received = time.time()
-        self._track(asyncio.ensure_future(self._ack(int(params["sessionId"]))))
-        if self._raw.full():
-            self._raw.get_nowait()
+        task = asyncio.ensure_future(self._ack(int(params["sessionId"])))
+        self._acks.add(task)
+        task.add_done_callback(self._acks.discard)
+        if self._pending is not None:
             self.dropped += 1
-        self._raw.put_nowait((str(params["data"]), received))
+        self._pending = (str(params["data"]), received)
+        self._ready.set()
 
     async def _ack(self, session_id: int) -> None:
-        if self._cdp is not None and not self._stopped.is_set():
+        if self._cdp is None or self._stopped:
+            return
+        try:
             await self._cdp.send("Page.screencastFrameAck", {"sessionId": session_id})
-
-    def _track(self, task: asyncio.Task[Any]) -> None:
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        except Exception as exc:  # navigation or a closing page; Chromium resends on the next repaint
+            log.debug("screencast.ack_failed", error=type(exc).__name__)
 
     async def frames(self) -> AsyncIterator[ScreenFrame]:
-        stop = asyncio.ensure_future(self._stopped.wait())
-        try:
-            while not self._stopped.is_set():
-                get = asyncio.ensure_future(self._raw.get())
-                done, _ = await asyncio.wait({get, stop}, return_when=asyncio.FIRST_COMPLETED)
-                if get not in done:
-                    get.cancel()
-                    return
-                data, received = get.result()
-                yield await asyncio.to_thread(decode_jpeg, base64.b64decode(data), received)
-        finally:
-            stop.cancel()
+        while True:
+            await self._ready.wait()
+            self._ready.clear()
+            if self._stopped:
+                return
+            pending, self._pending = self._pending, None
+            if pending is None:
+                continue
+            data, received = pending
+            try:
+                frame = await asyncio.to_thread(decode_jpeg, base64.b64decode(data), received)
+            except (OSError, ValueError, binascii.Error, Image.DecompressionBombError) as exc:
+                self.undecodable += 1
+                log.warning("screencast.undecodable_frame", error=type(exc).__name__)
+                continue
+            yield frame
 
 
 class XvfbCapture:
-    """ffmpeg `x11grab` of an Xvfb display as raw I420 (Chromium runs headed there, in kiosk mode)."""
+    """ffmpeg `x11grab` of an Xvfb display as raw I420 (Chromium runs headed there, in kiosk mode).
+
+    The Xvfb server itself is started by the container entrypoint (Phase 1); this class only captures it.
+    """
 
     def __init__(self, display: str = ":99", width: int = 1280, height: int = 800, fps: int = 20) -> None:
         self.display, self.width, self.height, self.fps = display, width, height, fps
         self._proc: asyncio.subprocess.Process | None = None
+        self._stopping = False
 
     @staticmethod
-    def available() -> bool:
-        return sys.platform.startswith("linux") and all(shutil.which(b) for b in ("ffmpeg", "Xvfb"))
+    def available(display: str = ":99") -> bool:
+        """Linux, ffmpeg on PATH, and an X server listening on `display`."""
+        if not sys.platform.startswith("linux") or shutil.which("ffmpeg") is None:
+            return False
+        number = display.lstrip(":").split(".")[0]
+        return number.isdigit() and Path(f"/tmp/.X11-unix/X{number}").exists()  # noqa: S108 - X11 socket path
 
     def command(self) -> list[str]:
         return [
@@ -179,15 +209,26 @@ class XvfbCapture:
         self._proc = await asyncio.create_subprocess_exec(*self.command(), stdout=asyncio.subprocess.PIPE)
 
     async def stop(self) -> None:
-        if self._proc is not None and self._proc.returncode is None:
-            self._proc.terminate()
-            await self._proc.wait()
+        self._stopping = True
+        proc = self._proc
+        if proc is None or proc.returncode is not None:
+            return
+        proc.terminate()
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=STOP_TIMEOUT_S)
+        except TimeoutError:
+            log.warning("screencast.ffmpeg_kill")
+            proc.kill()
+            await proc.wait()
 
     async def frames(self) -> AsyncIterator[ScreenFrame]:
         if self._proc is None or self._proc.stdout is None:
             raise RuntimeError("XvfbCapture not started")
         async for frame in read_i420(self._proc.stdout, self.width, self.height):
             yield frame
+        code = await self._proc.wait()
+        if not self._stopping:
+            raise RuntimeError(f"ffmpeg exited unexpectedly (code {code})")
 
 
 async def read_i420(stream: asyncio.StreamReader, width: int, height: int) -> AsyncIterator[ScreenFrame]:
@@ -213,7 +254,11 @@ Published = Callable[[ScreenFrame, float, bool], Awaitable[None] | None]
 
 
 class ScreenPublisher:
-    """Feeds a video source: newest frame first, capped at `fps`, last frame repeated after KEEPALIVE_S."""
+    """Feeds a video source: newest frame first, capped at `fps`, last frame repeated after KEEPALIVE_S.
+
+    `run` returns when the frame source ends, and raises (after logging) if the source fails, so a frozen
+    track is never silent. A repeat re-sends the already converted frame.
+    """
 
     def __init__(self, sink: VideoSink, fps: int, *, on_published: Published | None = None) -> None:
         self._sink = sink
@@ -226,34 +271,52 @@ class ScreenPublisher:
 
     async def run(self, frames: AsyncIterator[ScreenFrame]) -> None:
         reader = asyncio.ensure_future(self._read(frames))
-        last: ScreenFrame | None = None
+        last: tuple[ScreenFrame, rtc.VideoFrame] | None = None
         sent_at = 0.0
         try:
-            while not (reader.done() and not self._fresh.is_set()):
+            while True:
                 try:
                     await asyncio.wait_for(self._fresh.wait(), timeout=KEEPALIVE_S)
                 except TimeoutError:
+                    if reader.done():
+                        break
                     if last is not None:
-                        await self._send(last, repeat=True)
+                        await self._send(*last, repeat=True)
                     continue
                 await asyncio.sleep(max(0.0, sent_at + self._interval - time.monotonic()))
                 self._fresh.clear()
                 frame, self._latest = self._latest, None
                 if frame is None:
+                    if reader.done():
+                        break
                     continue
                 sent_at = time.monotonic()
-                await self._send(frame, repeat=False)
-                last = frame
+                last = (frame, await asyncio.to_thread(frame.to_video_frame))
+                await self._send(*last, repeat=False)
+            await reader  # re-raises a source failure
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.error("screencast.publisher_failed", error=type(exc).__name__)
+            raise
         finally:
-            reader.cancel()
+            if not reader.done():
+                reader.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await reader
 
     async def _read(self, frames: AsyncIterator[ScreenFrame]) -> None:
-        async for frame in frames:
-            self._latest = frame
-            self._fresh.set()
+        try:
+            async for frame in frames:
+                self._latest = frame
+                self._fresh.set()
+        finally:
+            self._fresh.set()  # wake run() so it notices the end
+            aclose = getattr(frames, "aclose", None)
+            if aclose is not None:
+                await aclose()
 
-    async def _send(self, frame: ScreenFrame, *, repeat: bool) -> None:
-        video = await asyncio.to_thread(frame.to_video_frame)
+    async def _send(self, frame: ScreenFrame, video: rtc.VideoFrame, *, repeat: bool) -> None:
         self._sink.capture_frame(video, timestamp_us=time.monotonic_ns() // 1000)
         if repeat:
             self.repeats += 1
@@ -265,8 +328,23 @@ class ScreenPublisher:
                 await result
 
 
-async def publish_product_track(room: rtc.Room, width: int, height: int, fps: int) -> rtc.VideoSource:
-    """Publish the `product` screen-share track (no simulcast, 2.5 Mbps). Feed it with ScreenPublisher."""
+@dataclass(frozen=True)
+class ProductTrack:
+    source: rtc.VideoSource
+    track: rtc.LocalVideoTrack
+    sid: str
+
+    async def aclose(self, room: rtc.Room) -> None:
+        with contextlib.suppress(Exception):  # the room may already be closed
+            await room.local_participant.unpublish_track(self.sid)
+        await self.source.aclose()
+
+
+async def publish_product_track(room: rtc.Room, width: int, height: int, fps: int) -> ProductTrack:
+    """Publish the `product` screen-share track (no simulcast, 2.5 Mbps). Feed `source` with ScreenPublisher.
+
+    `width`/`height` are the viewport size; CDP frames match it because maxWidth/maxHeight equal the viewport.
+    """
     source = rtc.VideoSource(width, height, is_screencast=True)
     track = rtc.LocalVideoTrack.create_video_track(TRACK_NAME, source)
     options = rtc.TrackPublishOptions(
@@ -274,5 +352,5 @@ async def publish_product_track(room: rtc.Room, width: int, height: int, fps: in
         simulcast=False,
         video_encoding=rtc.VideoEncoding(max_bitrate=MAX_BITRATE_BPS, max_framerate=float(fps)),
     )
-    await room.local_participant.publish_track(track, options)
-    return source
+    publication = await room.local_participant.publish_track(track, options)
+    return ProductTrack(source, track, publication.sid)

@@ -84,13 +84,21 @@ def test_unwrap_ms_across_the_32_bit_boundary() -> None:
     assert unwrap_ms(2**32 - 10, now) == 3 * 2**32 - 10  # painted just before the wrap
 
 
+def test_unwrap_ms_tolerates_a_paint_clock_slightly_ahead() -> None:
+    now = 1_765_800_000_000
+    assert unwrap_ms((now + 5) % 2**32, now) == now + 5  # coarse receive clock: a small negative delay
+    assert unwrap_ms((now - 250) % 2**32, now) == now - 250
+
+
 def test_run_summary_ignores_repeats_and_unreadable() -> None:
     result = RunResult(source="cdp", seconds=2.0, target_fps=20, width=1280, height=800, frames_published=30)
     result.rows = [FrameRow(0, 50, 60, False), FrameRow(0, 70, 90, False), FrameRow(0, 900, 900, True)]
     result.rows.append(FrameRow(0, None, None, False))
+    result.undecodable = 1
     s = result.summary()
     assert s["achieved_fps"] == 15.0 and s["resolution"] == "1280x800"
     assert s["capture_ms_p50"] == 60.0 and s["publish_ms_p50"] == 75.0
+    assert s["undecodable_frames"] == 1
 
 
 # ---------------------------------------------------------------- frames
@@ -107,22 +115,29 @@ class FakeCdp:
     def __init__(self) -> None:
         self.sent: list[tuple[str, dict[str, Any] | None]] = []
         self.handlers: dict[str, Callable[[dict[str, Any]], None]] = {}
+        self.fail: set[str] = set()
+        self.detached = False
 
     def on(self, event: str, handler: Callable[[dict[str, Any]], None]) -> None:
         self.handlers[event] = handler
 
     async def send(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         self.sent.append((method, params))
+        if method in self.fail:
+            raise RuntimeError("Target closed")
         return {}
 
-    def push(self, session_id: int, img: np.ndarray) -> None:
-        data = base64.b64encode(jpeg_of(img)).decode()
+    async def detach(self) -> None:
+        self.detached = True
+
+    def push(self, session_id: int, img: np.ndarray | None) -> None:
+        data = base64.b64encode(b"not a jpeg" if img is None else jpeg_of(img)).decode()
         self.handlers["Page.screencastFrame"]({"sessionId": session_id, "data": data, "metadata": {}})
 
 
-async def test_cdp_screencast_acks_drops_oldest_and_decodes() -> None:
+async def test_cdp_screencast_acks_keeps_newest_and_decodes() -> None:
     cdp = FakeCdp()
-    cast = CdpScreencast(None, cdp=cdp, backlog=2)
+    cast = CdpScreencast(None, cdp=cdp)
     await cast.start()
     assert cdp.sent[0] == (
         "Page.startScreencast",
@@ -131,14 +146,67 @@ async def test_cdp_screencast_acks_drops_oldest_and_decodes() -> None:
     for i in range(3):
         cdp.push(i + 1, strip_image(1000 + i))
     await asyncio.sleep(0)
-    assert cast.dropped == 1
+    assert cast.dropped == 2
     assert sorted(p["sessionId"] for m, p in cdp.sent if m == "Page.screencastFrameAck" and p) == [1, 2, 3]
     frames = cast.frames()
-    got = [await anext(frames), await anext(frames)]
-    assert [read_page_clock(f) for f in got] == [1001, 1002]  # the oldest was dropped
+    assert read_page_clock(await anext(frames)) == 1002  # only the newest waiting frame is decoded
+    cdp.push(4, None)  # replaced before decoding
+    cdp.push(5, None)  # corrupt frame: skipped, not fatal
+    assert cast.dropped == 3
+    nxt = asyncio.ensure_future(anext(frames))
+    for _ in range(100):
+        if cast.undecodable:
+            break
+        await asyncio.sleep(0.02)
+    assert not nxt.done() and cast.undecodable == 1
+    cdp.push(7, strip_image(1007))
+    assert read_page_clock(await asyncio.wait_for(nxt, 5)) == 1007
     await cast.stop()
     assert await anext(frames, None) is None
-    assert cdp.sent[-1][0] == "Page.stopScreencast"
+    assert [m for m, _ in cdp.sent][-1] == "Page.stopScreencast"
+    assert not cdp.detached  # a CDP session passed in belongs to the caller
+
+
+async def test_cdp_screencast_stop_wakes_a_waiting_consumer_and_ignores_late_frames() -> None:
+    cdp = FakeCdp()
+    cast = CdpScreencast(None, cdp=cdp)
+    await cast.start()
+    waiting = asyncio.ensure_future(anext(cast.frames(), None))
+    await asyncio.sleep(0)
+    await cast.stop()
+    assert await asyncio.wait_for(waiting, 2) is None
+    cdp.push(9, strip_image(9))  # after stop: no ack, nothing queued
+    await asyncio.sleep(0)
+    assert not any(m == "Page.screencastFrameAck" for m, _ in cdp.sent)
+    await cast.stop()  # idempotent
+    assert [m for m, _ in cdp.sent].count("Page.stopScreencast") == 1
+
+
+async def test_cdp_screencast_survives_ack_and_stop_failures() -> None:
+    cdp = FakeCdp()
+    cdp.fail = {"Page.screencastFrameAck", "Page.stopScreencast"}
+    cast = CdpScreencast(None, cdp=cdp)
+    await cast.start()
+    cdp.push(1, strip_image(1))
+    frames = cast.frames()
+    assert read_page_clock(await anext(frames)) == 1
+    await cast.stop()  # does not raise
+
+
+async def test_cdp_screencast_detaches_the_session_it_created() -> None:
+    cdp = FakeCdp()
+
+    class Context:
+        async def new_cdp_session(self, _page: object) -> FakeCdp:
+            return cdp
+
+    class FakePage:
+        context = Context()
+
+    cast = CdpScreencast(FakePage(), cdp=None)  # type: ignore[arg-type]
+    await cast.start()
+    await cast.stop()
+    assert cdp.detached
 
 
 async def test_cdp_screencast_needs_a_page_or_session() -> None:
@@ -155,6 +223,41 @@ async def test_read_i420_yields_whole_frames_only() -> None:
     assert len(frames) == 2 and all(
         f.fmt == rtc.VideoBufferType.I420 and len(f.pixels) == size for f in frames
     )
+
+
+def test_xvfb_needs_a_running_display(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr("shutil.which", lambda _b: "/usr/bin/ffmpeg")
+    assert not XvfbCapture.available(":not-a-number")
+    monkeypatch.setattr(
+        "pathlib.Path.exists", lambda self: str(self).replace("\\", "/") == "/tmp/.X11-unix/X99"
+    )
+    assert XvfbCapture.available(":99") and XvfbCapture.available(":99.0")
+    assert not XvfbCapture.available(":98")
+    monkeypatch.setattr("shutil.which", lambda _b: None)
+    assert not XvfbCapture.available(":99")
+
+
+async def test_xvfb_frames_raise_when_ffmpeg_dies() -> None:
+    cap = XvfbCapture(":1", 4, 2)
+    cap._proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import sys; sys.stdout.buffer.write(bytes(12)); sys.exit(3)",
+        stdout=asyncio.subprocess.PIPE,
+    )  # fmt: skip
+    frames = cap.frames()
+    assert len((await anext(frames)).pixels) == 12
+    with pytest.raises(RuntimeError, match="code 3"):
+        await anext(frames)
+
+
+async def test_xvfb_stop_ends_frames_quietly() -> None:
+    cap = XvfbCapture(":1", 4, 2)
+    cap._proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import time; time.sleep(30)", stdout=asyncio.subprocess.PIPE
+    )
+    await cap.stop()
+    assert [f async for f in cap.frames()] == []
+    await cap.stop()  # already exited
 
 
 def test_xvfb_capture_command_and_platform() -> None:
@@ -214,3 +317,29 @@ async def test_publisher_awaits_async_callbacks() -> None:
     publisher = ScreenPublisher(Sink(), fps=30, on_published=on_published)
     await asyncio.wait_for(publisher.run(burst(1, 0.0, 0.0)), timeout=5)
     assert calls == [False]
+
+
+async def failing_source() -> AsyncIterator[ScreenFrame]:
+    yield rgba_frame(strip_image(1))
+    await asyncio.sleep(0.05)
+    raise OSError("decoder crashed")
+
+
+async def test_publisher_raises_when_the_source_fails() -> None:
+    publisher = ScreenPublisher(Sink(), fps=20)
+    with pytest.raises(OSError, match="decoder crashed"):
+        await asyncio.wait_for(publisher.run(failing_source()), timeout=5)
+    assert publisher.published == 1
+
+
+async def test_publisher_repeats_the_converted_frame_and_cancels_cleanly() -> None:
+    sink = Sink()
+    publisher = ScreenPublisher(sink, fps=20)
+    stuck = burst(1, 0.0, 30.0)
+    run = asyncio.ensure_future(publisher.run(stuck))
+    await asyncio.sleep(1.3)
+    assert publisher.published == 1 and publisher.repeats == 2  # at about 0.5 s and 1.0 s
+    run.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await run
+    assert stuck.ag_frame is None  # type: ignore[attr-defined]  # the source generator was closed
