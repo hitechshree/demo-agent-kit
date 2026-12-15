@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -70,6 +70,51 @@ class LlmProvider(Protocol):
     async def complete(
         self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
     ) -> LlmResponse: ...
+
+    def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
+        """Spoken reply as text deltas, no tools (voice path: speech starts on the first sentence)."""
+        ...
+
+
+class ThinkFilter:
+    """Streaming `_strip_thinking`: drops `<think>...</think>` even when split across deltas."""
+
+    _OPEN, _CLOSE = "<think>", "</think>"
+
+    def __init__(self) -> None:
+        self._buf = ""
+        self._inside = False
+
+    def feed(self, delta: str) -> str:
+        self._buf += delta
+        out: list[str] = []
+        while self._buf:
+            tag = self._CLOSE if self._inside else self._OPEN
+            idx = self._buf.lower().find(tag)
+            if idx >= 0:
+                if not self._inside:
+                    out.append(self._buf[:idx])
+                self._buf = self._buf[idx + len(tag) :]
+                self._inside = not self._inside
+                continue
+            keep = _partial_tag_suffix(self._buf, tag)  # a tag may be split across deltas
+            if not self._inside:
+                out.append(self._buf[: len(self._buf) - keep])
+            self._buf = self._buf[len(self._buf) - keep :]
+            break
+        return "".join(out)
+
+    def flush(self) -> str:
+        rest, self._buf = ("" if self._inside else self._buf), ""
+        return rest
+
+
+def _partial_tag_suffix(text: str, tag: str) -> int:
+    lower = text.lower()
+    for n in range(min(len(tag) - 1, len(text)), 0, -1):
+        if tag.startswith(lower[-n:]):
+            return n
+    return 0
 
 
 def split_model_id(model_id: str) -> tuple[str, str]:
@@ -188,6 +233,34 @@ class OllamaProvider:
             latency_ms=(time.monotonic_ns() - started) // 1_000_000,
         )
 
+    async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
+        _, name = split_model_id(model)
+        body: dict[str, Any] = {
+            "model": name,
+            "messages": [_openai_message(m, json_args=False) for m in messages],
+            "stream": True,
+            "think": self._think,
+            "options": {"temperature": 0.2, "num_ctx": self._num_ctx, "num_predict": MAX_OUTPUT_TOKENS},
+        }
+        think = ThinkFilter()
+        try:
+            async with self._client.stream("POST", f"{self._base}/api/chat", json=body) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line.strip():
+                        continue
+                    data = json.loads(line)
+                    if data.get("error"):
+                        raise LlmError(f"ollama stream error: {str(data['error'])[:200]}")
+                    if text := think.feed(str((data.get("message") or {}).get("content") or "")):
+                        yield text
+                    if data.get("done"):
+                        break
+        except (httpx.HTTPError, json.JSONDecodeError) as exc:
+            raise LlmError(f"ollama stream failed: {type(exc).__name__}") from None
+        if rest := think.flush():
+            yield rest
+
 
 class OpenAICompatProvider:
     def __init__(self, base_url: str, api_key: str = "", client: httpx.AsyncClient | None = None) -> None:
@@ -233,6 +306,36 @@ class OpenAICompatProvider:
             latency_ms=(time.monotonic_ns() - started) // 1_000_000,
         )
 
+    async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
+        _, name = split_model_id(model)
+        body: dict[str, Any] = {
+            "model": name,
+            "messages": [_openai_message(m, json_args=True) for m in messages],
+            "temperature": 0.2,
+            "max_tokens": MAX_OUTPUT_TOKENS,
+            "stream": True,
+        }
+        think = ThinkFilter()
+        try:
+            async with self._client.stream(
+                "POST", f"{self._base}/chat/completions", json=body, headers=self._headers
+            ) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    payload = line.removeprefix("data:").strip()
+                    if not payload or not line.startswith("data:"):
+                        continue
+                    if payload == "[DONE]":
+                        break
+                    choices = json.loads(payload).get("choices") or [{}]
+                    delta = str((choices[0].get("delta") or {}).get("content") or "")
+                    if text := think.feed(delta):
+                        yield text
+        except (httpx.HTTPError, json.JSONDecodeError) as exc:
+            raise LlmError(f"chat completion stream failed: {type(exc).__name__}") from None
+        if rest := think.flush():
+            yield rest
+
 
 @dataclass
 class FakeLlmProvider:
@@ -249,6 +352,11 @@ class FakeLlmProvider:
             return LlmResponse(text="", tool_calls=(), model=model)
         return self.script.pop(0)
 
+    async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
+        response = await self.complete(model, messages)
+        for word in re.findall(r"\S+\s*", response.text):
+            yield word
+
 
 class RoutingProvider:
     """Dispatches by the provider prefix of the model id."""
@@ -264,6 +372,14 @@ class RoutingProvider:
         if provider is None:
             raise LlmError(f"no provider configured for {prefix!r} (missing key or unknown prefix)")
         return await provider.complete(model, messages, tools)
+
+    async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
+        prefix, _ = split_model_id(model)
+        provider = self._providers.get(prefix)
+        if provider is None:
+            raise LlmError(f"no provider configured for {prefix!r} (missing key or unknown prefix)")
+        async for text in provider.stream_text(model, messages):
+            yield text
 
 
 def build_provider(ollama_base_url: str, openai_api_key: str = "") -> RoutingProvider:

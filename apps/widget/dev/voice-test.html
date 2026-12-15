@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Demo agent: voice test</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- livekit-client 2.26.3, identical to the npm tarball (checked 2026-12-15); SRI pins the exact bytes. -->
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.js"
+          integrity="sha384-g+JnYDMRw2v8aUuqGfwPsYxX6Zm+G0OyBebeLZJV60vNdvpbiNvrywpMOVpM5j0b"
+          crossorigin="anonymous"></script>
+  <style>
+    body { font: 15px/1.45 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1b1f24; }
+    fieldset { border: 1px solid #d0d7de; border-radius: 8px; display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
+    label { display: grid; gap: .2rem; font-size: 13px; color: #57606a; }
+    button { padding: .45rem 1rem; border-radius: 6px; border: 1px solid #1f6feb; background: #1f6feb; color: #fff; cursor: pointer; }
+    button[disabled] { opacity: .5; cursor: default; }
+    #status { margin: .75rem 0; color: #57606a; }
+    #captions { border: 1px solid #d0d7de; border-radius: 8px; min-height: 12rem; padding: .75rem; overflow-y: auto; max-height: 24rem; }
+    .line { margin: .2rem 0; } .agent { color: #0a3069; } .buyer { color: #1b1f24; } .interim { opacity: .55; }
+    table { border-collapse: collapse; margin-top: 1rem; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { border-bottom: 1px solid #d0d7de; padding: .3rem .5rem; text-align: right; } th:first-child, td:first-child { text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>Voice test</h1>
+  <p>Talks to the spike agent (<code>python -m demo_agent.spikes.voice_agent dev</code>) through a local LiveKit server.
+     Served by <code>python -m demo_agent.spikes.voice_test_server</code>, which issues the room token.</p>
+  <fieldset>
+    <label>STT <select id="stt">
+      <option value="faster_whisper_small">faster-whisper small</option>
+      <option value="faster_whisper_base">faster-whisper base</option>
+      <option value="vosk_na">Vosk</option></select></label>
+    <label>TTS <select id="tts"><option>piper</option><option>kokoro</option></select></label>
+    <label>Language <select id="lang"><option value="en">English</option><option value="hi">Hindi</option></select></label>
+    <button id="join">Join and talk</button>
+    <button id="leave" disabled>Leave</button>
+  </fieldset>
+  <div id="status">Not connected.</div>
+  <div id="captions" aria-live="polite"></div>
+  <table>
+    <thead><tr><th>Turn</th><th>End of turn ms</th><th>STT ms</th><th>LLM first token ms</th><th>TTS first byte ms</th><th>Filler</th></tr></thead>
+    <tbody id="metrics"></tbody>
+  </table>
+<script>
+"use strict";
+const { Room, RoomEvent, Track } = LivekitClient;
+const $ = (id) => document.getElementById(id);
+let room = null;
+let turn = 0;
+let pendingFiller = false;
+let userMetrics = null;
+
+function setStatus(text) { $("status").textContent = text; }
+
+function caption(segmentId, who, text, final) {
+  let line = document.querySelector(`[data-seg="${CSS.escape(segmentId)}"]`);
+  if (!line) {
+    line = document.createElement("div");
+    line.dataset.seg = segmentId;
+    $("captions").append(line);
+  }
+  line.className = `line ${who}${final ? "" : " interim"}`;
+  line.textContent = `${who === "agent" ? "Agent" : "You"}: ${text}`;  // textContent: never HTML
+  $("captions").scrollTop = $("captions").scrollHeight;
+}
+
+const ms = (v) => (typeof v === "number" ? Math.round(v * 1000).toString() : "");
+
+function addMetricsRow(user, agent) {
+  turn += 1;
+  const row = document.createElement("tr");
+  for (const value of [String(turn), ms(user?.end_of_turn_delay), ms(user?.transcription_delay),
+                       ms(agent?.llm_node_ttft), ms(agent?.tts_node_ttfb), pendingFiller ? "yes" : ""]) {
+    const cell = document.createElement("td");
+    cell.textContent = value;
+    row.append(cell);
+  }
+  $("metrics").append(row);
+  pendingFiller = false;
+}
+
+function onMetrics(payload) {
+  if (payload.type === "filler") { pendingFiller = true; return; }
+  if (payload.type !== "turn_metrics") return;
+  if (payload.role === "user") { userMetrics = payload; return; }
+  addMetricsRow(userMetrics, payload);
+  userMetrics = null;
+}
+
+async function join() {
+  $("join").disabled = true;
+  const roomName = ["vb", ...$("stt").value.split(/_(?=[^_]+$)/), $("tts").value, $("lang").value,
+                    Math.random().toString(36).slice(2, 8)].join("_");
+  try {
+    const res = await fetch(`/token?room=${encodeURIComponent(roomName)}`);
+    if (!res.ok) throw new Error(`token request failed (${res.status})`);
+    const { url, token } = await res.json();
+    room = new Room({ adaptiveStream: true });
+    room.on(RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === Track.Kind.Audio) document.body.append(track.attach());
+    });
+    room.on(RoomEvent.DataReceived, (data, _participant, _kind, topic) => {
+      if (topic !== "demo.metrics") return;
+      try { onMetrics(JSON.parse(new TextDecoder().decode(data))); } catch { /* ignore malformed */ }
+    });
+    room.registerTextStreamHandler("lk.transcription", async (reader, participant) => {
+      const attrs = reader.info.attributes ?? {};
+      const who = participant.identity === room.localParticipant.identity ? "buyer" : "agent";
+      const segment = attrs["lk.segment_id"] ?? reader.info.id;
+      let text = "";
+      for await (const chunk of reader) {
+        text += chunk;
+        caption(segment, who, text, false);
+      }
+      caption(segment, who, text, attrs["lk.transcription_final"] !== "false");
+    });
+    room.on(RoomEvent.Disconnected, () => { setStatus("Disconnected."); $("join").disabled = false; $("leave").disabled = true; });
+    await room.connect(url, token);
+    await room.localParticipant.setMicrophoneEnabled(true);
+    setStatus(`Connected to ${roomName}. Speak when ready.`);
+    $("leave").disabled = false;
+  } catch (err) {
+    setStatus(`Could not connect: ${err.message}`);
+    $("join").disabled = false;
+  }
+}
+
+$("join").addEventListener("click", join);
+$("leave").addEventListener("click", () => room?.disconnect());
+</script>
+</body>
+</html>

@@ -2,14 +2,26 @@
 name = "demo-agent-worker"
 version = "0.1.0"
 description = "AI Demo Agent worker: one container serves one demo session"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 dependencies = [
     "httpx>=0.29.0",
     "jinja2>=3.1.6",
+    "livekit-agents==1.9.3",
+    "livekit-api==2.0.1",
+    "livekit-plugins-silero==1.9.3",
+    "livekit-plugins-turn-detector==1.9.3",
     "playwright>=1.66.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
+]
+
+[project.optional-dependencies]
+local-voice = [
+    "faster-whisper==1.2.1",
+    "kokoro-onnx==0.6.1",
+    "piper-tts==1.9.1",
+    "vosk==0.3.45",
 ]
 
 [build-system]
@@ -58,3 +70,8 @@ dev = [
     "ruff>=0.17.7",
     "types-jsonschema>=4.26.0.20261006",
 ]
+
+[[tool.mypy.overrides]]
+# Local voice engines (optional extra `local-voice`) ship no type information.
+module = ["faster_whisper.*", "vosk.*", "piper.*", "kokoro_onnx.*", "onnxruntime.*"]
+ignore_missing_imports = true

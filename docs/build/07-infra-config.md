@@ -62,7 +62,11 @@
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | from ADR / 1536 | must match DB vector size |
 | `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
 | `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
-| `VOICE_PIPELINE` | `cascaded` | cascaded, realtime |
+| `VOICE_PIPELINE` | `cascaded` | cascaded, realtime (realtime needs a vendor key; ADR 0002) |
+| `VOICE_LANGUAGES` | `en,hi` | Comma list; first is the default reply language. Supported locally: en, hi |
+| `VOICE_PREEMPTIVE` | 1 | Start the LLM before end of turn is confirmed (LiveKit preemptive generation) |
+| `VOICE_TURN_DETECTOR` | `model` | `model` = LiveKit multilingual end-of-turn model, `vad` = silence only |
+| `VOICE_MODELS_DIR` | `~/.cache/demo-agent/models` | Local STT/TTS model files (`python -m demo_agent.voice.models`) |
 | `MAX_TOOL_STEPS` | 8 | |
 | `ACTION_NUDGE` | 1 | Nudge (max 3 per turn) when the model announces an action but calls no tool (ADR 0009) |
 | `CONTRACTS_DIR` | (repo `packages/contracts`) | Where the worker reads tool schemas; set in the container image |
