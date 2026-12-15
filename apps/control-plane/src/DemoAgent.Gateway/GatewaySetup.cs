@@ -1,3 +1,4 @@
+using DemoAgent.Shared.Redis;
 using System.Net;
 using System.Security.Cryptography;
 using DemoAgent.Gateway.Pages;

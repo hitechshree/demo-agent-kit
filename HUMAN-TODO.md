@@ -72,3 +72,11 @@
       `AllowedHosts` to the public host names.
     - Confirm the plan concurrency limits (assumed starter 2, growth 5, enterprise 20; `PLAN_CONCURRENT_SESSIONS`).
     - Make sure ingress and access logs do not record `/d/<slug>/<token>` paths: the token is a share-link secret.
+21. **Orchestrator (task 1.4, ADR 0014)**:
+    - Run the RabbitMQ messaging tests (`Category=RabbitMq`) and the Redis pool tests against a real Redis 7 once
+      where Docker is available (`make test-integration`). Here the Redis tests ran against fakeredis 2.41.0, a Python
+      stand-in started from the session scratchpad (not part of the repo), and the RabbitMQ tests did not run at all.
+    - Before production: one RabbitMQ user per worker (publish only to the exchanges it needs, read only its own
+      `worker.<id>` queue), a minimal env file per service instead of the shared `.env`, and TLS for PostgreSQL,
+      Redis and RabbitMQ. Compose currently gives every service the whole `.env`.
+    - Watch the `dead.letters` queue: messages land there when a handler fails 4 times in a row or is not valid.

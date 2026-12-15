@@ -1,9 +1,10 @@
+using DemoAgent.Orchestrator;
 using DemoAgent.Shared.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddDemoAgentHealth();
+builder.Configuration.AddDeploymentEnvironment();
+builder.Services.AddOrchestrator(builder.Configuration);
 
-var app = builder.Build();
-app.MapDemoAgentHealth();
-
+await using var app = builder.Build();
+app.UseOrchestrator();
 await app.RunAsync();

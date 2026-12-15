@@ -22,7 +22,7 @@ namespace DemoAgent.Shared.Contracts
     public partial record AssignSession
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public AssignSession(System.Guid @appId, SessionChannel @channel, System.Guid? @correlationId, string @credentialRef, System.Collections.Generic.IReadOnlyDictionary<string, bool>? @featureFlags, string? @languageHint, Limits @limits, Livekit @livekit, System.Guid @mapVersionId, Meeting? @meeting, System.Guid @messageId, ModelRouting @modelRouting, System.Guid @personaId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid @sessionId, System.Guid @tenantId, Visitor @visitor)
+        public AssignSession(System.Guid @appId, SessionChannel @channel, System.Guid? @correlationId, string @credentialRef, System.Collections.Generic.IReadOnlyDictionary<string, bool>? @featureFlags, string? @languageHint, Limits @limits, Livekit @livekit, System.Guid @mapVersionId, Meeting? @meeting, System.Guid @messageId, ModelRouting @modelRouting, System.Guid @personaId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid @sessionId, System.Guid @tenantId, Visitor @visitor, string? @workerToken)
         {
             this.MessageId = @messageId;
             this.CorrelationId = @correlationId;
@@ -40,6 +40,7 @@ namespace DemoAgent.Shared.Contracts
             this.Meeting = @meeting;
             this.Limits = @limits;
             this.CredentialRef = @credentialRef;
+            this.WorkerToken = @workerToken;
             this.ModelRouting = @modelRouting;
             this.FeatureFlags = @featureFlags;
         }
@@ -111,6 +112,13 @@ namespace DemoAgent.Shared.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("credential_ref")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         public string CredentialRef { get; }
+
+        /// <summary>
+        /// Short-lived JWT for worker -&gt; control plane calls, scoped to this session (03-api.md section 1: claims session_id, tenant_id, scope=worker). Optional until the worker uses it (task 1.5).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("worker_token")]
+        [System.ComponentModel.DataAnnotations.StringLength(4096)]
+        public string? WorkerToken { get; }
 
         [System.Text.Json.Serialization.JsonPropertyName("model_routing")]
         [System.ComponentModel.DataAnnotations.Required]

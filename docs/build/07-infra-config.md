@@ -37,7 +37,8 @@
 | `SECRET_STORE_PATH` | `/run/secrets/dev-vault.json` | for `file` kind (gitignored) |
 | `IP_HASH_KEY` | generated | HMAC-SHA256 key for `sessions.client_ip_hash`; without it no address hash is stored |
 | `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root used by Core.Api in dev and tests (uploads); the MinIO/S3 adapter replaces it (task 1.5) |
-| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | `LIVEKIT_URL` is the address workers use |
+| `LIVEKIT_PUBLIC_URL` | `LIVEKIT_URL` | LiveKit address returned to the visitor's browser |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | used for links and stage URLs |
 ### Control plane
 | Var | Default | Description |
@@ -56,6 +57,9 @@
 | `GATEWAY_TRUSTED_PROXIES` | empty (dev) | CIDRs of a load balancer in front of the Gateway, or `none`; required outside local/dev/test. Without it `X-Forwarded-For` is ignored |
 | `INTERNAL_TRUSTED_NETWORKS` | private ranges (dev) | the Gateway's CIDRs, whose `X-Forwarded-For` Core.Api trusts; required outside local/dev/test |
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
+| `SESSION_IDLE_SECONDS` | 180 | `AssignSession.limits.idle_seconds` |
+| `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API; required outside local/dev/test |
+| `ORCHESTRATOR_API_TOKEN` | generated | bearer token for that API (internal secret); `WORKER_TOKEN_SIGNING_KEY` signs worker JWTs |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
 | `SESSION_MAX_MINUTES_DEFAULT` | 30 | |
 | `MEETING_MAX_MINUTES_DEFAULT` | 60 | |
