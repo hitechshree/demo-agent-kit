@@ -26,6 +26,12 @@ class WorkerSettings(BaseSettings):
     livekit_api_key: SecretStr = SecretStr("")
     livekit_api_secret: SecretStr = SecretStr("")
     public_base_url: str = "http://localhost:8080"
+    core_api_url: str = "http://core-api:8080"
+    object_store_endpoint: str = ""
+    object_store_key: SecretStr = SecretStr("")
+    object_store_secret: SecretStr = SecretStr("")
+    object_store_path: Path = Path("/data/objects")
+    build_sha: str = "dev"
 
     worker_id: str = ""
     mode: Literal["session", "explore"] = "session"

@@ -185,12 +185,12 @@ public sealed class OrchestratorUnitTests : IDisposable
         var session = Guid.CreateVersion7();
         var tenant = Guid.CreateVersion7();
         var token = Minter().WorkerToken(session, tenant, "w-1", 30);
-        var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, TokenMinter.WorkerValidation(WorkerKey));
+        var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, DemoAgent.Shared.Auth.WorkerTokens.Validation(WorkerKey));
         Assert.True(result.IsValid);
         Assert.Equal(session.ToString(), result.Claims["session_id"]);
         Assert.Equal(tenant.ToString(), result.Claims["tenant_id"]);
         Assert.Equal("worker", result.Claims["scope"]);
-        var forged = await new JsonWebTokenHandler().ValidateTokenAsync(token, TokenMinter.WorkerValidation(WorkerKey.Replace('1', '2')));
+        var forged = await new JsonWebTokenHandler().ValidateTokenAsync(token, DemoAgent.Shared.Auth.WorkerTokens.Validation(WorkerKey.Replace('1', '2')));
         Assert.False(forged.IsValid);
     }
 

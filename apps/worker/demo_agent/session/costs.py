@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
+
+from demo_agent.contracts.models import SessionUsage
 
 
 def _price(value: object) -> float | None:
@@ -53,3 +55,46 @@ def load_prices(path: Path = DEFAULT_PRICES_FILE) -> PriceTable:
             raise ValueError(f"{path.name}: price for {model} must be a finite number >= 0")
         llm[str(model)] = TokenPrice(inp, out)
     return PriceTable(version=int(data.get("version", 1)), llm=llm)
+
+
+@dataclass
+class UsageMeter:
+    """Per-session usage (section 13). Mutable by design: one meter per session, updated from the hot path."""
+
+    llm_tokens: dict[str, list[int]] = field(default_factory=dict)
+    speaking_s: float = 0.0
+    stt_seconds: float = 0.0
+    tts_chars: int = 0
+    screenshots: int = 0
+    meeting_minutes: float = 0.0
+
+    def llm(self, model: str, input_tokens: int, output_tokens: int) -> None:
+        totals = self.llm_tokens.setdefault(model, [0, 0])
+        totals[0] += max(0, input_tokens)
+        totals[1] += max(0, output_tokens)
+
+    def usage(self, duration_s: float) -> SessionUsage:
+        return SessionUsage(
+            duration_s=max(0.0, round(duration_s, 3)),
+            speaking_s=round(self.speaking_s, 3),
+            llm_input_tokens=sum(t[0] for t in self.llm_tokens.values()),
+            llm_output_tokens=sum(t[1] for t in self.llm_tokens.values()),
+            stt_seconds=round(self.stt_seconds, 3),
+            tts_chars=self.tts_chars,
+            screenshots=self.screenshots,
+            meeting_minutes=round(self.meeting_minutes, 3),
+        )
+
+    def cost_usd(self, prices: PriceTable | None) -> tuple[float, bool]:
+        """(USD, complete). Models without a price add nothing and make the figure incomplete (logged by the
+        caller)."""
+        if prices is None:
+            return 0.0, not self.llm_tokens
+        total, complete = 0.0, True
+        for model, (inp, out) in self.llm_tokens.items():
+            cost = prices.llm_cost(model, inp, out)
+            if cost is None:
+                complete = False
+            else:
+                total += cost
+        return round(total, 6), complete

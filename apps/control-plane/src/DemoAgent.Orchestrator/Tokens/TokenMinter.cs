@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text;
+using DemoAgent.Shared.Auth;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -11,9 +12,6 @@ namespace DemoAgent.Orchestrator.Tokens;
 /// </summary>
 public sealed class TokenMinter
 {
-    public const string WorkerIssuer = "demoagent-orchestrator";
-    public const string WorkerAudience = "demoagent-control-plane";
-    public const string WorkerScope = "worker";
 
     /// <summary>Visitor token lifetime (03-api.md section 4.1: 35 min).</summary>
     public static readonly TimeSpan VisitorTokenLifetime = TimeSpan.FromMinutes(35);
@@ -35,7 +33,7 @@ public sealed class TokenMinter
         ArgumentException.ThrowIfNullOrEmpty(liveKitApiKey);
         _liveKitKey = liveKitApiKey;
         _liveKitSecret = Key(liveKitApiSecret, "LIVEKIT_API_SECRET");
-        _workerKey = Key(workerSigningKey, "WORKER_TOKEN_SIGNING_KEY");
+        _workerKey = WorkerTokens.SigningKey(workerSigningKey);
         _clock = clock;
     }
 
@@ -67,28 +65,19 @@ public sealed class TokenMinter
         var now = _clock.GetUtcNow().UtcDateTime;
         return _handler.CreateToken(new SecurityTokenDescriptor
         {
-            Issuer = WorkerIssuer,
-            Audience = WorkerAudience,
+            Issuer = WorkerTokens.Issuer,
+            Audience = WorkerTokens.Audience,
             IssuedAt = now,
             NotBefore = now,
             Expires = now + TimeSpan.FromMinutes(maxMinutes) + SessionTokenMargin,
             Claims = new Dictionary<string, object>
             {
-                ["sub"] = workerId, ["session_id"] = sessionId.ToString(), ["tenant_id"] = tenantId.ToString(), ["scope"] = WorkerScope,
+                ["sub"] = workerId, [WorkerTokens.SessionClaim] = sessionId.ToString(), [WorkerTokens.TenantClaim] = tenantId.ToString(),
+                [WorkerTokens.ScopeClaim] = WorkerTokens.Scope,
             },
             SigningCredentials = new SigningCredentials(_workerKey, SecurityAlgorithms.HmacSha256),
         });
     }
-
-    /// <summary>Parameters that validate a worker token (for the services the worker calls).</summary>
-    public static TokenValidationParameters WorkerValidation(string workerSigningKey) => new()
-    {
-        ValidIssuer = WorkerIssuer,
-        ValidAudience = WorkerAudience,
-        IssuerSigningKey = Key(workerSigningKey, "WORKER_TOKEN_SIGNING_KEY"),
-        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
-        ClockSkew = TimeSpan.FromSeconds(30),
-    };
 
     private string LiveKit(Guid sessionId, string identity, string name, TimeSpan lifetime, Dictionary<string, object> video)
     {

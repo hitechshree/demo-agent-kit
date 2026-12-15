@@ -93,6 +93,8 @@ internal sealed partial class DevSeeder(
         UrlAllowlist = [FixtureBaseUrl + "/**"],
         LoginMethod = "password",
         CredentialRef = "dev/fixture/login",
+        LoginScript = JsonDocument.Parse(
+            $$"""{"login_url_globs":["{{FixtureBaseUrl}}/login**"],"home_marker":"Dashboard"}"""),
         ResetMethod = "http_hook",
         ResetHookUrl = FixtureBaseUrl + "/__reset",
         Status = "ready",

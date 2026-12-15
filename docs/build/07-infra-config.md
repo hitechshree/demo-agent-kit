@@ -36,7 +36,7 @@
 | `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
 | `SECRET_STORE_PATH` | `/run/secrets/dev-vault.json` | for `file` kind (gitignored) |
 | `IP_HASH_KEY` | generated | HMAC-SHA256 key for `sessions.client_ip_hash`; without it no address hash is stored |
-| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root used by Core.Api in dev and tests (uploads); the MinIO/S3 adapter replaces it (task 1.5) |
+| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root, local/dev/test only: Core.Api uploads, and worker artefacts when `OBJECT_STORE_ENDPOINT` is empty |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | `LIVEKIT_URL` is the address workers use |
 | `LIVEKIT_PUBLIC_URL` | `LIVEKIT_URL` | LiveKit address returned to the visitor's browser |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | used for links and stage URLs |
@@ -51,7 +51,7 @@
 | `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
 | `VISITOR_CONCURRENT_SESSIONS` | 3 | Core.Api: open sessions per visitor email |
 | `PLAN_CONCURRENT_SESSIONS` | empty | Core.Api: `plan=limit` overrides of the built-in plan limits (starter 2, growth 5, enterprise 20, internal 5); see ADR 0013 |
-| `CORE_API_URL` / `MEETINGS_URL` / `INTEGRATIONS_URL` | `http://<service>:8080` | Gateway upstreams |
+| `CORE_API_URL` / `MEETINGS_URL` / `INTEGRATIONS_URL` | `http://<service>:8080` | Gateway upstreams; workers read their session context from `CORE_API_URL` (internal, never through the Gateway) |
 | `STAGE_URL` | `http://stage:80` | Gateway upstream for `/stage` and, unless `WIDGET_ASSETS_URL` is set, `/widget` |
 | `WIDGET_ASSETS_URL` | empty | Gateway upstream for `/widget` assets (CDN or bucket) |
 | `GATEWAY_TRUSTED_PROXIES` | empty (dev) | CIDRs of a load balancer in front of the Gateway, or `none`; required outside local/dev/test. Without it `X-Forwarded-For` is ignored |
@@ -60,6 +60,7 @@
 | `SESSION_IDLE_SECONDS` | 180 | `AssignSession.limits.idle_seconds` |
 | `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API; required outside local/dev/test |
 | `ORCHESTRATOR_API_TOKEN` | generated | bearer token for that API (internal secret); `WORKER_TOKEN_SIGNING_KEY` signs worker JWTs |
+| `WORKER_TOKEN_SIGNING_KEY` / `RABBITMQ_URL` (Core.Api) | generated / see above | Core.Api validates worker JWTs on `/internal/v1/worker/*` and consumes `session.events`; both required outside local/dev/test (ADR 0015) |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
 | `SESSION_MAX_MINUTES_DEFAULT` | 30 | |
 | `MEETING_MAX_MINUTES_DEFAULT` | 60 | |
@@ -73,7 +74,8 @@
 ### Worker
 | Var | Default | Description |
 | --- | --- | --- |
-| `WORKER_ID` | container hostname | |
+| `WORKER_ID` | random per process (`w-<16 hex>`) | leave unset: a restarted container must not reuse an id (ADR 0014) |
+| `BUILD_SHA` | `dev` | reported in `WorkerHeartbeat` |
 | `MODE` | `session` | session, explore |
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | from ADR | format `provider/model-id` |
 | `LLM_FALLBACK_MODELS` | comma list | used by circuit breaker |

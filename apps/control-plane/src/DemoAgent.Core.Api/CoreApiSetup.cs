@@ -9,6 +9,9 @@ using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Endpoints;
+using DemoAgent.Core.Api.Messaging;
+using DemoAgent.Shared.Contracts;
+using DemoAgent.Shared.Messaging;
 using DemoAgent.Core.Api.Seed;
 using DemoAgent.Core.Api.Services;
 using DemoAgent.Shared.Hosting;
@@ -45,6 +48,8 @@ public static class CoreApiSetup
             configuration["OBJECT_STORE_PATH"] is { Length: > 0 } root ? root : "run/objects"));
         services.AddDemoAgentProblems();
         services.AddDemoAgentAuth(configuration);
+        services.AddWorkerAuth(configuration);
+        AddSessionEventIngest(services, configuration);
         services.AddSessionRateLimit(configuration);
         services.AddSingleton(sp => new ConcurrencyLimits(configuration["PLAN_CONCURRENT_SESSIONS"],
             int.TryParse(configuration["VISITOR_CONCURRENT_SESSIONS"], NumberStyles.Integer, CultureInfo.InvariantCulture,
@@ -96,8 +101,35 @@ public static class CoreApiSetup
         v1.MapLinks();
         v1.MapSessions();
         v1.MapPrivacy();
+        app.MapWorkerEndpoints();
         return app;
     }
+
+    /// <summary>
+    /// The <c>session.events</c> consumer (worker event batches) when RABBITMQ_URL is set; RABBITMQ_URL and
+    /// WORKER_TOKEN_SIGNING_KEY are required outside local/dev/test, where workers report to this service.
+    /// </summary>
+    private static void AddSessionEventIngest(IServiceCollection services, IConfiguration configuration)
+    {
+        var url = configuration["RABBITMQ_URL"];
+        if (!DeploymentEnvironment.IsDevelopmentLike(configuration)
+            && (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(configuration["WORKER_TOKEN_SIGNING_KEY"])))
+        {
+            throw new InvalidOperationException("RABBITMQ_URL and WORKER_TOKEN_SIGNING_KEY are required outside local, dev and test.");
+        }
+
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        services.AddSingleton(sp => new RabbitMqConnection(url, "core-api", sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
+        services.AddScoped<IMessageHandler<SessionEventBatch>, SessionEventBatchHandler>();
+        services.AddHostedService(sp =>
+            ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionEventBatch>>(sp, SessionEventsQueue));
+    }
+
+    public const string SessionEventsQueue = "session.events";
 
     /// <summary>
     /// The Orchestrator client when ORCHESTRATOR_URL is set (ORCHESTRATOR_API_TOKEN then required); without it, in

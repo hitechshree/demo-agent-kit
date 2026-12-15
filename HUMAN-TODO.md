@@ -80,3 +80,9 @@
       `worker.<id>` queue), a minimal env file per service instead of the shared `.env`, and TLS for PostgreSQL,
       Redis and RabbitMQ. Compose currently gives every service the whole `.env`.
     - Watch the `dead.letters` queue: messages land there when a handler fails 4 times in a row or is not valid.
+22. **Worker lifecycle (task 1.5, ADR 0015)**, on a machine with Docker and WebRTC:
+    - `make up`, then open the widget dev page and start a session: check that a worker goes ready, takes the
+      session, signs in to the fixture app, streams the `product` track, ends when you leave, and that the session row
+      gets `completed` with transcript, action log and `recording.webm` refs in MinIO (`tenants/<tenant>/sessions/...`).
+    - Check `docker compose ps`: the worker container restarts after each session with a new worker id.
+    - The RabbitMQ worker bus (`session/bus.py: RabbitBus`) and `LiveKitRunner` only ran against fakes here.
