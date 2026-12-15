@@ -160,16 +160,19 @@ class CdpScreencast:
         except Exception as exc:  # navigation or a closing page; Chromium resends on the next repaint
             log.debug("screencast.ack_failed", error=type(exc).__name__)
 
-    async def frames(self) -> AsyncIterator[ScreenFrame]:
+    async def _newest(self) -> AsyncIterator[tuple[str, float]]:
+        """The newest pending frame each time one arrives: (base64 JPEG, time.time() received)."""
         while True:
             await self._ready.wait()
             self._ready.clear()
             if self._stopped:
                 return
             pending, self._pending = self._pending, None
-            if pending is None:
-                continue
-            data, received = pending
+            if pending is not None:
+                yield pending
+
+    async def frames(self) -> AsyncIterator[ScreenFrame]:
+        async for data, received in self._newest():
             try:
                 frame = await asyncio.to_thread(decode_jpeg, base64.b64decode(data), received)
             except (OSError, ValueError, binascii.Error, Image.DecompressionBombError) as exc:
@@ -177,6 +180,15 @@ class CdpScreencast:
                 log.warning("screencast.undecodable_frame", error=type(exc).__name__)
                 continue
             yield frame
+
+    async def jpeg_frames(self) -> AsyncIterator[tuple[bytes, float]]:
+        """The JPEG bytes as Chromium sent them, not decoded: for viewers that decode themselves."""
+        async for data, received in self._newest():
+            try:
+                yield base64.b64decode(data, validate=True), received
+            except binascii.Error as exc:
+                self.undecodable += 1
+                log.warning("screencast.undecodable_frame", error=type(exc).__name__)
 
 
 class XvfbCapture:

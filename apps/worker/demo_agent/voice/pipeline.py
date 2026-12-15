@@ -12,9 +12,9 @@ import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
-from livekit.agents import AgentSession, vad
+from livekit.agents import AgentSession, llm, vad
 
 from demo_agent.providers.llm import LlmProvider
 from demo_agent.voice.cascaded import DemoVoiceAgent, VoiceState, build_session, wire_session
@@ -180,8 +180,11 @@ async def assemble_session(
     vad_model: vad.VAD,
     turn_detection: object | None,
     aec_warmup: bool = True,
+    llm_engine: llm.LLM[Any] | None = None,
 ) -> AssembledSession:
-    """Everything the cascaded pipeline needs for one session; the caller attaches I/O and starts it."""
+    """Everything the cascaded pipeline needs for one session; the caller attaches I/O and starts it.
+
+    `llm_engine` replaces the plain reply LLM, e.g. with the browser agent loop (voice/agent_bridge.py)."""
     turn = turn_taking_for(cfg.channel)
     # Model loads take seconds: keep them off the event loop.
     stt_engine = LocalSTT(await asyncio.to_thread(build_stt_engine, cfg), language=stt_language(cfg))
@@ -196,7 +199,7 @@ async def assemble_session(
     agent = DemoVoiceAgent(instructions, state, turn, tts_engine)  # llm_node adds the reply language
     session = build_session(
         stt_engine=stt_engine,
-        llm_engine=ProviderLLM(llm_provider, cfg.llm_model),
+        llm_engine=llm_engine or ProviderLLM(llm_provider, cfg.llm_model),
         tts_engine=tts_engine,
         vad_model=vad_model,
         turn=turn,

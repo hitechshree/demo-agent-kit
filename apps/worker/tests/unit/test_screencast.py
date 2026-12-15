@@ -167,6 +167,27 @@ async def test_cdp_screencast_acks_keeps_newest_and_decodes() -> None:
     assert not cdp.detached  # a CDP session passed in belongs to the caller
 
 
+async def test_cdp_screencast_jpeg_frames_pass_bytes_through() -> None:
+    cdp = FakeCdp()
+    cast = CdpScreencast(None, cdp=cdp)
+    await cast.start()
+    img = strip_image(42)
+    cdp.push(1, img)
+    jpegs = cast.jpeg_frames()
+    data, received = await anext(jpegs)
+    assert data == jpeg_of(img) and received > 0
+    cdp.handlers["Page.screencastFrame"]({"sessionId": 2, "data": "%%not base64%%", "metadata": {}})
+    nxt = asyncio.ensure_future(anext(jpegs))
+    for _ in range(100):
+        if cast.undecodable:
+            break
+        await asyncio.sleep(0.01)
+    assert cast.undecodable == 1 and not nxt.done()
+    await cast.stop()
+    with pytest.raises(StopAsyncIteration):
+        await asyncio.wait_for(nxt, 2)
+
+
 async def test_cdp_screencast_stop_wakes_a_waiting_consumer_and_ignores_late_frames() -> None:
     cdp = FakeCdp()
     cast = CdpScreencast(None, cdp=cdp)

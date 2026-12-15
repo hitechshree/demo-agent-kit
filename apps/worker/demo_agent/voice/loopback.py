@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -116,9 +117,20 @@ class PacedMicrophone(io.AudioInput):
 
 
 class PacedSpeaker(io.AudioOutput):
-    """Plays captured audio in real time into a `SpeechTimeline`; `clear_buffer` stops at once."""
+    """Plays captured audio in real time into a `SpeechTimeline`; `clear_buffer` stops at once.
 
-    def __init__(self, sample_rate: int, timeline: SpeechTimeline) -> None:
+    `on_frame` receives each 20 ms frame at the moment it is played and `on_clear` fires on a barge-in, so a
+    network listener can be fed at real-time pace (a remote buffer then never holds more than a few frames).
+    """
+
+    def __init__(
+        self,
+        sample_rate: int,
+        timeline: SpeechTimeline,
+        *,
+        on_frame: Callable[[rtc.AudioFrame], None] | None = None,
+        on_clear: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(
             label="loopback-speaker",
             capabilities=io.AudioOutputCapabilities(pause=False),
@@ -132,6 +144,8 @@ class PacedSpeaker(io.AudioOutput):
         self._played = 0.0
         self._wake = asyncio.Event()
         self.cleared_at: list[float] = []  # when playback was cut (barge-in)
+        self._on_frame = on_frame
+        self._on_clear = on_clear
         self._task = asyncio.ensure_future(self._play())
 
     async def capture_frame(self, frame: rtc.AudioFrame) -> None:
@@ -151,6 +165,8 @@ class PacedSpeaker(io.AudioOutput):
         self._queue.clear()
         if self._open:
             self.cleared_at.append(time.monotonic())
+            if self._on_clear is not None:
+                self._on_clear()
             self._finish(interrupted=True)
 
     def _finish(self, *, interrupted: bool) -> None:
@@ -172,6 +188,8 @@ class PacedSpeaker(io.AudioOutput):
                 self._started = True
                 self.on_playback_started(created_at=time.time())
             self.timeline.add(time.monotonic(), rms(frame.data))
+            if self._on_frame is not None:
+                self._on_frame(frame)
             self._played += frame.duration
             next_t += frame.duration
             await asyncio.sleep(max(0.0, next_t - time.monotonic()))

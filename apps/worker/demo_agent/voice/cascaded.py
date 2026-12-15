@@ -17,7 +17,6 @@ from livekit.agents.voice.turn import TurnHandlingOptions
 
 from demo_agent.voice.fillers import FillerCache
 from demo_agent.voice.language import LanguageState, LanguageTracker
-from demo_agent.voice.llm_bridge import ProviderLLM
 from demo_agent.voice.stt.base import LocalSTT
 from demo_agent.voice.tts.base import LocalTTS
 from demo_agent.voice.turn_taking import TurnTaking
@@ -183,7 +182,7 @@ def turn_handling(
 def build_session(
     *,
     stt_engine: LocalSTT,
-    llm_engine: ProviderLLM,
+    llm_engine: llm.LLM[Any],
     tts_engine: LocalTTS,
     vad_model: vad.VAD,
     turn: TurnTaking,

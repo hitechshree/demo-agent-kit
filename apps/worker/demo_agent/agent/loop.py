@@ -50,6 +50,7 @@ SKIPPED_RESULT = c.ToolResult(
 
 ExecuteTool = Callable[[str, dict[str, Any]], Awaitable[c.ToolResult]]
 Observe = Callable[[], Awaitable[str]]
+OnSpeech = Callable[[str], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -118,7 +119,9 @@ class AgentLoop:
     def _model(self) -> str:
         return self._strong if self.state.use_strong else self._fast
 
-    async def handle_turn(self, utterance: str) -> TurnResult:
+    async def handle_turn(self, utterance: str, on_speech: OnSpeech | None = None) -> TurnResult:
+        """`on_speech` gets each spoken line as soon as the model produces it, before its tool runs, so a
+        voice session can say "Opening the invoices" while the page loads."""
         started = time.monotonic_ns()
         system = ChatMessage(role="system", content=prompts.render_system(self._ctx))
         screen = await self._safe_observe()
@@ -139,6 +142,8 @@ class AgentLoop:
             tokens_out += response.output_tokens
             if response.text:
                 speech.append(response.text)
+                if on_speech is not None:
+                    await on_speech(response.text)
             if not response.tool_calls:
                 turn.append(ChatMessage(role="assistant", content=response.text))
                 if self._should_nudge(response.text, nudges, step):
@@ -170,6 +175,8 @@ class AgentLoop:
             )
         if hit_limit:
             speech.append(TOO_MANY_STEPS_LINE)
+            if on_speech is not None:
+                await on_speech(TOO_MANY_STEPS_LINE)
         else:
             self.state.consecutive_failures = 0
             self.state.use_strong = False
