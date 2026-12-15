@@ -53,3 +53,8 @@ def for_channel(channel: str, only: tuple[str, ...] | None = None) -> tuple[Tool
         for name, (spec, channels) in _all_tools().items()
         if channel in channels and (only is None or name in only)
     )
+
+
+def all_tools() -> dict[str, tuple[ToolSpec, tuple[str, ...]]]:
+    """Every contract tool by name: (spec, channels)."""
+    return _all_tools()

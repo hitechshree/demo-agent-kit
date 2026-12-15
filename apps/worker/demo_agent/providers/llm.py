@@ -69,6 +69,17 @@ class LlmResponse:
     prefill_ms: int | None = None
 
 
+@dataclass(frozen=True)
+class TextDelta:
+    """Part of the spoken reply, streamed before the response is complete."""
+
+    text: str
+
+
+StreamEvent = TextDelta | LlmResponse
+"""`stream` yields TextDelta events, then exactly one final LlmResponse (full text and tool calls)."""
+
+
 class LlmProvider(Protocol):
     async def complete(
         self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
@@ -195,6 +206,30 @@ def _ollama_prefill_ms(data: dict[str, Any]) -> int | None:
     return int(sum(parts) // 1_000_000) if parts else None
 
 
+class StreamingLlmProvider(LlmProvider, Protocol):
+    def stream(
+        self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
+    ) -> AsyncIterator[StreamEvent]:
+        """Text deltas as they arrive (speech starts before tools run, 04-worker.md section 9), then the
+        final response with any tool calls."""
+        ...
+
+
+async def stream_events(
+    llm: LlmProvider, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
+) -> AsyncIterator[StreamEvent]:
+    """`llm.stream` when the provider streams with tools; otherwise one `complete` call as a single delta."""
+    stream = getattr(llm, "stream", None)
+    if stream is not None:
+        async for event in stream(model, messages, tools):
+            yield event
+        return
+    response = await llm.complete(model, messages, tools)
+    if response.text:
+        yield TextDelta(response.text)
+    yield response
+
+
 class OllamaProvider:
     def __init__(
         self,
@@ -245,6 +280,63 @@ class OllamaProvider:
             output_tokens=int(data.get("eval_count") or 0),
             latency_ms=(time.monotonic_ns() - started) // 1_000_000,
             prefill_ms=_ollama_prefill_ms(data),
+        )
+
+    async def stream(
+        self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
+    ) -> AsyncIterator[StreamEvent]:
+        _, name = split_model_id(model)
+        body: dict[str, Any] = {
+            "model": name,
+            "messages": [_openai_message(m, json_args=False) for m in messages],
+            "stream": True,
+            "think": self._think,
+            "options": {"temperature": 0.2, "num_ctx": self._num_ctx, "num_predict": MAX_OUTPUT_TOKENS},
+        }
+        if tools:
+            body["tools"] = _openai_tools(tools)
+        think = ThinkFilter()
+        text: list[str] = []
+        raw_calls: list[Any] = []
+        final: dict[str, Any] = {}
+        started = time.monotonic_ns()
+        try:
+            async with self._client.stream("POST", f"{self._base}/api/chat", json=body) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line.strip():
+                        continue
+                    data = json.loads(line)
+                    if data.get("error"):
+                        raise LlmError(f"ollama stream error: {str(data['error'])[:200]}")
+                    message = data.get("message") or {}
+                    raw_calls.extend(message.get("tool_calls") or [])
+                    if delta := think.feed(str(message.get("content") or "")):
+                        text.append(delta)
+                        yield TextDelta(delta)
+                    if data.get("done"):
+                        final = data
+                        break
+        except (httpx.HTTPError, json.JSONDecodeError) as exc:
+            raise LlmError(f"ollama stream failed: {type(exc).__name__}") from None
+        if rest := think.flush():
+            text.append(rest)
+            yield TextDelta(rest)
+        yield LlmResponse(
+            text="".join(text).strip(),
+            tool_calls=tuple(
+                ToolCall(
+                    id=f"call_{i}",
+                    name=str(_function(c).get("name") or ""),
+                    arguments=_parse_arguments(_function(c).get("arguments")),
+                )
+                for i, c in enumerate(raw_calls)
+            ),
+            model=model,
+            input_tokens=int(final.get("prompt_eval_count") or 0),
+            output_tokens=int(final.get("eval_count") or 0),
+            latency_ms=(time.monotonic_ns() - started) // 1_000_000,
+            prefill_ms=_ollama_prefill_ms(final),
         )
 
     async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
@@ -320,6 +412,70 @@ class OpenAICompatProvider:
             latency_ms=(time.monotonic_ns() - started) // 1_000_000,
         )
 
+    async def stream(
+        self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
+    ) -> AsyncIterator[StreamEvent]:
+        _, name = split_model_id(model)
+        body: dict[str, Any] = {
+            "model": name,
+            "messages": [_openai_message(m, json_args=True) for m in messages],
+            "temperature": 0.2,
+            "max_tokens": MAX_OUTPUT_TOKENS,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        if tools:
+            body["tools"] = _openai_tools(tools)
+        think = ThinkFilter()
+        text: list[str] = []
+        calls: dict[int, dict[str, str]] = {}
+        usage: dict[str, Any] = {}
+        started = time.monotonic_ns()
+        try:
+            async with self._client.stream(
+                "POST", f"{self._base}/chat/completions", json=body, headers=self._headers
+            ) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    payload = line.removeprefix("data:").strip()
+                    if not payload or not line.startswith("data:"):
+                        continue
+                    if payload == "[DONE]":
+                        break
+                    chunk = json.loads(payload)
+                    usage = chunk.get("usage") or usage
+                    choices = chunk.get("choices") or [{}]
+                    delta = (choices[0] if choices else {}).get("delta") or {}
+                    for part in delta.get("tool_calls") or []:
+                        slot = calls.setdefault(
+                            int(part.get("index") or 0), {"id": "", "name": "", "args": ""}
+                        )
+                        slot["id"] = str(part.get("id") or slot["id"])
+                        function = part.get("function") or {}
+                        slot["name"] += str(function.get("name") or "")
+                        slot["args"] += str(function.get("arguments") or "")
+                    if piece := think.feed(str(delta.get("content") or "")):
+                        text.append(piece)
+                        yield TextDelta(piece)
+        except (httpx.HTTPError, json.JSONDecodeError) as exc:
+            raise LlmError(f"chat completion stream failed: {type(exc).__name__}") from None
+        if rest := think.flush():
+            text.append(rest)
+            yield TextDelta(rest)
+        yield LlmResponse(
+            text="".join(text).strip(),
+            tool_calls=tuple(
+                ToolCall(
+                    id=slot["id"] or f"call_{i}", name=slot["name"], arguments=_parse_arguments(slot["args"])
+                )
+                for i, slot in sorted(calls.items())
+            ),
+            model=model,
+            input_tokens=int(usage.get("prompt_tokens") or 0),
+            output_tokens=int(usage.get("completion_tokens") or 0),
+            latency_ms=(time.monotonic_ns() - started) // 1_000_000,
+        )
+
     async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
         _, name = split_model_id(model)
         body: dict[str, Any] = {
@@ -366,6 +522,14 @@ class FakeLlmProvider:
             return LlmResponse(text="", tool_calls=(), model=model)
         return self.script.pop(0)
 
+    async def stream(
+        self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
+    ) -> AsyncIterator[StreamEvent]:
+        response = await self.complete(model, messages, tools)
+        for word in re.findall(r"\S+\s*", response.text):
+            yield TextDelta(word)
+        yield response
+
     async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
         response = await self.complete(model, messages)
         for word in re.findall(r"\S+\s*", response.text):
@@ -386,6 +550,16 @@ class RoutingProvider:
         if provider is None:
             raise LlmError(f"no provider configured for {prefix!r} (missing key or unknown prefix)")
         return await provider.complete(model, messages, tools)
+
+    async def stream(
+        self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
+    ) -> AsyncIterator[StreamEvent]:
+        prefix, _ = split_model_id(model)
+        provider = self._providers.get(prefix)
+        if provider is None:
+            raise LlmError(f"no provider configured for {prefix!r} (missing key or unknown prefix)")
+        async for event in stream_events(provider, model, messages, tools):
+            yield event
 
     async def stream_text(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
         prefix, _ = split_model_id(model)
