@@ -1,0 +1,28 @@
+[
+  {
+    "ClientId": "admin-console",
+    "Description": "Admin console (public SPA, auth code + PKCE)",
+    "AllowedGrantTypes": [
+      "authorization_code"
+    ],
+    "RequirePkce": true,
+    "RequireClientSecret": false,
+    "RedirectUris": [
+      "http://localhost:4200/*"
+    ],
+    "PostLogoutRedirectUris": [
+      "http://localhost:4200/*"
+    ],
+    "AllowedCorsOrigins": [
+      "http://localhost:4200"
+    ],
+    "AllowedScopes": [
+      "openid",
+      "profile",
+      "email",
+      "demoagent-api"
+    ],
+    "AlwaysIncludeUserClaimsInIdToken": true,
+    "AccessTokenLifetime": 3600
+  }
+]

@@ -87,11 +87,9 @@ def build_env(example: str, existing: dict[str, str]) -> tuple[str, dict[str, st
 
 def build_vault(resolved: dict[str, str]) -> dict[str, object]:
     """Dev vault for the file ISecretStore. Keys follow the credential_ref format in 01-contracts.md."""
+    fixture_login = {"username": resolved["FIXTURE_USER"], "password": resolved["FIXTURE_PASS"]}
     return {
-        "tenants/00000000-0000-7000-8000-000000000001/apps/00000000-0000-7000-8000-000000000101/login": {
-            "username": resolved["FIXTURE_USER"],
-            "password": resolved["FIXTURE_PASS"],
-        },
+        "dev/fixture/login": fixture_login,  # credential_ref of the seed Fixture App (02-database.md section 5)
         "internal/livekit": {"api_key": resolved["LIVEKIT_API_KEY"], "api_secret": resolved["LIVEKIT_API_SECRET"]},
         "internal/worker_state_key": resolved["WORKER_STATE_KEY"],
         "internal/data_protection_key": resolved["DATA_PROTECTION_KEY"],

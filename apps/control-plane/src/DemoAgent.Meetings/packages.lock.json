@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "demoagent.shared": {
+        "type": "Project"
+      }
+    }
+  }
+}
