@@ -1,4 +1,4 @@
-namespace DemoAgent.Core.Api.Services;
+namespace DemoAgent.Shared.Storage;
 
 /// <summary>
 /// Dev and test <see cref="IObjectStore"/> on the local disk (OBJECT_STORE_PATH). Keys are relative paths; any key
