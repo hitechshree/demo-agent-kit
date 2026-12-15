@@ -35,6 +35,9 @@ class WorkerSettings(BaseSettings):
 
     worker_id: str = ""
     mode: Literal["session", "explore"] = "session"
+    explore_job_file: Path = Path("/run/explore/job.json")
+    explore_out_dir: Path = Path("/data/explore")
+    explore_use_llm: bool = True
     worker_state_key: SecretStr = SecretStr("")
     llm_fast_model: str = "ollama/qwen3:4b-instruct"  # local-mode defaults: ADR 0005
     llm_strong_model: str = "ollama/qwen3:4b-instruct"

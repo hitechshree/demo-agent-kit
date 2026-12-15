@@ -66,6 +66,7 @@
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
 | `SESSION_IDLE_SECONDS` | 180 | `AssignSession.limits.idle_seconds` |
 | `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API; required outside local/dev/test |
+| `EXPLORE_SCHEDULE_ENABLED` | `false` | Core.Api: hourly pass that queues the weekly explorer re-run and nightly playbook replay per app (ops role; ADR 0031) |
 | `ORCHESTRATOR_API_TOKEN` | generated | bearer token for that API (internal secret); `WORKER_TOKEN_SIGNING_KEY` signs worker JWTs |
 | `WORKER_TOKEN_SIGNING_KEY` / `RABBITMQ_URL` (Core.Api) | generated / see above | Core.Api validates worker JWTs on `/internal/v1/worker/*` and consumes `session.events`; both required outside local/dev/test (ADR 0015). Without RABBITMQ_URL, knowledge ingest answers 503 (ADR 0017) |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
@@ -91,6 +92,9 @@
 | `MODE` | `session` | session, explore |
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
 | `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
+| `EXPLORE_JOB_FILE` | `/run/explore/job.json` | `MODE=explore`: job spec (app, forbidden rules, published map, `credential_ref`; ADR 0031) |
+| `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json`, `report.json`, `progress.jsonl` and screenshots go |
+| `EXPLORE_USE_LLM` | `true` | `MODE=explore`: page summaries and feature grouping with `LLM_FAST_MODEL` / `LLM_STRONG_MODEL`; `false` = heuristics only |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `ollama/bge-m3` / 1024 | Same value for worker, Core.Api (search) and Ingestion. `ollama/<model>` (OLLAMA_BASE_URL), `openai/<model>` (OPENAI_API_KEY) or `fake/hash` (local/dev/test only; the default there when unset). DIM is the model's native size, at most 1536 (the DB column); shorter vectors are stored zero-padded, which keeps cosine distances exact (ADR 0017). Changing the model requires re-ingesting every source |
 | `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
