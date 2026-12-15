@@ -29,4 +29,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- UrlPolicy and the object store moved to DemoAgent.Shared in task 1.8 (ADR 0017). -->
+  <ItemGroup>
+    <Using Include="DemoAgent.Shared.Security" />
+    <Using Include="DemoAgent.Shared.Storage" />
+  </ItemGroup>
+
 </Project>

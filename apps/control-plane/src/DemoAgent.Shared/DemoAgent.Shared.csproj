@@ -22,4 +22,8 @@
     <PackageReference Include="StackExchange.Redis" Version="3.5.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="DemoAgent.UnitTests" />
+  </ItemGroup>
+
 </Project>

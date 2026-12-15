@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace DemoAgent.Core.Api.Api;
+namespace DemoAgent.Shared.Security;
 
 /// <summary>
 /// Which URLs a tenant may register for the platform to visit later (target apps, reset hooks, knowledge crawls).
@@ -54,8 +54,10 @@ public sealed class UrlPolicy(bool allowPrivate)
         return IsAllowed($"{glob[..schemeEnd]}://{host}/");
     }
 
-    internal static bool IsPublicHost(string host)
+    /// <summary>A host name or literal address that may be public: not localhost, not single-label, not a private IP.</summary>
+    public static bool IsPublicHost(string host)
     {
+        ArgumentNullException.ThrowIfNull(host);
         if (host.Length == 0 || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
@@ -63,11 +65,18 @@ public sealed class UrlPolicy(bool allowPrivate)
             return false;
         }
 
-        if (!IPAddress.TryParse(host.Trim('[', ']'), out var ip))
-        {
-            return host.Contains('.', StringComparison.Ordinal);
-        }
+        return IPAddress.TryParse(host.Trim('[', ']'), out var ip)
+            ? IsPublicAddress(ip)
+            : host.Contains('.', StringComparison.Ordinal);
+    }
 
+    /// <summary>
+    /// A resolved address the platform may connect to outside local/dev/test: not loopback, unspecified, private,
+    /// link-local, carrier-grade NAT, unique-local or multicast. Fetchers check every resolved address (DNS rebinding).
+    /// </summary>
+    public static bool IsPublicAddress(IPAddress ip)
+    {
+        ArgumentNullException.ThrowIfNull(ip);
         if (ip.IsIPv4MappedToIPv6)
         {
             ip = ip.MapToIPv4();
@@ -80,11 +89,12 @@ public sealed class UrlPolicy(bool allowPrivate)
 
         if (ip.AddressFamily == AddressFamily.InterNetworkV6)
         {
-            return !(ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal);
+            return !(ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6UniqueLocal || ip.IsIPv6Multicast);
         }
 
         var b = ip.GetAddressBytes();
         return !(b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168)
-            || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] >= 64 && b[1] <= 127) || b[0] == 0);
+            || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] >= 64 && b[1] <= 127) || b[0] == 0
+            || b[0] >= 224);
     }
 }

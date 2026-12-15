@@ -206,6 +206,7 @@ services:
   core-api:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Core.Api } }
+    volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects]   # uploads, read by ingestion (ADR 0017)
   orchestrator:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Orchestrator } }
@@ -221,6 +222,7 @@ services:
   ingestion:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Ingestion } }
+    volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects:ro]
 
   worker:
     build: ../apps/worker
@@ -258,3 +260,4 @@ volumes:
   miniodata:
   tempodata:
   ollamadata:
+  objectdata:

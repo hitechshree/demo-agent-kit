@@ -10,6 +10,9 @@ using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Endpoints;
 using DemoAgent.Core.Api.Messaging;
+using DemoAgent.Core.Api.Knowledge;
+using DemoAgent.Shared.Embeddings;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Core.Api.Seed;
@@ -43,12 +46,14 @@ public static class CoreApiSetup
         AddWorkerAssigner(services, configuration);
         services.AddSingleton<ISessionControl>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IAgentJobs>(sp => sp.GetRequiredService<UnavailableServices>());
-        services.AddSingleton<IIngestionQueue>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IObjectStore>(_ => new FileObjectStore(
             configuration["OBJECT_STORE_PATH"] is { Length: > 0 } root ? root : "run/objects"));
         services.AddDemoAgentProblems();
         services.AddDemoAgentAuth(configuration);
         services.AddWorkerAuth(configuration);
+        services.AddKnowledgeSearchAuth(configuration);
+        services.AddDemoAgentEmbeddings(configuration);
+        services.AddScoped<KnowledgeSearch>();
         AddSessionEventIngest(services, configuration);
         services.AddSessionRateLimit(configuration);
         services.AddSingleton(sp => new ConcurrencyLimits(configuration["PLAN_CONCURRENT_SESSIONS"],
@@ -98,6 +103,7 @@ public static class CoreApiSetup
         v1.MapForbiddenRules();
         v1.MapPlaybooks();
         v1.MapKnowledgeSources();
+        v1.MapKnowledgeSearch();
         v1.MapLinks();
         v1.MapSessions();
         v1.MapPrivacy();
@@ -106,7 +112,8 @@ public static class CoreApiSetup
     }
 
     /// <summary>
-    /// The <c>session.events</c> consumer (worker event batches) when RABBITMQ_URL is set; RABBITMQ_URL and
+    /// The <c>session.events</c> consumer (worker event batches) and the knowledge ingest queue (ADR 0017) when
+    /// RABBITMQ_URL is set; without it ingest answers 503. RABBITMQ_URL and
     /// WORKER_TOKEN_SIGNING_KEY are required outside local/dev/test, where workers report to this service.
     /// </summary>
     private static void AddSessionEventIngest(IServiceCollection services, IConfiguration configuration)
@@ -120,10 +127,14 @@ public static class CoreApiSetup
 
         if (string.IsNullOrWhiteSpace(url))
         {
+            services.AddSingleton<IIngestionQueue>(sp => sp.GetRequiredService<UnavailableServices>());
             return;
         }
 
         services.AddSingleton(sp => new RabbitMqConnection(url, "core-api", sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
+        services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IIngestionQueue, RabbitMqIngestionQueue>();
         services.AddScoped<IMessageHandler<SessionEventBatch>, SessionEventBatchHandler>();
         services.AddHostedService(sp =>
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionEventBatch>>(sp, SessionEventsQueue));
