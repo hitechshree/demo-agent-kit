@@ -1014,6 +1014,10 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<string>("WidgetKey")
+                        .HasColumnType("text")
+                        .HasColumnName("widget_key");
+
                     b.HasKey("Id")
                         .HasName("pk_tenants");
 

@@ -25,7 +25,7 @@ public sealed class MigrationTests(PostgresFixture db) : IClassFixture<PostgresF
         {
             await migrator.GetService<IMigrator>().MigrateAsync(Migration.InitialDatabase);
             Assert.Equal(0L, await db.ScalarAsync<long>(SchemaCountSql));
-            Assert.Single(await migrator.Database.GetPendingMigrationsAsync());
+            Assert.Equal(migrator.Database.GetMigrations(), await migrator.Database.GetPendingMigrationsAsync());
         }
 
         await using var services = CommandServices();

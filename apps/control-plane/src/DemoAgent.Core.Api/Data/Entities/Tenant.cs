@@ -14,6 +14,9 @@ public sealed class Tenant
     public bool RecordingEnabled { get; init; } = true;
     public bool MeetingRecordingEnabled { get; init; }
     public string[] AllowedWidgetOrigins { get; init; } = [];
+
+    /// <summary>Publishable widget key (<c>pk_live_...</c>); public by design, resolved before a tenant is known.</summary>
+    public string? WidgetKey { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

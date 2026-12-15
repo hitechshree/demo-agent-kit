@@ -6,7 +6,7 @@ CP := apps/control-plane/DemoAgent.sln
 WORKER := apps/worker
 
 .DEFAULT_GOAL := help
-.PHONY: help up down migrate seed contracts lint fmt test test-integration e2e eval eval-baseline test-live load
+.PHONY: help up down migrate seed contracts openapi lint fmt test test-integration e2e eval eval-baseline test-live load
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -30,6 +30,9 @@ migrate: ## Apply database migrations
 
 seed: ## Load seed data (02-database.md section 5)
 	$(DB_ENV) dotnet run --project apps/control-plane/src/DemoAgent.Core.Api -- seed
+
+openapi: ## Regenerate packages/contracts/schemas/api/openapi.json from Core.Api (CI fails on drift)
+	UPDATE_OPENAPI=1 dotnet test apps/control-plane/tests/DemoAgent.UnitTests --filter "FullyQualifiedName~OpenApiDocumentTests"
 
 contracts: ## Regenerate C# and Python code from JSON Schemas
 	bash packages/contracts/codegen/gen-python.sh
