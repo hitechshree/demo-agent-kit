@@ -10,6 +10,7 @@
 | minio | `minio/minio` | 9000, 9001 | bucket `sessions`, `knowledge`, `assets` created by init job |
 | otel-collector | `otel/opentelemetry-collector-contrib` | 4317, 4318 | exports to tempo, loki, prometheus |
 | tempo / loki / prometheus / grafana | official images | 3200 / 3100 / 9090 / 3000 | dashboards provisioned from `infra/grafana/dashboards` |
+| alertmanager | `prom/alertmanager` | 9093 | routes Prometheus alerts (ADR 0029); receiver URLs/keys are files in `run/secrets/alertmanager/` |
 | fake-idp | small OIDC server (e.g. `ghcr.io/soluto/oidc-server-mock`) | 8081 | users from 02-database.md seed |
 | fixture-app | built from `apps/fixture-app` | 4000 | see 08-testing-evals.md |
 | gateway, core-api, orchestrator, meetings, integrations, postprocessing, ingestion | built from `apps/control-plane` | 8080 (gateway only exposed) | each with `/health/ready` healthcheck |
@@ -145,5 +146,18 @@ CPU/memory by the Orchestrator from heartbeats, per-call latencies by the worker
 | ProviderCircuitOpen | any provider circuit open > 5 min | warn |
 | BriefDelay | p95 brief delay > 5 min | warn |
 | MeetingJoinFailures | > 20% failed joins in 30 min | warn |
+Each rule also has a `runbook` annotation (`docs/runbooks/*.md`); customer-visible ones carry `status_component` /
+`status_impact` for the status page. Meta-alerts on the alerting path (`Watchdog`, `AlertNotificationsFailing`,
+`AlertRuleEvaluationFailing`) are in `infra/prometheus/meta-alerts.yml`.
+### Alert routing (`infra/alertmanager/alertmanager.yml`, ADR 0029)
+| Match | Receiver | Destination file in `/etc/alertmanager/secrets/` |
+| --- | --- | --- |
+| `alertname=Watchdog` | heartbeat | `heartbeat_url` (dead man's switch) |
+| `status_component` set (continue) | statuspage | `statuspage_webhook_url` (Alertmanager webhook JSON v4) |
+| `notify_tenant_admins="true"` (continue) | tenant-admins | none yet (task 3.3) |
+| `severity="page"` | oncall-page | `pagerduty_routing_key`, `slack_webhook_url` (alternative: oncall-page-opsgenie, `opsgenie_api_key`) |
+| `severity="warn"` / anything else | oncall-warn | `slack_webhook_url` |
+No env vars: Alertmanager reads these files at send time; placeholders in `infra/alertmanager/secrets.example/`.
+Runbook: `docs/runbooks/alert-routing.md`.
 ### Logging fields (every log line)
 `ts, level, service, env, region, trace_id, span_id, tenant_id, session_id, turn_id, worker_id, event, msg`.

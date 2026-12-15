@@ -17,3 +17,10 @@ NetworkPolicies into two namespaces. Lint/render only (never installed from this
 `helm lint --strict infra/helm/demo-agent` and
 `helm template demo-agent infra/helm/demo-agent -f infra/helm/demo-agent/values-dev.yaml`.
 Egress helper tests: `cd infra/egress-proxy && python -m unittest -v test_egress_allowlist`.
+
+**Alert routing (task 3.7, ADR 0029):** Prometheus sends alerts to Alertmanager (http://localhost:9093), configured
+in `alertmanager/alertmanager.yml`: page -> PagerDuty + Slack, warn -> Slack, customer-visible alerts -> status page
+webhook, `Watchdog` -> heartbeat. Put receiver URLs/keys as files in `run/secrets/alertmanager/` (names and
+placeholders in `alertmanager/secrets.example/`); see `docs/runbooks/alert-routing.md`.
+`cd apps/worker && uv run pytest tests/unit/test_alerting_infra.py` checks the configs; CI job `alerting` runs
+`amtool` and `promtool`.
