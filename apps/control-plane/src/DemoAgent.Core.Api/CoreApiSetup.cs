@@ -1,6 +1,7 @@
 using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Security;
 using System.Globalization;
+using DemoAgent.Core.Api.Retention;
 using DemoAgent.Core.Api.Sessions;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json;
@@ -60,6 +61,8 @@ public static class CoreApiSetup
         services.AddScoped<KnowledgeSearch>();
         AddSessionEventIngest(services, configuration);
         services.AddSessionRateLimit(configuration);
+        AddCaptcha(services, configuration);
+        AddRetention(services, configuration);
         services.AddSingleton(sp => new ConcurrencyLimits(configuration["PLAN_CONCURRENT_SESSIONS"],
             int.TryParse(configuration["VISITOR_CONCURRENT_SESSIONS"], NumberStyles.Integer, CultureInfo.InvariantCulture,
                 out var perVisitor) && perVisitor > 0 ? perVisitor : ConcurrencyLimits.DefaultPerVisitor,
@@ -143,6 +146,37 @@ public static class CoreApiSetup
         services.AddScoped<IMessageHandler<SessionEventBatch>, SessionEventBatchHandler>();
         services.AddHostedService(sp =>
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionEventBatch>>(sp, SessionEventsQueue));
+    }
+
+    /// <summary>Retention job (ADR 0028): registered always (tests run it directly), scheduled only when enabled.</summary>
+    private static void AddRetention(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = RetentionOptions.FromConfiguration(configuration);
+        services.AddSingleton(options);
+        services.AddSingleton<IRetentionStore, PostgresRetentionStore>();
+        services.AddSingleton(sp => new RetentionJob(sp.GetRequiredService<IRetentionStore>(), sp.GetRequiredService<IObjectStore>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<ILogger<RetentionJob>>()));
+        if (options.Enabled)
+        {
+            services.AddHostedService<RetentionService>();
+        }
+    }
+
+    /// <summary>Widget CAPTCHA (ADR 0028): the fake verifier in local/dev/test, a fail-closed one elsewhere.</summary>
+    private static void AddCaptcha(IServiceCollection services, IConfiguration configuration)
+    {
+        var raw = configuration["CAPTCHA_SESSIONS_PER_HOUR"];
+        var perHour = CaptchaPolicy.DefaultSessionsPerHour;
+        if (!string.IsNullOrWhiteSpace(raw)
+            && (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out perHour) || perHour < 0))
+        {
+            throw new InvalidOperationException("CAPTCHA_SESSIONS_PER_HOUR must be a whole number, 0 or more.");
+        }
+
+        services.AddSingleton<ICaptchaVerifier>(_ => DeploymentEnvironment.IsDevelopmentLike(configuration)
+            ? new FakeCaptchaVerifier() : new UnavailableCaptchaVerifier());
+        services.AddSingleton(sp => new CaptchaPolicy(perHour, sp.GetRequiredService<ICaptchaVerifier>(),
+            sp.GetService<TimeProvider>()));
     }
 
     public const string SessionEventsQueue = "session.events";
