@@ -24,7 +24,7 @@ jobs:
             contracts: ['packages/contracts/**']
             worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**']
             control_plane: ['apps/control-plane/**', 'packages/contracts/**']
-            web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**']
+            web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**', 'packages/contracts/schemas/api/**']
 
   skeleton:
     runs-on: ubuntu-24.04
@@ -80,6 +80,12 @@ jobs:
         run: |
           if [ ! -f apps/${{ matrix.app }}/package.json ]; then echo "not created yet"; exit 0; fi
           cd apps/${{ matrix.app }} && npm ci && npm run --if-present lint && npm test
+      - name: e2e admin-console (Playwright; IdP and API faked by route interception)
+        if: matrix.app == 'admin-console'
+        working-directory: apps/admin-console
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
 
   evals-smoke:
     needs: changes

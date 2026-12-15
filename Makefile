@@ -33,6 +33,7 @@ seed: ## Load seed data (02-database.md section 5)
 
 openapi: ## Regenerate packages/contracts/schemas/api/openapi.json from Core.Api (CI fails on drift)
 	UPDATE_OPENAPI=1 dotnet test apps/control-plane/tests/DemoAgent.UnitTests --filter "FullyQualifiedName~OpenApiDocumentTests"
+	node apps/admin-console/scripts/sync-contracts.mjs
 
 contracts: ## Regenerate C# and Python code from JSON Schemas
 	bash packages/contracts/codegen/gen-python.sh
