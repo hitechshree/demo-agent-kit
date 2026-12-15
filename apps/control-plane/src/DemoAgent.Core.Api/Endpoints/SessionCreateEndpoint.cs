@@ -1,3 +1,6 @@
+using DemoAgent.Shared.Http;
+using DemoAgent.Core.Api.Sessions;
+using DemoAgent.Shared.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -60,6 +63,7 @@ internal static partial class SessionCreateEndpoint
 
     private static async Task<IResult> CreateAsync(CreateSessionRequest body, HttpContext http, DemoAgentDb db,
         TenantContext tenant, WidgetKeyResolver widgetKeys, OpsDataSource ops, IWorkerAssigner workers, IpHasher ipHasher,
+        ConcurrencyLimits limits,
         ILoggerFactory loggers, CancellationToken ct)
     {
         var caller = body.Channel == "widget"
@@ -82,7 +86,7 @@ internal static partial class SessionCreateEndpoint
         var tenantRow = await db.Tenants.AsNoTracking().SingleAsync(t => t.Id == caller.TenantId, ct).ConfigureAwait(false);
         await CheckQuotaAsync(db, tenantRow, ct).ConfigureAwait(false);
         var language = body.Language ?? persona.DefaultLanguage;
-        var session = await RecordRequestAsync(http, db, caller, body, app, map, persona, tenantRow, language, ipHasher, ct)
+        var session = await RecordRequestAsync(http, db, caller, body, app, map, persona, tenantRow, language, ipHasher, limits, ct)
             .ConfigureAwait(false);
 
         WorkerAssignment? assignment;
@@ -118,7 +122,7 @@ internal static partial class SessionCreateEndpoint
     /// </summary>
     private static async Task<Session> RecordRequestAsync(HttpContext http, DemoAgentDb db, Caller caller,
         CreateSessionRequest body, TargetApp app, ProductMap map, Persona persona, Tenant tenantRow, string language,
-        IpHasher ipHasher, CancellationToken ct)
+        IpHasher ipHasher, ConcurrencyLimits limits, CancellationToken ct)
     {
         Session? session = null;
         var strategy = db.Database.CreateExecutionStrategy();
@@ -133,11 +137,13 @@ internal static partial class SessionCreateEndpoint
                 }
 
                 var visitorId = await UpsertVisitorAsync(db, caller, body.Visitor, ct).ConfigureAwait(false);
+                var clientIpHash = ipHasher.Hash(http.Connection.RemoteIpAddress);
+                await CheckConcurrencyAsync(db, tenantRow, visitorId, clientIpHash, limits, ct).ConfigureAwait(false);
                 session = new Session
                 {
                     Id = Guid.CreateVersion7(), TenantId = caller.TenantId, AppId = app.Id, PersonaId = persona.Id,
                     MapVersionId = map.Id, VisitorId = visitorId, Channel = body.Channel, LinkTokenId = caller.LinkId,
-                    Status = "requested", Language = language, Region = tenantRow.Region, ClientIpHash = ipHasher.Hash(http.Connection.RemoteIpAddress),
+                    Status = "requested", Language = language, Region = tenantRow.Region, ClientIpHash = clientIpHash,
                     UserAgent = UserAgent(http),
                 };
                 db.Sessions.Add(session);
@@ -206,6 +212,37 @@ internal static partial class SessionCreateEndpoint
             throw ApiException.Forbidden("This link has expired or was used up.");
         }
     }
+
+    /// <summary>
+    /// Inside the request transaction, serialized per tenant by an advisory lock, so parallel requests cannot all pass
+    /// the count; the lock wait is bounded (503 when exceeded). A refusal rolls the transaction back (the link use
+    /// too). A visitor without an email is counted by client address hash instead, so one anonymous caller cannot
+    /// take all of the tenant's slots.
+    /// </summary>
+    private static async Task CheckConcurrencyAsync(DemoAgentDb db, Tenant tenant, Guid? visitorId, string? clientIpHash,
+        ConcurrencyLimits limits, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '3s'", ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({tenant.Id.ToString()}, 0))", ct)
+            .ConfigureAwait(false);
+        var since = limits.Now() - ConcurrencyLimits.OpenWindow;
+        var open = db.Sessions.Where(s => ConcurrencyLimits.OpenStatuses.Contains(s.Status) && s.RequestedAt > since);
+        if (await open.CountAsync(ct).ConfigureAwait(false) >= limits.ForPlan(tenant.Plan))
+        {
+            throw TooMany("The tenant's concurrent demo limit is reached.", 30);
+        }
+
+        var mine = visitorId is { } visitor ? open.Where(s => s.VisitorId == visitor)
+            : clientIpHash is { } hash ? open.Where(s => s.VisitorId == null && s.ClientIpHash == hash)
+            : null;
+        if (mine is not null && await mine.CountAsync(ct).ConfigureAwait(false) >= limits.PerVisitor)
+        {
+            throw TooMany("This visitor already has the maximum number of demos open.", 60);
+        }
+    }
+
+    private static ApiException TooMany(string detail, int retryAfterSeconds) =>
+        new(ErrorCodes.RateLimited, 429, "Too many requests", detail) { RetryAfterSeconds = retryAfterSeconds };
 
     private static async Task FailAsync(DemoAgentDb db, Session session, Caller caller, string reason, CancellationToken ct)
     {

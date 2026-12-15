@@ -1,4 +1,8 @@
+using DemoAgent.Shared.Http;
+using DemoAgent.Shared.Security;
 using System.Globalization;
+using DemoAgent.Core.Api.Sessions;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using DemoAgent.Core.Api.Api;
@@ -42,6 +46,18 @@ public static class CoreApiSetup
         services.AddDemoAgentProblems();
         services.AddDemoAgentAuth(configuration);
         services.AddSessionRateLimit(configuration);
+        services.AddSingleton(sp => new ConcurrencyLimits(configuration["PLAN_CONCURRENT_SESSIONS"],
+            int.TryParse(configuration["VISITOR_CONCURRENT_SESSIONS"], NumberStyles.Integer, CultureInfo.InvariantCulture,
+                out var perVisitor) && perVisitor > 0 ? perVisitor : ConcurrencyLimits.DefaultPerVisitor,
+            sp.GetService<TimeProvider>()));
+        var trusted = configuration["INTERNAL_TRUSTED_NETWORKS"];
+        if (string.IsNullOrWhiteSpace(trusted) && !DeploymentEnvironment.IsDevelopmentLike(configuration))
+        {
+            throw new InvalidOperationException(
+                "INTERNAL_TRUSTED_NETWORKS (the Gateway's CIDRs) is required outside local, dev and test.");
+        }
+
+        services.Configure<ForwardedHeadersOptions>(o => ConfigureForwarding(o, trusted));
         services.AddValidatorsFromAssemblyContaining<ApiException>(includeInternalTypes: true);
         services.ConfigureHttpJsonOptions(o =>
         {
@@ -62,6 +78,7 @@ public static class CoreApiSetup
     public static WebApplication UseCoreApi(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        app.UseForwardedHeaders();
         app.UseDemoAgentProblems();
         app.UseAuthentication();
         app.UseTenantFromToken();
@@ -80,6 +97,26 @@ public static class CoreApiSetup
         v1.MapSessions();
         v1.MapPrivacy();
         return app;
+    }
+
+    /// <summary>Dev default (local, dev, test only): private networks. Elsewhere the Gateway's CIDRs must be set.</summary>
+    public const string DefaultInternalNetworks = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7";
+
+    /// <summary>
+    /// The client address is the Gateway's X-Forwarded-For when the call comes from <paramref name="networks"/>, so
+    /// rate limits and the address hash see the visitor, not the Gateway.
+    /// </summary>
+    public static void ConfigureForwarding(ForwardedHeadersOptions options, string? networks)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownProxies.Clear();
+        options.KnownIPNetworks.Clear();
+        var list = string.IsNullOrWhiteSpace(networks) ? DefaultInternalNetworks : networks;
+        foreach (var cidr in list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
+        }
     }
 
     /// <summary>

@@ -1,3 +1,5 @@
+using DemoAgent.Shared.Http;
+
 namespace DemoAgent.Core.Api.Api;
 
 /// <summary>An error with a code from 03-api.md section 3, turned into RFC 9457 problem details by the handler.</summary>

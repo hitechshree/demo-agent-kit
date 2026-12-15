@@ -1,9 +1,10 @@
+using DemoAgent.Gateway;
 using DemoAgent.Shared.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddDemoAgentHealth();
+builder.Configuration.AddDeploymentEnvironment();
+builder.Services.AddGateway(builder.Configuration);
 
-var app = builder.Build();
-app.MapDemoAgentHealth();
-
+await using var app = builder.Build();
+app.UseGateway();
 await app.RunAsync();

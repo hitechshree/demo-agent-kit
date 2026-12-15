@@ -1,6 +1,5 @@
-using DemoAgent.Core.Api.Api;
+using DemoAgent.Shared.Auth;
 using DemoAgent.Shared.Tenancy;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace DemoAgent.Core.Api.Auth;
 
@@ -10,26 +9,12 @@ namespace DemoAgent.Core.Api.Auth;
 /// </summary>
 public static class AuthSetup
 {
-    public const string TenantClaim = "tenant_id";
-    public const string RoleClaim = "role";
-
-    /// <summary>IdP signing algorithms accepted; symmetric and <c>none</c> tokens are rejected.</summary>
-    public static readonly string[] AsymmetricAlgorithms = ["RS256", "RS384", "RS512", "PS256", "ES256", "ES384"];
+    public const string TenantClaim = JwtSetup.TenantClaim;
+    public const string RoleClaim = JwtSetup.RoleClaim;
 
     public static IServiceCollection AddDemoAgentAuth(this IServiceCollection services, IConfiguration configuration)
     {
-        var options = configuration.Get<AuthOptions>() ?? new AuthOptions();
-        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(jwt =>
-        {
-            jwt.Authority = string.IsNullOrWhiteSpace(options.Authority) ? null : options.Authority;
-            jwt.Audience = options.Audience;
-            jwt.RequireHttpsMetadata = !DeploymentEnvironment.IsDevelopmentLike(configuration);
-            jwt.TokenValidationParameters.ValidAlgorithms = AsymmetricAlgorithms;
-            jwt.MapInboundClaims = false;
-            jwt.TokenValidationParameters.NameClaimType = "sub";
-            jwt.TokenValidationParameters.RoleClaimType = RoleClaim;
-            jwt.TokenValidationParameters.ValidateAudience = true;
-        });
+        services.AddDemoAgentJwt(configuration);
         services.AddAuthorizationBuilder()
             .AddPolicy(Roles.Viewer, p => p.RequireRole(Roles.AtLeast(Roles.Viewer)))
             .AddPolicy(Roles.Editor, p => p.RequireRole(Roles.AtLeast(Roles.Editor)))

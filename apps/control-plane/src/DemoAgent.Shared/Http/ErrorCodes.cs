@@ -1,4 +1,4 @@
-namespace DemoAgent.Core.Api.Api;
+namespace DemoAgent.Shared.Http;
 
 /// <summary>Error codes of 03-api.md section 3; the problem type is <see cref="TypeBase"/> + code.</summary>
 public static class ErrorCodes

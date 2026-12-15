@@ -1,3 +1,4 @@
+using DemoAgent.Shared.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DemoAgent.Core.Api.Api;

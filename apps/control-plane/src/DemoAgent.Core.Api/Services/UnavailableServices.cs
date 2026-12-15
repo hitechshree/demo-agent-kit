@@ -1,3 +1,4 @@
+using DemoAgent.Shared.Http;
 using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Data.Entities;
 

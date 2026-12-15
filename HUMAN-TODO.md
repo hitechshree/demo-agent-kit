@@ -62,3 +62,13 @@
     rules accept public https hosts only)?
 19. **Before any cloud deployment**: configure a vault adapter (`SECRET_STORE_KIND`); Core.Api refuses the plaintext
     file secret store outside local/dev/test and needs `PUBLIC_BASE_URL` and an https OIDC authority there.
+20. **Gateway (task 1.3, ADR 0013)**:
+    - Run the Redis rate-limit tests once where Docker is available (`make test-integration`, test trait
+      `Category=Redis`; or set `TEST_REDIS_CONNECTION=redis://host:6379/0`). This laptop has no Redis, so the shared
+      limiter ran only against fakes here; the in-memory limiter and every Gateway route were tested.
+    - Before any cloud deployment: set `GATEWAY_TRUSTED_PROXIES` (load balancer CIDRs or `none`) and
+      `INTERNAL_TRUSTED_NETWORKS` (Gateway CIDRs); both services refuse to start without them. Add a Kubernetes
+      NetworkPolicy so Core.Api, Meetings and Integrations are reachable only from the Gateway (Phase 3), and restrict
+      `AllowedHosts` to the public host names.
+    - Confirm the plan concurrency limits (assumed starter 2, growth 5, enterprise 20; `PLAN_CONCURRENT_SESSIONS`).
+    - Make sure ingress and access logs do not record `/d/<slug>/<token>` paths: the token is a share-link secret.

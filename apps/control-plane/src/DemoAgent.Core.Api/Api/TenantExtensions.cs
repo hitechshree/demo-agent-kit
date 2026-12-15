@@ -1,3 +1,4 @@
+using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Tenancy;
 
 namespace DemoAgent.Core.Api.Api;
