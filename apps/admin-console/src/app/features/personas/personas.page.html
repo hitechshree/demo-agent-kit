@@ -1,0 +1,89 @@
+<h1 i18n>Personas</h1>
+<da-problem-banner [problem]="problem()" />
+<div class="layout">
+  <nav>
+    <mat-selection-list [multiple]="false" aria-label="Personas">
+      @for (p of personas(); track p.id) {
+        <mat-list-option [selected]="p.id === selectedId()" (click)="select(p)">{{ p.name }} · {{ p.display_title }}</mat-list-option>
+      }
+    </mat-selection-list>
+    @if (auth.can('admin')) {
+      <button mat-button (click)="select(null)" i18n>New persona</button>
+    }
+  </nav>
+
+  <form (submit)="$event.preventDefault(); save()" data-testid="persona-form">
+    @let f = form();
+    @let e = errors();
+    <div class="row">
+      <mat-form-field>
+        <mat-label i18n>Name</mat-label>
+        <input matInput [value]="f.name" (input)="setText('name', $event)" />
+        @if (e['name']) { <mat-hint class="error">{{ e['name'] }}</mat-hint> }
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label i18n>Title</mat-label>
+        <input matInput [value]="f.displayTitle" (input)="setText('displayTitle', $event)" />
+        @if (e['displayTitle']) { <mat-hint class="error">{{ e['displayTitle'] }}</mat-hint> }
+      </mat-form-field>
+    </div>
+    <div class="row">
+      <mat-form-field>
+        <mat-label i18n>Languages (comma separated)</mat-label>
+        <input matInput [value]="f.languages" (input)="setText('languages', $event)" />
+        @if (e['languages']) { <mat-hint class="error">{{ e['languages'] }}</mat-hint> }
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label i18n>Default language</mat-label>
+        <input matInput [value]="f.defaultLanguage" (input)="setText('defaultLanguage', $event)" />
+        @if (e['defaultLanguage']) { <mat-hint class="error">{{ e['defaultLanguage'] }}</mat-hint> }
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label i18n>Tone</mat-label>
+        <mat-select [value]="f.tone" (valueChange)="setValue('tone', $event)">
+          @for (t of tones; track t) { <mat-option [value]="t">{{ t }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label i18n>Max minutes</mat-label>
+        <input matInput type="number" min="1" max="120" [value]="f.maxMinutes" (input)="setMaxMinutes($event)" />
+        @if (e['maxMinutes']) { <mat-hint class="error">{{ e['maxMinutes'] }}</mat-hint> }
+      </mat-form-field>
+    </div>
+    <mat-form-field class="wide">
+      <mat-label i18n>Greeting</mat-label>
+      <textarea matInput rows="2" [value]="f.greeting" (input)="setText('greeting', $event)"></textarea>
+      @if (e['greeting']) { <mat-hint class="error">{{ e['greeting'] }}</mat-hint> }
+    </mat-form-field>
+    <mat-form-field class="wide">
+      <mat-label i18n>Booking link</mat-label>
+      <input matInput [value]="f.bookingLink" (input)="setText('bookingLink', $event)" />
+      @if (e['bookingLink']) { <mat-hint class="error">{{ e['bookingLink'] }}</mat-hint> }
+    </mat-form-field>
+
+    <h2 i18n>Qualification questions</h2>
+    @if (e['qualificationFields']) { <p class="error">{{ e['qualificationFields'] }}</p> }
+    @for (q of f.qualificationFields; track $index; let i = $index) {
+      <div class="question">
+        <mat-form-field>
+          <mat-label i18n>Key</mat-label>
+          <input matInput [value]="q.key" (input)="questionText(i, 'key', $event)" />
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label i18n>Question</mat-label>
+          <input matInput [value]="q.question" (input)="questionText(i, 'question', $event)" />
+        </mat-form-field>
+        <mat-checkbox [checked]="q.required" (change)="setQuestion(i, { required: $event.checked })" i18n>Required</mat-checkbox>
+        <button mat-button type="button" (click)="removeQuestion(i)" i18n>Remove</button>
+      </div>
+    }
+    <button mat-button type="button" (click)="addQuestion()" i18n>Add question</button>
+
+    @if (auth.can('admin')) {
+      <div>
+        <button mat-flat-button type="submit" [disabled]="!valid() || saving()" i18n>Save</button>
+        @if (notice(); as n) { <span class="notice" role="status">{{ n }}</span> }
+      </div>
+    }
+  </form>
+</div>
