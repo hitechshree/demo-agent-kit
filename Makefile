@@ -57,7 +57,7 @@ test-integration: ## Integration tests (need Docker for Testcontainers)
 	cd $(WORKER) && uv run pytest tests/integration -q
 
 e2e: ## Playwright end-to-end tests
-	@for app in fixture-app widget admin-console; do if [ -f apps/$$app/package.json ]; then (cd apps/$$app && npm run --if-present e2e) || exit 1; fi; done
+	@for app in fixture-app widget stage admin-console; do if [ -f apps/$$app/package.json ]; then (cd apps/$$app && npm run --if-present e2e) || exit 1; fi; done
 
 eval: ## Run agent evals: make eval SUITE=smoke|nightly|prompts|meetings
 	cd evals/runner && uv run evals run --suite $(SUITE) --app fixture --providers fake --out ../reports/$$(date +%Y%m%d-%H%M%S)
