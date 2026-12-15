@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/brief",
+  "title": "Brief",
+  "description": "Post-session sales summary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "brief_id",
+    "session_id",
+    "generated_at",
+    "buyer",
+    "summary",
+    "use_case",
+    "lead_score",
+    "language"
+  ],
+  "properties": {
+    "brief_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "buyer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email_masked": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "company": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "participants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "talk_time_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "questions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "title": "BriefParticipant"
+          }
+        }
+      },
+      "title": "BriefBuyer"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 1200
+    },
+    "use_case": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "features_viewed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "seconds"
+        ],
+        "properties": {
+          "feature": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "title": "FeatureViewed"
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "answered"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "answered": {
+            "type": "boolean"
+          },
+          "source_chunk_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "title": "BriefQuestion"
+      }
+    },
+    "objections": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "qualification": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "lead_score": {
+      "$ref": "lead_score.json"
+    },
+    "lead_score_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "follow_up_question": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "next_step": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "language": {
+      "type": "string"
+    },
+    "links": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recording": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transcript": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "console": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "BriefLinks"
+    }
+  }
+}

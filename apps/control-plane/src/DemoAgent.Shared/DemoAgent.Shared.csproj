@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="DemoAgent.UnitTests" />
+    <EmbeddedResource Include="Contracts\Schemas\*.json" LogicalName="DemoAgent.Shared.Contracts.Schemas.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <!-- Pinned above the vulnerable transitive 10.0.2 (GHSA-jhxf-6qff-p2jg) for every service. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
