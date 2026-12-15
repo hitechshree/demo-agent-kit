@@ -18,7 +18,8 @@ export function provideOidc(): EnvironmentProviders {
         responseType: 'code',
         redirectUrl: `${origin}/`,
         postLogoutRedirectUri: `${origin}/login`,
-        silentRenew: true,
+        // No silent renew in v0: the fake IdP client has no refresh tokens and an iframe renew needs a silent-renew page.
+        silentRenew: false,
         useRefreshToken: false,
         renewTimeBeforeTokenExpiresInSeconds: 60,
         autoUserInfo: false,
