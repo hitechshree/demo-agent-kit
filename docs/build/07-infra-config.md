@@ -29,7 +29,7 @@
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://otel-collector:4317` | |
 | `POSTGRES_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_app;Password=...` | services only |
 | `POSTGRES_MIGRATOR_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_migrator;Password=...` | Core.Api `migrate` only (schema owner) |
-| `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator |
+| `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator, Meetings (webhook tenant lookup, due-join/waiting-room sweeps, 24 h meeting URL deletion; ADR 0024) |
 | `REDIS_URL` | `redis://redis:6379/0` | required by the Gateway outside local/dev/test (shared rate limits); `rediss://` for TLS |
 | `RABBITMQ_URL` | `amqp://guest:guest@rabbitmq:5672/` | |
 | `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | |
@@ -64,8 +64,8 @@
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
 | `SESSION_MAX_MINUTES_DEFAULT` | 30 | |
 | `MEETING_MAX_MINUTES_DEFAULT` | 60 | |
-| `WAITING_ROOM_TIMEOUT_MIN` | 10 | |
-| `RECALL_API_KEY` / `RECALL_REGION` / `RECALL_WEBHOOK_SECRET` | empty | meetings disabled if empty (fake transport used) |
+| `WAITING_ROOM_TIMEOUT_MIN` | 10 | Meetings: a bot still in the waiting room this long leaves and the requester is notified (1-120) |
+| `RECALL_API_KEY` / `RECALL_REGION` / `RECALL_WEBHOOK_SECRET` | empty / `us-east-1` / empty | Meetings: without a key the fake transport is used (no real bot joins). Region picks `https://<region>.recall.ai`. The webhook secret is Recall's workspace verification secret (`whsec_...`); without it `/v1/hooks/meeting-provider` answers 503 (ADR 0024) |
 | `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | empty | |
 | `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET` | empty | |
 | `SLACK_SIGNING_SECRET` / `SLACK_BOT_TOKEN` | empty | `/demo-agent` command |

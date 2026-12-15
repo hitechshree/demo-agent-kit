@@ -212,6 +212,8 @@ services:
   meetings:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Meetings } }
+    # Writable: the Data Protection key ring for meeting URLs is kept in the dev vault (ADR 0024).
+    volumes: [../run/secrets:/run/secrets]
   integrations:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Integrations } }
