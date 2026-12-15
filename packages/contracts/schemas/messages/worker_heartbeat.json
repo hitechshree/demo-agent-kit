@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/worker_heartbeat",
+  "title": "WorkerHeartbeat",
+  "description": "Worker -> orchestrator every 5 s.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "worker_id",
+    "region",
+    "state",
+    "cpu_pct",
+    "mem_mb",
+    "chromium_version",
+    "build_sha"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "session_id when relevant"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "worker_id": {
+      "type": "string"
+    },
+    "region": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "warming",
+        "ready",
+        "busy",
+        "draining"
+      ],
+      "title": "WorkerState"
+    },
+    "session_id": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "format": "uuid"
+        }
+      ]
+    },
+    "cpu_pct": {
+      "type": "number",
+      "minimum": 0
+    },
+    "mem_mb": {
+      "type": "number",
+      "minimum": 0
+    },
+    "chromium_version": {
+      "type": "string"
+    },
+    "build_sha": {
+      "type": "string"
+    }
+  }
+}

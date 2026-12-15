@@ -1,0 +1,8 @@
+{
+  "message_id": "0193c6f9-0000-7000-8000-000000000009",
+  "correlation_id": "0193c6f2-0000-7000-8000-000000000001",
+  "sent_at": "2026-12-15T09:12:44.120Z",
+  "schema_version": 1,
+  "command": "pause",
+  "by": "chat"
+}

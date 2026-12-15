@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/tool_result",
+  "title": "ToolResult",
+  "description": "Result of one tool call, written for the LLM.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ok",
+    "message",
+    "page_changed",
+    "duration_ms"
+  ],
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "page_changed": {
+      "type": "boolean",
+      "default": false
+    },
+    "new_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "error_code": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "error_code.json"
+        }
+      ]
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "data": {
+      "description": "Tool-specific payload."
+    }
+  }
+}

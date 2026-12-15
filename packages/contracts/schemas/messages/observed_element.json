@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/observed_element",
+  "title": "ObservedElement",
+  "description": "One interactive element in an observation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "role",
+    "name",
+    "states",
+    "in_viewport",
+    "bbox"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "role": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 83
+    },
+    "value": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "selected",
+          "checked",
+          "expanded",
+          "collapsed",
+          "disabled",
+          "required",
+          "invalid"
+        ],
+        "title": "ElementState"
+      },
+      "uniqueItems": true
+    },
+    "in_viewport": {
+      "type": "boolean"
+    },
+    "bbox": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "x, y, width, height"
+    },
+    "blocked": {
+      "type": "boolean",
+      "default": false,
+      "description": "Matches a forbidden rule."
+    },
+    "rows": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "Tables only: row count."
+    },
+    "headers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 3,
+      "description": "Tables only: first 3 headers."
+    }
+  }
+}

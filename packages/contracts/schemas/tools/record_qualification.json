@@ -1,0 +1,35 @@
+{
+  "$id": "tools/record_qualification",
+  "name": "record_qualification",
+  "description": "Store a qualification answer the buyer gave (field must be one of the persona's fields).",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "field": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "value": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "confidence": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    "required": [
+      "field",
+      "value"
+    ]
+  }
+}

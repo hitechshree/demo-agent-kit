@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/last_action",
+  "title": "LastAction",
+  "description": "Summary of the previous tool call.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tool",
+    "args",
+    "ok",
+    "message",
+    "page_changed"
+  ],
+  "properties": {
+    "tool": {
+      "type": "string"
+    },
+    "args": {
+      "type": "object"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "page_changed": {
+      "type": "boolean"
+    }
+  }
+}

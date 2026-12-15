@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/visitor",
+  "title": "Visitor",
+  "description": "Visitor known at session start.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "visitor_id"
+  ],
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "email": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "company": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "context": {
+      "type": "object"
+    }
+  }
+}

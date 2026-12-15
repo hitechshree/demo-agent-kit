@@ -1,0 +1,29 @@
+{
+  "$id": "tools/click",
+  "name": "click",
+  "description": "Move the visible cursor to an element from the latest observation and click it. Say what you are about to click in your speech before calling this.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "element_id": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Id shown in square brackets in the latest observation."
+      },
+      "narration": {
+        "type": "string",
+        "maxLength": 120,
+        "description": "Optional short phrase to say while the cursor moves."
+      }
+    },
+    "required": [
+      "element_id"
+    ]
+  }
+}

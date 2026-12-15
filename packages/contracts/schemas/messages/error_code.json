@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/error_code",
+  "title": "ErrorCode",
+  "description": "Tool error codes (01-contracts.md 1.3).",
+  "type": "string",
+  "enum": [
+    "ELEMENT_NOT_FOUND",
+    "ELEMENT_NOT_VISIBLE",
+    "ELEMENT_DISABLED",
+    "NAVIGATION_BLOCKED",
+    "FORBIDDEN",
+    "TIMEOUT",
+    "INVALID_ARGS",
+    "PLAYBOOK_FAILED",
+    "PASSWORD_FIELD",
+    "NOT_AVAILABLE_IN_CHANNEL",
+    "RATE_LIMITED",
+    "INTERNAL"
+  ]
+}

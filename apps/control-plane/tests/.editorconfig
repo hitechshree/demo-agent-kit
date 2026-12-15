@@ -1,0 +1,3 @@
+[*.cs]
+# xUnit test names use Method_Scenario_Result underscores.
+dotnet_diagnostic.CA1707.severity = none

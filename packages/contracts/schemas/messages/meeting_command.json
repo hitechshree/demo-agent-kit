@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/meeting_command",
+  "title": "MeetingCommand",
+  "description": "Control plane -> worker meeting command.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "command",
+    "by"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "session_id when relevant"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "command": {
+      "type": "string",
+      "enum": [
+        "pause",
+        "resume",
+        "leave",
+        "stop_recording"
+      ],
+      "title": "MeetingCommandKind"
+    },
+    "by": {
+      "type": "string",
+      "enum": [
+        "api",
+        "chat",
+        "voice"
+      ],
+      "title": "MeetingCommandSource"
+    }
+  }
+}

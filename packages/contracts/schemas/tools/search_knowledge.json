@@ -1,0 +1,30 @@
+{
+  "$id": "tools/search_knowledge",
+  "name": "search_knowledge",
+  "description": "Search the tenant's knowledge sources. Required before stating pricing, security, limits, SLAs, integrations or roadmap.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "top_k": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8,
+        "default": 5
+      }
+    },
+    "required": [
+      "query"
+    ]
+  }
+}

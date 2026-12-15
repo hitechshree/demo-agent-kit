@@ -1,0 +1,25 @@
+{
+  "$id": "tools/switch_output",
+  "name": "switch_output",
+  "description": "Switch the bot's video output between the product screenshare and the camera tile.",
+  "channels": [
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "mode": {
+        "type": "string",
+        "enum": [
+          "screenshare",
+          "camera"
+        ],
+        "title": "OutputMode"
+      }
+    },
+    "required": [
+      "mode"
+    ]
+  }
+}

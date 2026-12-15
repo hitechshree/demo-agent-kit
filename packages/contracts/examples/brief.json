@@ -1,0 +1,55 @@
+{
+  "brief_id": "0193c700-0000-7000-8000-000000000001",
+  "session_id": "0193c6f2-0000-7000-8000-000000000001",
+  "generated_at": "2026-12-15T09:31:10Z",
+  "buyer": {
+    "name": "Priya S",
+    "email_masked": "p***@acme.com",
+    "company": "Acme Logistics",
+    "role": "Head of Sales Ops",
+    "participants": []
+  },
+  "summary": "Two to four sentences.",
+  "use_case": "One sentence.",
+  "features_viewed": [
+    {
+      "feature": "Sales reports",
+      "seconds": 140
+    }
+  ],
+  "questions": [
+    {
+      "text": "Can I export to Excel?",
+      "answered": true,
+      "source_chunk_ids": [
+        "c1"
+      ]
+    }
+  ],
+  "objections": [
+    "Worried about migration effort from Zoho"
+  ],
+  "qualification": {
+    "role": "Head of Sales Ops",
+    "team_size": "25",
+    "current_tool": "Zoho",
+    "timeline": "this quarter",
+    "budget_authority": "yes"
+  },
+  "lead_score": "hot",
+  "lead_score_reasons": [
+    "Confirmed timeline this quarter",
+    "Asked about pricing for 25 seats"
+  ],
+  "follow_up_question": "Which CRM fields must sync?",
+  "next_step": "Book technical call with SE this week",
+  "open_questions": [
+    "SAML with Ping Identity"
+  ],
+  "language": "en",
+  "links": {
+    "recording": "https://x/r",
+    "transcript": "https://x/t",
+    "console": "https://x/c"
+  }
+}

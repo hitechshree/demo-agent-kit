@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/end_reason",
+  "title": "EndReason",
+  "description": "Why a session ended.",
+  "type": "string",
+  "enum": [
+    "buyer_left",
+    "buyer_done",
+    "booked",
+    "max_duration",
+    "idle",
+    "abuse",
+    "removed_from_meeting",
+    "meeting_ended",
+    "worker_error",
+    "admin_ended"
+  ]
+}

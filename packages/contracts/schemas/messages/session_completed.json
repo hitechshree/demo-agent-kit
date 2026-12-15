@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/session_completed",
+  "title": "SessionCompleted",
+  "description": "Worker -> PostProcessing, Core.Api when a session ends.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "session_id",
+    "tenant_id",
+    "ended_at",
+    "end_reason",
+    "usage",
+    "cost_usd"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "session_id when relevant"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "end_reason": {
+      "$ref": "end_reason.json"
+    },
+    "transcript_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recording_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "action_log_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "duration_s",
+        "speaking_s",
+        "llm_input_tokens",
+        "llm_output_tokens",
+        "stt_seconds",
+        "tts_chars",
+        "screenshots",
+        "meeting_minutes"
+      ],
+      "properties": {
+        "duration_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "speaking_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "llm_input_tokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "llm_output_tokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "stt_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tts_chars": {
+          "type": "number",
+          "minimum": 0
+        },
+        "screenshots": {
+          "type": "number",
+          "minimum": 0
+        },
+        "meeting_minutes": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "title": "SessionUsage"
+    },
+    "cost_usd": {
+      "type": "number",
+      "minimum": 0
+    },
+    "qualification": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

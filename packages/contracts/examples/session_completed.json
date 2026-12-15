@@ -1,0 +1,32 @@
+{
+  "message_id": "0193c6f9-0000-7000-8000-000000000009",
+  "correlation_id": "0193c6f2-0000-7000-8000-000000000001",
+  "sent_at": "2026-12-15T09:12:44.120Z",
+  "schema_version": 1,
+  "session_id": "0193c6f2-0000-7000-8000-000000000001",
+  "tenant_id": "0193c6a0-0000-7000-8000-000000000001",
+  "ended_at": "2026-12-15T09:30:00Z",
+  "end_reason": "buyer_left",
+  "transcript_ref": "s3://sessions/0193c6a0-0000-7000-8000-000000000001/0193c6f2-0000-7000-8000-000000000001/transcript.json",
+  "recording_ref": "s3://sessions/0193c6a0-0000-7000-8000-000000000001/0193c6f2-0000-7000-8000-000000000001/recording.mp4",
+  "action_log_ref": "s3://sessions/0193c6a0-0000-7000-8000-000000000001/0193c6f2-0000-7000-8000-000000000001/actions.jsonl",
+  "usage": {
+    "duration_s": 742,
+    "speaking_s": 301,
+    "llm_input_tokens": 182340,
+    "llm_output_tokens": 9120,
+    "stt_seconds": 420,
+    "tts_chars": 18200,
+    "screenshots": 31,
+    "meeting_minutes": 0
+  },
+  "cost_usd": 0.0,
+  "qualification": {
+    "role": "Head of Sales",
+    "team_size": "25",
+    "timeline": "this quarter"
+  },
+  "open_questions": [
+    "Do you support SAML with Ping Identity?"
+  ]
+}

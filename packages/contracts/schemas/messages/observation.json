@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/observation",
+  "title": "Observation",
+  "description": "Compact description of the current screen (structured form).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "url",
+    "title",
+    "elements",
+    "truncated",
+    "scroll",
+    "dialogs",
+    "observed_at"
+  ],
+  "properties": {
+    "url": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "page_key": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "page_purpose": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "elements": {
+      "type": "array",
+      "maxItems": 80,
+      "items": {
+        "$ref": "observed_element.json"
+      }
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "scroll": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "y",
+        "max_y"
+      ],
+      "properties": {
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_y": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "title": "ScrollPosition"
+    },
+    "dialogs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "last_action": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "last_action.json"
+        }
+      ]
+    },
+    "screenshot_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

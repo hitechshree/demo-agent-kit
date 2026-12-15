@@ -1,0 +1,24 @@
+{
+  "$id": "tools/hover",
+  "name": "hover",
+  "description": "Move the cursor over an element to reveal tooltips or menus.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "element_id": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Id shown in square brackets in the latest observation."
+      }
+    },
+    "required": [
+      "element_id"
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$id": "tools/wait",
+  "name": "wait",
+  "description": "Wait for the page to finish loading or animating.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "ms": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 3000
+      }
+    },
+    "required": [
+      "ms"
+    ]
+  }
+}

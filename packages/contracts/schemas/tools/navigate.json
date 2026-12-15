@@ -1,0 +1,40 @@
+{
+  "$id": "tools/navigate",
+  "name": "navigate",
+  "description": "Go to a page of the target app by its page_key from the product map, or by a URL inside the demo. Say where you are going before calling this.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "page_key": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "Page key from the product map, e.g. reports.sales."
+      },
+      "url": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000,
+        "description": "Absolute or relative URL; must be inside the app allowlist."
+      }
+    },
+    "oneOf": [
+      {
+        "required": [
+          "page_key"
+        ]
+      },
+      {
+        "required": [
+          "url"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/assign_session",
+  "title": "AssignSession",
+  "description": "Orchestrator -> one worker: start a session.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "session_id",
+    "tenant_id",
+    "app_id",
+    "map_version_id",
+    "persona_id",
+    "channel",
+    "visitor",
+    "livekit",
+    "limits",
+    "credential_ref",
+    "model_routing"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "session_id when relevant"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "app_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "map_version_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "persona_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "channel": {
+      "$ref": "session_channel.json"
+    },
+    "language_hint": {
+      "type": "string",
+      "maxLength": 10
+    },
+    "visitor": {
+      "$ref": "visitor.json"
+    },
+    "livekit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "room",
+        "agent_token"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "room": {
+          "type": "string"
+        },
+        "agent_token": {
+          "type": "string"
+        }
+      },
+      "title": "LivekitAssignment"
+    },
+    "meeting": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "meeting_bot_id",
+            "platform",
+            "bot_name",
+            "stage_url",
+            "transport_ws_url"
+          ],
+          "properties": {
+            "meeting_bot_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "platform": {
+              "type": "string",
+              "enum": [
+                "zoom",
+                "teams",
+                "meet"
+              ],
+              "title": "MeetingPlatform"
+            },
+            "bot_name": {
+              "type": "string"
+            },
+            "stage_url": {
+              "type": "string"
+            },
+            "transport_ws_url": {
+              "type": "string"
+            }
+          },
+          "title": "MeetingAssignment"
+        }
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_minutes",
+        "idle_seconds"
+      ],
+      "properties": {
+        "max_minutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "idle_seconds": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "title": "SessionLimits"
+    },
+    "credential_ref": {
+      "type": "string"
+    },
+    "model_routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fast",
+        "strong"
+      ],
+      "properties": {
+        "fast": {
+          "type": "string"
+        },
+        "strong": {
+          "type": "string"
+        }
+      },
+      "title": "ModelRouting"
+    },
+    "feature_flags": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$id": "tools/scroll",
+  "name": "scroll",
+  "description": "Scroll the page, or scroll one element into view when element_id is given.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "direction": {
+        "type": "string",
+        "enum": [
+          "up",
+          "down"
+        ],
+        "default": "down",
+        "title": "ScrollDirection"
+      },
+      "amount_px": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 2000,
+        "default": 600
+      },
+      "element_id": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "If given, scroll this element into view and ignore other parameters."
+      }
+    }
+  }
+}

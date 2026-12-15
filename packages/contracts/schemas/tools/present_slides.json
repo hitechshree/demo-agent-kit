@@ -1,0 +1,27 @@
+{
+  "$id": "tools/present_slides",
+  "name": "present_slides",
+  "description": "Show a slide from an uploaded deck; slide_index -1 returns to the product.",
+  "channels": [
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "deck_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "slide_index": {
+        "type": "integer",
+        "minimum": -1
+      }
+    },
+    "required": [
+      "deck_id",
+      "slide_index"
+    ]
+  }
+}
