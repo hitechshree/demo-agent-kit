@@ -35,13 +35,15 @@
 | `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | |
 | `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
 | `SECRET_STORE_PATH` | `/run/secrets/dev-vault.json` | for `file` kind (gitignored) |
+| `IP_HASH_KEY` | generated | HMAC-SHA256 key for `sessions.client_ip_hash`; without it no address hash is stored |
+| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root used by Core.Api in dev and tests (uploads); the MinIO/S3 adapter replaces it (task 1.5) |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | used for links and stage URLs |
 ### Control plane
 | Var | Default | Description |
 | --- | --- | --- |
 | `OIDC_AUTHORITY` / `OIDC_AUDIENCE` | fake-idp | |
-| `WIDGET_RATE_LIMIT_PER_HOUR` | 10 | per IP hash |
+| `WIDGET_RATE_LIMIT_PER_HOUR` | 10 | anonymous `POST /v1/sessions` per client address; Core.Api enforces it per instance, the Gateway (task 1.3) across instances |
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
 | `SESSION_MAX_MINUTES_DEFAULT` | 30 | |

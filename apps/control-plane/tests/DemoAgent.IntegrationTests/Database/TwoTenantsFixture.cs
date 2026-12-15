@@ -29,7 +29,8 @@ public sealed class TwoTenantsFixture : IAsyncLifetime
         var context = new TenantContext();
         await using (var seedDb = Db.CreateDb(Roles.App, DevSeeder.InternalTenantId))
         {
-            await new DevSeeder(seedDb, context, new TenantProvisioner(Db.Ops), NullLogger<DevSeeder>.Instance)
+            await new DevSeeder(seedDb, context, new TenantProvisioner(Db.Ops),
+                    new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), NullLogger<DevSeeder>.Instance)
                 .SeedAsync(default);
         }
 

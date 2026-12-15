@@ -60,7 +60,7 @@ public sealed class SchemaTests(PostgresFixture db) : IClassFixture<PostgresFixt
     {
         await using var context = db.CreateDb(Roles.Migrator, tenant: null);
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
-        Assert.Single(await context.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(context.Database.GetMigrations(), await context.Database.GetAppliedMigrationsAsync());
     }
 
     [Fact]

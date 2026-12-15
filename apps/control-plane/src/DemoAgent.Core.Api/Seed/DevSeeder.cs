@@ -14,21 +14,26 @@ namespace DemoAgent.Core.Api.Seed;
 /// Idempotent: does nothing when the fixture app exists.
 /// </summary>
 internal sealed partial class DevSeeder(
-    DemoAgentDb db, TenantContext tenant, TenantProvisioner tenants, ILogger<DevSeeder> logger)
+    DemoAgentDb db, TenantContext tenant, TenantProvisioner tenants, IConfiguration configuration, ILogger<DevSeeder> logger)
 {
-    public static readonly Guid InternalTenantId = new("01960000-0000-7000-8000-000000000001");
-    public static readonly Guid OwnerUserId = new("01960000-0000-7000-8000-000000000011");
-    public static readonly Guid AdminUserId = new("01960000-0000-7000-8000-000000000012");
-    public static readonly Guid FixtureAppId = new("01960000-0000-7000-8000-000000000021");
-    public static readonly Guid FixtureMapId = new("01960000-0000-7000-8000-000000000031");
-    public static readonly Guid AvaPersonaId = new("01960000-0000-7000-8000-000000000041");
+    /// <summary>Configuration key of the internal tenant's publishable widget key (.env, generated).</summary>
+    public const string WidgetKeySetting = "WIDGET_PUBLISHABLE_KEY";
+
+    // Tenant and user ids match the fake IdP's seed users (infra/docker-compose.yml, fake-idp), so a dev login sees
+    // this data: the token's tenant_id claim and subject are these values.
+    public static readonly Guid InternalTenantId = new("00000000-0000-7000-8000-000000000001");
+    public static readonly Guid OwnerUserId = new("00000000-0000-7000-8000-0000000000a1");
+    public static readonly Guid AdminUserId = new("00000000-0000-7000-8000-0000000000a2");
+    public static readonly Guid FixtureAppId = new("00000000-0000-7000-8000-000000000021");
+    public static readonly Guid FixtureMapId = new("00000000-0000-7000-8000-000000000031");
+    public static readonly Guid AvaPersonaId = new("00000000-0000-7000-8000-000000000041");
     public const string FixtureBaseUrl = "http://fixture-app:4000";
 
     /// <summary>Returns false when the seed was already applied.</summary>
     public async Task<bool> SeedAsync(CancellationToken ct)
     {
         tenant.Set(InternalTenantId);
-        await tenants.EnsureAsync(InternalTenant(), ct).ConfigureAwait(false);
+        await tenants.EnsureAsync(InternalTenant(configuration[WidgetKeySetting]), ct).ConfigureAwait(false);
         if (await db.TargetApps.AnyAsync(a => a.Id == FixtureAppId, ct).ConfigureAwait(false))
         {
             LogAlreadySeeded();
@@ -63,9 +68,10 @@ internal sealed partial class DevSeeder(
         return true;
     }
 
-    private static Tenant InternalTenant() => new()
+    private static Tenant InternalTenant(string? widgetKey) => new()
     {
         Id = InternalTenantId,
+        WidgetKey = string.IsNullOrWhiteSpace(widgetKey) ? null : widgetKey,
         Name = "Internal",
         Slug = "internal",
         Plan = "internal",
@@ -75,6 +81,7 @@ internal sealed partial class DevSeeder(
     private static User SeedUser(Guid id, string email, string name, string role) => new()
     {
         Id = id, TenantId = InternalTenantId, Email = email, DisplayName = name, Role = role,
+        SsoSubject = id.ToString(),
     };
 
     private static TargetApp FixtureApp() => new()
