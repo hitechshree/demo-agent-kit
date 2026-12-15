@@ -2,6 +2,25 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "EFCore.NamingConventions": {
+        "type": "Direct",
+        "requested": "[10.0.1, )",
+        "resolved": "10.0.1",
+        "contentHash": "Xs5k8XfNKPkkQSkGmZkmDI1je0prLTdxse+s8PgTFZxyBrlrTLzTBUTVJtQKSsbvu4y+luAv8DdtO5SALJE++A==",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore": "[10.0.1, 11.0.0)",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.1, 11.0.0)"
+        }
+      },
+      "Quartz.Extensions.Hosting": {
+        "type": "Direct",
+        "requested": "[4.10.0, )",
+        "resolved": "4.10.0",
+        "contentHash": "e7+Y3lQgMbtS2J2gwIzIplPMb9bmUc8T6QXYH1QhhFSocY5Lv/zR7uXIGaHm9F2QimIZRQhiF0xB0BhJJCywpQ==",
+        "dependencies": {
+          "Quartz": "4.10.0"
+        }
+      },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {
         "type": "Transitive",
         "resolved": "10.0.16",
@@ -143,6 +162,11 @@
         "dependencies": {
           "OpenTelemetry": "1.22.0"
         }
+      },
+      "Quartz": {
+        "type": "Transitive",
+        "resolved": "4.10.0",
+        "contentHash": "mKpAkGzaC4s5GpzWb4l4byCcM6EL5HATPtiywtkOqXe/s2dpXzeDsXUIcp/ooufIefPeCvHS2q1fpxVNK4n/9w=="
       },
       "RabbitMQ.Client": {
         "type": "Transitive",
