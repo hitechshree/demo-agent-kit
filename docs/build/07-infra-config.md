@@ -77,8 +77,8 @@
 | `WORKER_ID` | random per process (`w-<16 hex>`) | leave unset: a restarted container must not reuse an id (ADR 0014) |
 | `BUILD_SHA` | `dev` | reported in `WorkerHeartbeat` |
 | `MODE` | `session` | session, explore |
-| `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | from ADR | format `provider/model-id` |
-| `LLM_FALLBACK_MODELS` | comma list | used by circuit breaker |
+| `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
+| `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | from ADR / 1536 | must match DB vector size |
 | `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
