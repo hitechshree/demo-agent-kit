@@ -49,3 +49,11 @@
     on Zoom, Microsoft Teams and Google Meet with only your own test accounts, and record time to lobby, time from
     admit to first video frame and voice reply time per platform (docs/adr/0004-meeting-transport.md). The agent's
     meeting behaviour is already checked on a fake transport.
+16. **PostgreSQL 16.15 + pgvector 0.8.6 were installed on this laptop without Docker** (task 1.1): micromamba 2.10.0
+    (SHA-256 checked) in `%USERPROFILE%\.demoagent-tools\micromamba-pkg`, the conda-forge environment
+    `%USERPROFILE%\.demoagent-tools\pg16`, and the cluster data in `%USERPROFILE%\.demoagent-tools\pgdata`, listening
+    on 127.0.0.1:5433 only. Stop it with `bash infra/scripts/local-postgres.sh stop`; delete those folders if your IT
+    policy requires it.
+17. **Run the database integration tests on a Docker machine once** (`make test-integration`, task 1.1): here they ran
+    against the local cluster through `TEST_POSTGRES_ADMIN_CONNECTION`; the Testcontainers path
+    (`pgvector/pgvector:0.8.1-pg16`) has not run.
