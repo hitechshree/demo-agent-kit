@@ -1,7 +1,7 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: 0.9 (bake-off running) / 1.6 next; 1.8, 1.10, 1.11, 1.12 in parallel worktrees
-Last updated: 2026-12-15T15:15:00Z
+Current task: 1.6 in progress; 1.7, 1.8, 1.9, 1.14 and 2.1 being built in parallel worktrees
+Last updated: 2026-12-15T19:05:00Z
 
 ## Environment (this machine)
 - Windows 11 work laptop, 8 CPU, no GPU. NOT the disposable Linux VM that README-AUTONOMOUS.md asks for (see HUMAN-TODO.md #1).
@@ -26,7 +26,7 @@ Last updated: 2026-12-15T15:15:00Z
 | 0 | 0.6 Voice spike | DONE (p50 criterion met by filler only; in-room, pipeline B SKIPPED-NEEDS-HUMAN) | dffb741 | local mode: vosk+piper first audio p50 1132 ms en / 1203 ms hi, answer p50 10.8 s (CPU LLM); barge-in 570-906 ms (B-004); ADR 0002; docs/spikes/voice.md |
 | 0 | 0.7 Screen streaming spike | DONE (WebRTC leg, Xvfb SKIPPED-NEEDS-HUMAN) | b545322 | CDP 1280x800 21.3 fps, p99 70 ms paint -> LiveKit source; ADR 0003; docs/spikes/screen.md |
 | 0 | 0.8 Meeting spike | DONE (fakes only; real calls SKIPPED-NEEDS-HUMAN) | e2209ba | RECALL_API_KEY empty; stage page + meeting mode on a fake transport, 21/21 replay events; ADR 0004 |
-| 0 | 0.9 Model bake-off | TODO | | |
+| 0 | 0.9 Model bake-off | DONE (local mode; 8/10 criterion SKIPPED-NEEDS-HUMAN, HUMAN-TODO 23) | 6b5f964 | qwen3:4b-instruct 15/30, qwen3:1.7b 15/30, llama3.2:3b 7/30, all 0/3 on real tasks a-e; defaults fast+strong qwen3:4b-instruct, classifier+fallback qwen3:1.7b, meeting addressed rules-first; ADR 0005 |
 | 0 | 0.10 Phase 0 demo and report | TODO | | |
 | 1 | 1.1 Database and migrations | DONE (Testcontainers path unverified: no Docker) | 34f6b76 | 19 tables, RLS forced on all tenant tables, composite tenant FKs, monthly session_events partitions; 32 unit + 26 DB integration tests on local Postgres 16 + pgvector; ADR 0011 |
 | 1 | 1.2 Core.Api | DONE (orchestrator, worker jobs, ingestion return 503 until 1.4/1.5/1.7/1.8) | 2c16350 | 9 endpoint groups + OpenAPI with drift test; 116 unit + 89 integration tests (63 API) on local Postgres; 93.4% coverage of new code; code + security reviews applied (15 + 14 findings); ADR 0012 |
@@ -37,14 +37,14 @@ Last updated: 2026-12-15T15:15:00Z
 | 1 | 1.7 Voice production | TODO | | |
 | 1 | 1.8 Knowledge ingestion | TODO | | |
 | 1 | 1.9 Product map + playbooks | TODO | | docs/playbooks.md missing -> fixture app only |
-| 1 | 1.10 Widget | TODO | | |
-| 1 | 1.11 Post-processing and briefs | TODO | | |
-| 1 | 1.12 Admin console v0 | TODO | | |
-| 1 | 1.13 Observability | TODO | | |
+| 1 | 1.10 Widget | DONE (in-room check SKIPPED-NEEDS-HUMAN, HUMAN-TODO 28; size budget decision open, HUMAN-TODO 27, BLOCKERS B-005) | 06c7763 | loader + lazy app, shadow DOM UI states, data topics; 91 unit tests + fake-room Playwright E2E; loader 2.3 KB gz, app incl. livekit-client 154.9 KB gz (spec 150, gate 160); ADR 0018 |
+| 1 | 1.11 Post-processing and briefs | DONE (Mailpit/RabbitMQ run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 26) | 48f78d5 | briefs from SessionCompleted with lead score, email and Slack webhook delivery; IObjectStore moved to DemoAgent.Shared.Storage; C# unit tests 197 -> 279; ADR 0019 |
+| 1 | 1.12 Admin console v0 | DONE (compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 29) | d695922 | Angular app with OIDC sign-in, sessions, live, apps map editor, knowledge, personas; 72 unit tests + Playwright E2E (IdP/API faked); ADR 0020 |
+| 1 | 1.13 Observability | DONE (Grafana/Prometheus run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 25) | a941cdc | session metrics from events, worker metrics, cost per component; Grafana dashboards 1-4, 7 Prometheus alert rules, metrics catalogue; ADR 0022 |
 | 1 | 1.14 Evals | TODO | | |
 | 1 | Exit: 20 internal testers | TODO | | human |
 | 2 | 2.1 Meetings schema and service | TODO | | |
-| 2 | 2.2 Stage page | TODO | | |
+| 2 | 2.2 Stage page | DONE (Linux baselines + real render SKIPPED-NEEDS-HUMAN, HUMAN-TODO 24) | 5639b7a | persona overlay, slide mode, paused pill; 22 unit + 5 Playwright E2E on Windows; render to stage_ready 238-418 ms (harness, no livekit-client); ADR 0025 |
 | 2 | 2.3 Worker meeting mode | TODO | | |
 | 2 | 2.4 Slides | TODO | | |
 | 2 | 2.5 Entry points | TODO | | |
@@ -102,4 +102,12 @@ packages/contracts/schemas/api/openapi.json.
 - docs/adr/0011-database-migrations.md
 - docs/adr/0012-core-api.md
 - docs/adr/0013-gateway.md
-- ADR 0005 is reserved for the model bake-off (task 0.9); 0010 comes with task 0.10.
+- docs/adr/0005-models.md
+- docs/adr/0014-orchestrator.md
+- docs/adr/0015-worker-lifecycle.md
+- docs/adr/0018-widget.md
+- docs/adr/0019-post-processing-and-briefs.md
+- docs/adr/0020-admin-console-v0.md
+- docs/adr/0022-observability.md
+- docs/adr/0025-stage-page.md
+- ADR 0010 comes with task 0.10.

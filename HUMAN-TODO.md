@@ -86,3 +86,50 @@
       gets `completed` with transcript, action log and `recording.webm` refs in MinIO (`tenants/<tenant>/sessions/...`).
     - Check `docker compose ps`: the worker container restarts after each session with a new worker id.
     - The RabbitMQ worker bus (`session/bus.py: RabbitBus`) and `LiveKitRunner` only ran against fakes here.
+23. **Model bake-off with real models (task 0.9, ADR 0005)**: the 8/10 criterion was not met locally (best 15/30 runs,
+    0/3 on real tasks a-e).
+    - Add `OPENAI_API_KEY` to `.env` (other vendors need provider adapters first) and the vendor prices to
+      `apps/worker/config/prices.yaml`.
+    - On an idle machine, from `apps/worker`: `uv run python -m demo_agent.spikes.model_bakeoff --models <ids> --runs 3`
+      with the fixture app running (`node apps/fixture-app/src/main.ts`).
+    - Update `docs/adr/0005-models.md` and `docs/spikes/models.md` with the results and the chosen defaults.
+24. **Stage page (task 2.2, ADR 0025)**:
+    - Run the CI job `stage-visual` once (needs a GitHub remote): it writes Linux screenshot baselines and uploads them
+      as the artifact `stage-screenshots`. Review the images and commit them to `apps/stage/e2e/__screenshots__/linux/`.
+    - Real render check with LiveKit and a meeting bot: open `/stage/<session_id>?t=<jwt>` and confirm
+      `first_frame_ms <= 2000`.
+25. **Observability (task 1.13, ADR 0022)**, on a Docker machine:
+    - `make up`, open Grafana at http://localhost:3000 and check the folder "Demo Agent" shows 4 dashboards.
+    - Open http://localhost:9090/rules and check 7 alert rules are loaded.
+    - Check the OTel collector starts with `translation_strategy` and that `assign_wait_ms_bucket` and `ready_workers`
+      appear in Prometheus without unit suffixes.
+    - Optional: `promtool check rules /etc/prometheus/alerts.yml` inside the Prometheus container.
+26. **Post-processing and briefs (task 1.11, ADR 0019)**, on a Docker machine:
+    - `make up`, run a demo session to the end, then check a row in `core.briefs` and the brief email in Mailpit at
+      http://localhost:8025.
+    - With a real model (`LLM_STRONG_MODEL` + key), measure p95 of `brief_delay_ms` (target <= 2 min).
+    - Run the RabbitMQ-category tests (`make test-integration`).
+    - Known gaps to schedule: no .NET MinIO adapter (the transcript is rebuilt from events) and no outbox for brief
+      delivery.
+27. **DECISION: widget bundle size budget (task 1.10, ADR 0018, BLOCKERS.md B-005).** The widget app including
+    livekit-client is 154.9 KB gzipped; the spec (06-frontend.md 1.2) says 150 KB. livekit-client 2.26.3 alone is about
+    148 KB gzipped, and it loads only after the visitor presses Start (the loader is 2.3 KB). CI currently warns above
+    150 KB and fails above 160 KB (`apps/widget/size-budget.json`). Choose one:
+    - **Option A: accept 160 KB** as the app budget. Update 06-frontend.md 1.2 and ADR 0018, and set `specAppTotal`
+      to 163840 in `apps/widget/size-budget.json` so the warning stops.
+    - **Option B: keep 150 KB** and require a lighter transport (trimmed or replaced LiveKit client). This is new work
+      for a follow-up task; until then the CI gate stays at 160 KB.
+28. **Widget in-room check (task 1.10, ADR 0018)**, on a machine with Docker and WebRTC (BLOCKERS.md B-003):
+    - `make up` with LiveKit, add `http://localhost:5173` to the DevSeeder widget origins, then
+      `cd apps/widget && npm run dev` (set `WIDGET_DEV_APP_ID` and `WIDGET_DEV_API_ORIGIN`).
+    - Verify video, audio, captions, chat, mute, and that End sends `buyer_left`.
+    - Make sure the CDN or Gateway serving `/widget/v1/*.js` sends `Access-Control-Allow-Origin`.
+    - Run the browser matrix and screen-reader checks from 08-testing-evals.md.
+29. **Admin console (task 1.12, ADR 0020)**, on a Docker machine:
+    - First fix the issuer mismatch: the browser gets tokens from http://localhost:8081 while Core.Api expects
+      `OIDC_AUTHORITY=http://fake-idp:8081` (for example a hosts entry for `fake-idp`, or one issuer URL for both).
+    - `docker compose -f infra/docker-compose.yml --env-file .env --profile frontend up admin-console fake-idp gateway core-api`,
+      open http://localhost:4200 and sign in as `admin@local.test`.
+    - Optional: enable refresh tokens on the fake IdP client for silent renew.
+    - Not built in v0 (schedule later): briefs/recording links, per-turn prompt version, cost column, live thumbnail,
+      flag turn, re-send brief, delete session, knowledge search tester, voice preview, i18n extraction.

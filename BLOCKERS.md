@@ -34,3 +34,11 @@
   design the agent keeps talking for at least 500 ms of buyer speech, so 300 ms from speech start cannot be met.
 - Decision: follow section 10 (it avoids cutting off on coughs and "mm-hm"). docs/spikes/voice.md reports both
   "speech start -> audio stopped" and that time minus the 0.5 s gate. A human should confirm which target is meant.
+
+## B-005 Widget bundle is over the spec size budget (open, needs a decision)
+- Seen: 2026-12-15, task 1.10.
+- The widget app including livekit-client is 154.9 KB gzipped; 06-frontend.md 1.2 sets 150 KB. livekit-client 2.26.3
+  alone is about 148 KB gzipped. The loader (2.3 KB) is well under its 15 KB budget, and the LiveKit chunk loads only
+  after the visitor presses Start.
+- Current state: `npm run size` (in `make lint` and CI) warns above 150 KB and fails above 160 KB (ADR 0018).
+- Next: the owner chooses between accepting 160 KB and requiring a lighter transport (HUMAN-TODO.md item 27).
