@@ -9,6 +9,8 @@ public sealed class Playbook
     public required Guid Id { get; init; }
     public required Guid TenantId { get; init; }
     public required Guid AppId { get; init; }
+    /// <summary>Stable key within the app (e.g. <c>invoice.create</c>); imports update the playbook with the same key.</summary>
+    public string? Key { get; init; }
     public required string Intent { get; init; }
     public required string[] TriggerPhrases { get; init; }
     public Vector? IntentEmbedding { get; init; }

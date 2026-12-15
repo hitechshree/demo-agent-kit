@@ -124,22 +124,6 @@ public sealed class MapApiTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Export_then_import_creates_the_next_draft()
-    {
-        var seeded = await ApiAssert.Ok(await api.Client(R.Viewer).GetAsync(new Uri($"/v1/apps/{DevSeeder.FixtureAppId}/maps/1", UriKind.Relative)));
-        Assert.Equal(13, seeded.GetProperty("pages").GetArrayLength());
-        Assert.Equal(3, seeded.GetProperty("forbidden_rules").GetArrayLength());
-
-        var app = await NewAppAsync();
-        var imported = await ApiAssert.Ok(await api.Client(R.Editor).PostJson($"/v1/apps/{app}/maps/import",
-            JsonSerializer.Deserialize<JsonElement>(seeded.GetRawText())), HttpStatusCode.Created);
-        Assert.Equal(1, imported.GetProperty("version").GetInt32());
-        Assert.Equal("import", imported.GetProperty("source").GetString());
-        Assert.Equal("draft", imported.GetProperty("status").GetString());
-        Assert.Equal(13, imported.GetProperty("pages").GetArrayLength());
-    }
-
-    [Fact]
     public async Task Another_tenants_maps_are_not_found()
     {
         var client = api.Client(R.Admin);

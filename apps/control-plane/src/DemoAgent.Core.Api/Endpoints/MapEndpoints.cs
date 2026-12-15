@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DemoAgent.Core.Api.Endpoints;
 
 /// <summary>
-/// Product map versions (03-api.md section 4.2). Only drafts change. PUT needs <c>If-Match</c> with the ETag of the
+/// Product map versions (03-api.md section 4.2). Only drafts change. Import and export are in MapImportEndpoints. PUT needs <c>If-Match</c> with the ETag of the
 /// current draft, or <c>If-None-Match: *</c> to create the next draft version. Publish is admin+ and archives the
 /// previously published version.
 /// </summary>
@@ -25,8 +25,6 @@ internal static class MapEndpoints
         group.MapPut("/{version:int}", PutAsync).RequireAuthorization(Roles.Editor)
             .AddEndpointFilter<ValidationFilter<MapRequest>>();
         group.MapPost("/{version:int}/publish", PublishAsync).RequireAuthorization(Roles.Admin);
-        group.MapPost("/import", ImportAsync).RequireAuthorization(Roles.Editor)
-            .AddEndpointFilter<ValidationFilter<MapRequest>>();
         return group;
     }
 
@@ -83,15 +81,6 @@ internal static class MapEndpoints
         await ReplaceContentAsync(db, map, body, ifMatch, ct).ConfigureAwait(false);
         map = await FindMapAsync(db, appId, version, ct).ConfigureAwait(false);
         return WithETag(http, await LoadAsync(db, map, ct).ConfigureAwait(false));
-    }
-
-    private static async Task<IResult> ImportAsync(Guid appId, MapRequest body, HttpContext http, DemoAgentDb db,
-        ITenantContext tenant, CancellationToken ct)
-    {
-        var app = await AppEndpoints.FindAppAsync(db, appId, ct).ConfigureAwait(false);
-        var latest = await db.ProductMaps.Where(m => m.AppId == appId).MaxAsync(m => (int?)m.Version, ct).ConfigureAwait(false) ?? 0;
-        var map = await CreateDraftAsync(http, db, app, tenant.Require(), latest + 1, "import", body, ct).ConfigureAwait(false);
-        return WithETag(http, await LoadAsync(db, map, ct).ConfigureAwait(false), StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> PublishAsync(Guid appId, int version, HttpContext http, DemoAgentDb db,
@@ -184,11 +173,17 @@ internal static class MapEndpoints
     private static async Task<ProductMap> CreateDraftAsync(HttpContext http, DemoAgentDb db, TargetApp app, Guid tenantId,
         int version, string source, MapRequest body, CancellationToken ct)
     {
+        // Map-level fields of the import format (login hints, summary, sample data) are not in the PUT body: a new
+        // draft carries them over from the latest version (ADR 0021).
+        var previous = await db.ProductMaps.AsNoTracking().Where(m => m.AppId == app.Id).OrderByDescending(m => m.Version)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         var map = new ProductMap
         {
             Id = Guid.CreateVersion7(), TenantId = tenantId, AppId = app.Id, Version = version, Status = "draft",
             Source = source, Notes = body.Notes, CreatedBy = await http.CurrentUserIdAsync(db, ct).ConfigureAwait(false),
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = DateTimeOffset.UtcNow, AppSummary = previous?.AppSummary, LoginUrlGlobs = previous?.LoginUrlGlobs ?? [],
+            HomeMarker = previous?.HomeMarker,
+            SampleData = previous is null ? JsonDocument.Parse("{}") : JsonDocument.Parse(previous.SampleData.RootElement.GetRawText()),
         };
         await ReplaceContentAsync(db, map, body, null, ct).ConfigureAwait(false);
         return map;
@@ -259,5 +254,6 @@ internal static class MapEndpoints
     {
         Id = m.Id, TenantId = m.TenantId, AppId = m.AppId, Version = m.Version, Status = status, Source = m.Source,
         Notes = m.Notes, CreatedBy = m.CreatedBy, CreatedAt = m.CreatedAt, PublishedAt = publishedAt,
+        AppSummary = m.AppSummary, LoginUrlGlobs = m.LoginUrlGlobs, HomeMarker = m.HomeMarker, SampleData = m.SampleData,
     };
 }

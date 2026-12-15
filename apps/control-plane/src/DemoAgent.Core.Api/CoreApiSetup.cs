@@ -95,6 +95,7 @@ public static class CoreApiSetup
         v1.MapPersonas();
         v1.MapApps();
         v1.MapProductMaps();
+        v1.MapProductMapImport();
         v1.MapForbiddenRules();
         v1.MapPlaybooks();
         v1.MapKnowledgeSources();

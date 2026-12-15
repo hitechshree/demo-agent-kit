@@ -80,7 +80,8 @@ can publish audio only, can subscribe) -> return. p95 latency target 400 ms.
 | GET | /v1/apps/{id}/maps/{version} | full map: pages, features, rules |
 | PUT | /v1/apps/{id}/maps/{version} | draft only; `If-Match` required |
 | POST | /v1/apps/{id}/maps/{version}/publish | admin+; validates: >= 1 page, every feature page_key exists, playbooks' page_keys exist |
-| POST | /v1/apps/{id}/maps/import | JSON file in the export format |
+| POST | /v1/apps/{id}/maps/import | editor+; JSON in the export format (docs/runbooks/product-map-format.md); creates the next draft + playbooks; adding forbidden rules needs admin+ |
+| GET | /v1/apps/{id}/maps/{version}/export | the import format, for round trips (ADR 0021) |
 | POST | /v1/apps/{id}/explore | starts explorer job -> `{ job_id }`; progress via `GET /v1/jobs/{job_id}` |
 | CRUD | /v1/apps/{id}/forbidden-rules | admin+ only; every change audit-logged |
 | CRUD | /v1/apps/{id}/playbooks | `POST .../{pid}/publish`, `POST .../{pid}/test` (runs once in a worker, returns result + recording) |

@@ -599,6 +599,10 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("vector(1536)")
                         .HasColumnName("intent_embedding");
 
+                    b.Property<string>("Key")
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
                     b.Property<JsonDocument>("ParamsSchema")
                         .HasColumnType("jsonb")
                         .HasColumnName("params_schema");
@@ -660,6 +664,10 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("app_id");
 
+                    b.Property<string>("AppSummary")
+                        .HasColumnType("text")
+                        .HasColumnName("app_summary");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -668,6 +676,15 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("HomeMarker")
+                        .HasColumnType("text")
+                        .HasColumnName("home_marker");
+
+                    b.PrimitiveCollection<string[]>("LoginUrlGlobs")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("login_url_globs");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text")
                         .HasColumnName("notes");
@@ -675,6 +692,11 @@ namespace DemoAgent.Core.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("published_at");
+
+                    b.Property<JsonDocument>("SampleData")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sample_data");
 
                     b.Property<string>("Source")
                         .IsRequired()

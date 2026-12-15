@@ -16,7 +16,7 @@ internal sealed record WorkerAppInfo(
     string ResetMethod, string? ResetHookUrl, int ViewportWidth, int ViewportHeight, int ZoomPercent);
 
 internal sealed record WorkerMapInfo(
-    Guid Id, int Version, IReadOnlyList<WorkerPageInfo> Pages, IReadOnlyList<FeatureDto> Features,
+    Guid Id, int Version, string? AppSummary, JsonElement SampleData, IReadOnlyList<WorkerPageInfo> Pages, IReadOnlyList<FeatureDto> Features,
     IReadOnlyList<WorkerRuleInfo> ForbiddenRules, IReadOnlyList<WorkerPlaybookInfo> Playbooks);
 
 internal sealed record WorkerPageInfo(string PageKey, string UrlPattern, string Title, string Purpose);

@@ -437,15 +437,62 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MapRequest"
+                "$ref": "#/components/schemas/MapImportDocument"
               }
             }
           },
           "required": true
         },
         "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapImportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps/{appId}/maps/{version}/export": {
+      "get": {
+        "tags": [
+          "Product maps"
+        ],
+        "parameters": [
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapImportDocument"
+                }
+              }
+            }
           }
         }
       }
@@ -1601,6 +1648,34 @@
           }
         }
       },
+      "ForbiddenRuleDto": {
+        "required": [
+          "id",
+          "kind",
+          "pattern",
+          "reason",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "ForbiddenRuleRequest": {
         "required": [
           "kind",
@@ -1630,6 +1705,157 @@
       "IFormFile": {
         "type": "string",
         "format": "binary"
+      },
+      "ImportFeature": {
+        "required": [
+          "name",
+          "page_keys"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "talking_points": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "page_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "audiences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ImportForbiddenRule": {
+        "required": [
+          "kind",
+          "pattern",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ImportPage": {
+        "required": [
+          "page_key",
+          "url_pattern",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "page_key": {
+            "type": "string"
+          },
+          "url_pattern": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "reach_steps": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "key_elements": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "screenshot_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ImportPlaybook": {
+        "required": [
+          "key",
+          "intent",
+          "trigger_phrases",
+          "steps",
+          "success_check"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "trigger_phrases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "params_schema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "success_check": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
       },
       "JsonElement": {},
       "KnowledgeSourceRequest": {
@@ -1777,6 +2003,208 @@
           }
         }
       },
+      "MapImportApp": {
+        "required": [
+          "name",
+          "base_url",
+          "url_allowlist"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "base_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url_allowlist": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MapImportDocument": {
+        "type": "object",
+        "properties": {
+          "format_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "app": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MapImportApp"
+              }
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "app_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "login_url_globs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "home_marker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPage"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportFeature"
+            }
+          },
+          "forbidden_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportForbiddenRule"
+            }
+          },
+          "playbooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPlaybook"
+            }
+          },
+          "sample_data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MapImportReport": {
+        "required": [
+          "pages",
+          "features",
+          "playbooks_created",
+          "playbooks_updated",
+          "playbooks_unchanged",
+          "playbooks_unpublished",
+          "forbidden_rules_added",
+          "forbidden_rules_existing"
+        ],
+        "type": "object",
+        "properties": {
+          "pages": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "features": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "playbooks_created": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "playbooks_updated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "playbooks_unchanged": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "playbooks_unpublished": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "forbidden_rules_added": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "forbidden_rules_existing": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "MapImportResponse": {
+        "required": [
+          "map",
+          "report"
+        ],
+        "type": "object",
+        "properties": {
+          "map": {
+            "$ref": "#/components/schemas/MapResponse"
+          },
+          "report": {
+            "$ref": "#/components/schemas/MapImportReport"
+          }
+        }
+      },
       "MapPageDto": {
         "required": [
           "page_key",
@@ -1853,6 +2281,81 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FeatureDto"
+            }
+          }
+        }
+      },
+      "MapResponse": {
+        "required": [
+          "id",
+          "app_id",
+          "version",
+          "status",
+          "source",
+          "notes",
+          "created_at",
+          "published_at",
+          "pages",
+          "features",
+          "forbidden_rules"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "app_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapPageDto"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeatureDto"
+            }
+          },
+          "forbidden_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForbiddenRuleDto"
             }
           }
         }

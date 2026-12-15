@@ -1,14 +1,16 @@
 using System.Text.Json;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Data.Entities;
+using DemoAgent.Core.Api.Maps;
 using DemoAgent.Shared.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
 namespace DemoAgent.Core.Api.Seed;
 
 /// <summary>
-/// Dev seed data (02-database.md section 5): the internal tenant, its users, the fixture app with forbidden rules,
-/// persona Ava, and a published product map with 5 playbooks. The tenant row is provisioned as ops; everything else
+/// Dev seed data (02-database.md section 5): the internal tenant, its users, the fixture app, persona Ava, and the
+/// product map, forbidden rules and 5 playbooks of Seed/fixture-app.seed.json (import format v1, written by
+/// <see cref="MapImporter"/> as published). The tenant row is provisioned as ops; everything else
 /// runs as the app role under RLS for the internal tenant. This is the one place outside a JWT or AssignSession that
 /// sets a tenant (hard rule 7), and the <c>seed</c> command refuses to run outside local and dev (ADR 0011).
 /// Idempotent: does nothing when the fixture app exists.
@@ -40,7 +42,7 @@ internal sealed partial class DevSeeder(
             return false;
         }
 
-        var seed = SeedFile.Load();
+        var seed = SeedFile.Load(FixtureBaseUrl);
         var strategy = db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
@@ -51,16 +53,14 @@ internal sealed partial class DevSeeder(
                 // No navigations are mapped, so parents are saved before children.
                 db.Users.AddRange(SeedUser(OwnerUserId, "owner@local.test", "Local Owner", "owner"),
                     SeedUser(AdminUserId, "admin@local.test", "Local Admin", "admin"));
-                db.TargetApps.Add(FixtureApp());
-                await db.SaveChangesAsync(ct).ConfigureAwait(false);
-                db.ProductMaps.Add(PublishedMap());
-                db.ForbiddenRules.AddRange(ForbiddenRules());
+                var app = FixtureApp();
+                db.TargetApps.Add(app);
                 db.Personas.Add(Ava());
-                db.Playbooks.AddRange(seed.Playbooks.Select(ToPlaybook));
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
-                db.MapPages.AddRange(seed.Pages.Select(ToPage));
-                db.Features.AddRange(seed.Features.Select(ToFeature));
-                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                // The map, forbidden rules and playbooks go through the importer, like an admin's import (ADR 0021).
+                await new MapImporter(db).ApplyAsync(app, seed, new MapImportOptions(
+                    MapStatus: "published", PlaybookStatus: "published", MapId: FixtureMapId, ActorUserId: OwnerUserId,
+                    MayAddForbiddenRules: true, Audit: false), ct).ConfigureAwait(false);
                 await tx.CommitAsync(ct).ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
@@ -93,41 +93,9 @@ internal sealed partial class DevSeeder(
         UrlAllowlist = [FixtureBaseUrl + "/**"],
         LoginMethod = "password",
         CredentialRef = "dev/fixture/login",
-        LoginScript = JsonDocument.Parse(
-            $$"""{"login_url_globs":["{{FixtureBaseUrl}}/login**"],"home_marker":"Dashboard"}"""),
         ResetMethod = "http_hook",
         ResetHookUrl = FixtureBaseUrl + "/__reset",
         Status = "ready",
-    };
-
-    private static ProductMap PublishedMap() => new()
-    {
-        Id = FixtureMapId,
-        TenantId = InternalTenantId,
-        AppId = FixtureAppId,
-        Version = 1,
-        Status = "published",
-        Source = "manual",
-        Notes = "Dev seed (08-testing-evals.md).",
-        CreatedBy = OwnerUserId,
-        PublishedAt = DateTimeOffset.UtcNow,
-    };
-
-    private static IEnumerable<ForbiddenRule> ForbiddenRules()
-    {
-        yield return Rule("element", """{"role":"button","name_regex":"(?i)delete account"}""", "Never delete the demo account.");
-        yield return Rule("url", """{"glob":"**/settings/billing**"}""", "Billing settings are off limits.");
-        yield return Rule("request", """{"method":"DELETE","url_glob":"**"}""", "No destructive HTTP requests.");
-    }
-
-    private static ForbiddenRule Rule(string kind, string pattern, string reason) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        TenantId = InternalTenantId,
-        AppId = FixtureAppId,
-        Kind = kind,
-        Pattern = JsonDocument.Parse(pattern),
-        Reason = reason,
     };
 
     private static Persona Ava() => new()
@@ -151,42 +119,6 @@ internal sealed partial class DevSeeder(
         Greeting = "Hi, I'm Ava, an AI assistant. I can show you around the app. What would you like to see?",
         DisclosureText = JsonDocument.Parse(
             """{"en":"I'm an AI assistant. This conversation may be recorded.","hi":"मैं एक AI सहायक हूँ। यह बातचीत रिकॉर्ड की जा सकती है।"}"""),
-    };
-
-    private static Playbook ToPlaybook(SeedPlaybook p) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        TenantId = InternalTenantId,
-        AppId = FixtureAppId,
-        Intent = p.Intent,
-        TriggerPhrases = [.. p.TriggerPhrases],
-        Steps = JsonDocument.Parse(p.Steps.ToJsonString()),
-        SuccessCheck = JsonDocument.Parse(p.SuccessCheck.ToJsonString()),
-        ParamsSchema = null,
-        Status = "published",
-    };
-
-    private static MapPage ToPage(SeedPage p) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        TenantId = InternalTenantId,
-        MapId = FixtureMapId,
-        PageKey = p.Key,
-        UrlPattern = p.UrlPattern,
-        Title = p.Title,
-        Purpose = p.Purpose,
-    };
-
-    private static Feature ToFeature(SeedFeature f) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        TenantId = InternalTenantId,
-        MapId = FixtureMapId,
-        Name = f.Name,
-        Description = f.Description,
-        TalkingPoints = [.. f.TalkingPoints],
-        PageKeys = [.. f.PageKeys],
-        Priority = f.Priority,
     };
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seed already applied; nothing to do")]

@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "api/product_map_import",
+  "title": "ProductMapImport",
+  "description": "Product map import/export format v1 (docs/runbooks/product-map-format.md). POST /v1/apps/{id}/maps/import takes it and creates the next draft map version plus playbooks; GET /v1/apps/{id}/maps/{version}/export returns it. Any string may contain {base_url}, replaced with the app's base URL on import.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "pages"],
+  "properties": {
+    "format_version": { "type": "integer", "enum": [1], "description": "Format version; always 1." },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Informational: the exported app. Ignored on import (change app settings through /v1/apps).",
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "base_url": { "type": "string", "maxLength": 500 },
+        "url_allowlist": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 500 } }
+      }
+    },
+    "notes": { "type": ["string", "null"], "maxLength": 2000, "description": "Free-text notes on this map version." },
+    "app_summary": { "type": ["string", "null"], "maxLength": 2000, "description": "One-paragraph description of the app for the agent's prompt." },
+    "login_url_globs": {
+      "type": "array",
+      "maxItems": 20,
+      "description": "Glob patterns of the app's login pages (absolute URLs); the worker signs in when it lands on one.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+    },
+    "home_marker": { "type": ["string", "null"], "maxLength": 200, "description": "Accessible name of an element present on the home page after sign-in." },
+    "pages": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "$ref": "#/definitions/page" } },
+    "features": { "type": "array", "maxItems": 500, "items": { "$ref": "#/definitions/feature" } },
+    "forbidden_rules": { "type": "array", "maxItems": 200, "items": { "$ref": "#/definitions/forbidden_rule" } },
+    "playbooks": { "type": "array", "maxItems": 200, "items": { "$ref": "#/definitions/playbook" } },
+    "sample_data": {
+      "type": "object",
+      "maxProperties": 100,
+      "description": "Named sample values the agent may type into forms, e.g. {\"customer\": \"Globex\"}.",
+      "additionalProperties": { "type": "string", "maxLength": 500 }
+    }
+  },
+  "definitions": {
+    "key": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)*$" },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page_key", "url_pattern", "title"],
+      "properties": {
+        "page_key": { "$ref": "#/definitions/key" },
+        "url_pattern": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Path pattern; {id} matches one path segment." },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "purpose": { "type": "string", "maxLength": 2000 },
+        "reach_steps": {
+          "type": "array",
+          "maxItems": 40,
+          "description": "Navigation: typed tool steps that reach this page from the home page.",
+          "items": { "$ref": "#/definitions/step" }
+        },
+        "key_elements": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role", "name"],
+            "properties": {
+              "role": { "type": "string", "minLength": 1, "maxLength": 60 },
+              "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "note": { "type": ["string", "null"], "maxLength": 500 }
+            }
+          }
+        },
+        "screenshot_ref": { "type": ["string", "null"], "maxLength": 500 }
+      }
+    },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "page_keys"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "talking_points": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+        "page_keys": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "$ref": "#/definitions/key" } },
+        "audiences": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 60 } },
+        "priority": { "type": "integer", "minimum": 1, "maximum": 5 }
+      }
+    },
+    "forbidden_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "pattern", "reason"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["url", "element", "request"] },
+        "pattern": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "url: {glob}; element: {role?, name_regex?, testid?}; request: {method, url_glob}.",
+          "properties": {
+            "glob": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "role": { "type": "string", "minLength": 1, "maxLength": 60 },
+            "name_regex": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "testid": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "*"] },
+            "url_glob": { "type": "string", "minLength": 1, "maxLength": 500 }
+          }
+        },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "args"],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "enum": ["navigate", "click", "type_text", "select_option", "scroll", "hover", "highlight", "wait", "observe"]
+        },
+        "args": { "type": "object", "description": "Tool arguments; elements are named by {role, name}, never selectors or coordinates." },
+        "narration": { "type": ["string", "null"], "maxLength": 500 },
+        "expect": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/check" }] }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "description": "Exactly one of url_glob or element.",
+      "properties": {
+        "url_glob": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "element": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role", "name"],
+          "properties": {
+            "role": { "type": "string", "minLength": 1, "maxLength": 60 },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "state": { "type": "string", "enum": ["selected", "checked", "expanded", "visible", "enabled"] }
+          }
+        }
+      }
+    },
+    "playbook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "intent", "trigger_phrases", "steps", "success_check"],
+      "properties": {
+        "key": { "$ref": "#/definitions/key" },
+        "intent": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "trigger_phrases": { "type": "array", "minItems": 3, "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+        "steps": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "$ref": "#/definitions/step" } },
+        "params_schema": { "type": ["object", "null"] },
+        "success_check": { "$ref": "#/definitions/check" }
+      }
+    }
+  }
+}
