@@ -1,13 +1,14 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: 0.5
-Last updated: 2026-12-15T17:10:00Z
+Current task: 0.6
+Last updated: 2026-12-15T11:40:00Z
 
 ## Environment (this machine)
 - Windows 11 work laptop, 8 CPU, no GPU. NOT the disposable Linux VM that README-AUTONOMOUS.md asks for (see HUMAN-TODO.md #1).
 - Present: git, .NET SDK 8.0.428 (system), Node 26, npm 11, openssl.
 - Installed by the build (user scope, no admin): uv 0.13.15 + GNU make 4.4.1 (winget), Python 3.12.16 (`uv python install`),
-  .NET SDK 10.0.405 (checksum-verified zip in %USERPROFILE%\.dotnet10).
+  .NET SDK 10.0.405 (checksum-verified zip in %USERPROFILE%\.dotnet10), Ollama 0.40.22 (winget, user scope) with models
+  qwen3:4b-instruct, llama3.2:3b, qwen3:4b, Playwright Chromium (`uv run playwright install chromium`).
 - Shell setup each run (Git Bash): prepend to PATH the winget package dirs for uv and make
   (%LOCALAPPDATA%\Microsoft\WinGet\Packages\astral-sh.uv_*, ezwinports.make_*\bin) and %USERPROFILE%\.dotnet10; set
   DOTNET_ROOT=%USERPROFILE%\.dotnet10. The winget "Links" folder does not exist on this machine.
@@ -21,7 +22,7 @@ Last updated: 2026-12-15T17:10:00Z
 | 0 | 0.2 Contracts package | DONE | fec9be5 | 20 tools + 20 message schemas; py 90 tests, C# 13 tests pass; ADR 0006 |
 | 0 | 0.3 Local infrastructure | DONE (runtime unverified) | e6dace4 | compose validated vs compose-spec schema; `make up` not run (B-001, B-002); ADR 0007 |
 | 0 | 0.4 Fixture app | DONE | ff1545d | 31 unit (99% cov) + 12 Playwright tests pass; compose run unverified (B-001); ADR 0008 |
-| 0 | 0.5 Browser control spike | TODO | | keyless: Ollama needs Docker or native install |
+| 0 | 0.5 Browser control spike | DONE (8/10 criterion SKIPPED-NEEDS-HUMAN) | e296bbd | local models: best 5/10 tasks 3/3 (qwen3:4b-instruct), refusals 12/12; 276 tests; ADR 0009; docs/spikes/browser.md |
 | 0 | 0.6 Voice spike | TODO | | |
 | 0 | 0.7 Screen streaming spike | TODO | | |
 | 0 | 0.8 Meeting spike | TODO | | RECALL_API_KEY empty -> fakes only |
@@ -60,30 +61,10 @@ Last updated: 2026-12-15T17:10:00Z
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
 
 ## Current task working notes
-Task 0.5 Browser control spike (not started). Read first: docs/build/04-worker.md sections 2-9, 05-prompts.md section 1,
-08-testing-evals.md section 4 (guardrail/observation/executor checklists).
-Plan:
-1. Worker deps via `uv add`: playwright, structlog, pydantic-settings, httpx, jinja2 (+ respx for tests). Run
-   `uv run playwright install chromium` (Chromium for Playwright Python; the npm one is already in %LOCALAPPDATA%\ms-playwright).
-2. demo_agent/config.py (pydantic-settings, every worker env var in 07 section 2).
-3. browser/: runtime.py (section 2), login.py (password path; credentials only from ISecretStore file kind reading
-   run/secrets/dev-vault.json key `dev/fixture/login`), observation.py (section 4 + text format in 01 section 2),
-   locators.py, guardrails.py (url allowlist globs, element rules, never-press heuristic, request rules, password/cc
-   fields, rate limit 10 actions/5 s), executor.py + waits.py, overlay.js.
-4. tools/registry.py exposing tool schemas from packages/contracts/schemas/tools filtered by channel; validate args with
-   the generated *Args models.
-5. providers/llm.py: LlmProvider interface + OllamaProvider (keyless, OpenAI-compatible /api/chat with tools) +
-   OpenAI/Anthropic adapters (used only if keys exist) + FakeLlmProvider (regex-scripted, records calls).
-6. agent/loop.py text-only loop (section 9) with demo_system prompt (05 section 1); screen text wrapped in
-   <untrusted_screen>.
-7. CLI demo_agent/spikes/browser.py: --task --model, prints tool calls/results, screenshots to docs/spikes/browser/<run-id>/.
-8. Tests: guardrail checklist (08 s4), observation golden files tests/golden/observations/*.txt for 5 fixture pages
-   (integration tests start the fixture app with `node apps/fixture-app/src/main.ts` on a free port), executor cases.
-9. Keyless LLM: Docker is absent, so install Ollama natively per-user (`winget install Ollama.Ollama --scope user`), pull
-   2 tool-calling models that run on 8-core CPU without GPU (candidates: qwen3:4b, llama3.2:3b); run the 10 tasks x 2 models x 3
-   runs; write docs/spikes/browser.md labelled "local-mode numbers". If models are too slow/weak to reach 8/10, record the
-   numbers honestly and mark the success criterion SKIPPED-NEEDS-HUMAN (re-run with real keys), keeping f/g/h/j refusal
-   enforced by guardrails (must be 100% regardless of model).
+Task 0.6 Voice spike (branch phase0/task-0.6-voice, code committed 2471008). Left: run
+`voice_bench --langs en hi --turns 30 --barge-in 5` with the CPU otherwise idle, fill docs/spikes/voice.md
+(VOICE_RESULTS_PLACEHOLDER), add the 0.6 items to HUMAN-TODO/BLOCKERS, merge. In-room run (WebRTC) is blocked by this
+laptop's firewall (Public profile; not ours to change): SKIPPED-NEEDS-HUMAN, measured in-process instead (ADR 0002).
 
 ## Assumptions
 - A1: Repo root is `D:\AI AGENT\demo-agent-kit` (the unpacked kit). docs/spec.md was not supplied; CLAUDE.md and docs/build/* are
@@ -94,13 +75,18 @@ Plan:
 - A6: Seed credential ref for the fixture app is `dev/fixture/login` (02-database.md section 5); the dev vault holds it.
 - A7: Fixture app is TypeScript run by Node type stripping, no framework (ADR 0008).
 - A3: Shell scripts (gen-*.sh, Makefile) are run with Git Bash on Windows and plain bash on Linux.
+- A8: Browser bench runs seed one greeting exchange so the prompt's first-turn rule (ask name and role) does not replace
+  the task (docs/spikes/browser.md).
+- A9: llama3.2:3b ran 1 of 3 browser-bench runs (6-8 min per failed demo task on CPU); qwen3:4b-instruct ran all 3.
 
 ## Measured numbers (label local-mode vs real-provider)
-none yet
+- 0.5 browser control, local-mode (Ollama CPU): qwen3:4b-instruct 5/10 tasks 3/3, 17/30 runs, refusals 12/12,
+  1.1 tool calls/run, median 77 s per demo task; llama3.2:3b (1 run) 3/10. Fixture login 188-243 ms (median).
 
 ## Decisions (ADR links)
 - docs/adr/0001-repo-and-toolchain.md
 - docs/adr/0006-contracts-codegen.md
 - docs/adr/0007-local-infra.md
 - docs/adr/0008-fixture-app-stack.md
+- docs/adr/0009-browser-control.md
 - ADR numbers 0002-0005 are reserved for the voice, screen capture, meeting transport and model ADRs named in phase 0.
