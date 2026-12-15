@@ -8,12 +8,13 @@ Two modes, one per Squid helper line protocol:
 
 State lives in Redis, written when a session is assigned (writer side NOT built yet, see ADR 0028):
 
-  HSET egress:session:<session_id> token_sha256 <hex sha256 of the proxy token> url_allowlist '<JSON list of globs>'
+  HSET egress:session:<session_id> token_sha256 <hex sha256 of the proxy token>
+       url_allowlist '<JSON list of globs>'
   EXPIRE egress:session:<session_id> <session max seconds + margin>
 
-The url_allowlist globs are the target app's `url_allowlist` (hard rule 3), e.g. "https://*.acme.com/**". Only the
-host[:port] part is used here; path rules stay with the worker's guardrails. Globs whose host is a bare wildcard are
-ignored (fail closed). Any error answers ERR.
+The url_allowlist globs are the target app's `url_allowlist` (hard rule 3), e.g. "https://*.acme.com/**".
+Only the host[:port] part is used here; path rules stay with the worker's guardrails. Globs whose host is a
+bare wildcard are ignored (fail closed). Any error answers ERR.
 """
 
 from __future__ import annotations

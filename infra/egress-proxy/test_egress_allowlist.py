@@ -1,4 +1,4 @@
-"""Unit tests of the egress allowlist helper: `python -m unittest infra/egress-proxy/test_egress_allowlist.py`."""
+"""Unit tests of the egress allowlist helper: `python -m unittest -v test_egress_allowlist`."""
 
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ class FakeRedis:
         self.reply = [hashlib.sha256(token.encode()).hexdigest() if token else None, json.dumps(globs)]
 
     def call(self, *args: str) -> object:
-        assert args[:2] == ("HMGET", h.KEY_PREFIX + SESSION)
+        if args[:2] != ("HMGET", h.KEY_PREFIX + SESSION):
+            raise AssertionError(f"unexpected call {args!r}")
         return self.reply
 
 
