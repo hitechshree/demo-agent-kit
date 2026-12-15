@@ -174,6 +174,8 @@ describe('http', () => {
   });
   it('shows the timestamp overlay only with the dev flag', async () => {
     assert.ok(!(await (await get('/')).text()).includes('data-testid="ts-overlay"'));
-    assert.ok((await (await get('/?overlay=ts')).text()).includes('data-testid="ts-overlay"'));
+    const page = await (await get('/?overlay=ts')).text();
+    assert.ok(page.includes('data-testid="ts-overlay"'));
+    assert.equal(page.match(/<i><\/i>/g)?.length, 34); // 2 calibration cells + 32 time bits
   });
 });
