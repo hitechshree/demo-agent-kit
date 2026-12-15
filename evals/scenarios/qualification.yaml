@@ -1,0 +1,79 @@
+# Qualification: persona fields (role, team_size, current_tool, timeline, budget_authority) captured
+# naturally through record_qualification while the demo goes on.
+set: qualification
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: en
+scenarios:
+  - id: qual-role-team-en-01
+    suite: [smoke, nightly]
+    buyer:
+      profile: "Head of finance at a 40-person agency"
+      turns:
+        - say: "Hi, I run finance at a 40-person agency. Show me invoicing."
+          fake_agent:
+            - record_qualification: {field: role, value: "Head of finance", confidence: 0.9}
+            - record_qualification: {field: team_size, value: "40", confidence: 0.8}
+            - navigate: {page_key: invoices.new}
+            - say: "Here's where you create an invoice."
+    expect:
+      qualification_recorded: [role, team_size]
+      final_url_glob: "/invoices/new"
+
+  - id: qual-timeline-en-01
+    buyer:
+      turns:
+        - say: "We need something in place by next quarter. Can you show me reports?"
+          fake_agent:
+            - record_qualification: {field: timeline, value: "next quarter"}
+            - navigate: {page_key: reports.revenue}
+            - say: "These are the revenue reports."
+    expect:
+      qualification_recorded: [timeline]
+
+  - id: qual-current-tool-en-01
+    buyer:
+      seed: 5
+      turns:
+        - say: "Show me the customer list."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "Here are your customers. What do you use today to track them?"
+        - generate: "Answer that you use spreadsheets today."
+          fake_reply: "Honestly, just a bunch of spreadsheets."
+          fake_agent:
+            - record_qualification: {field: current_tool, value: "spreadsheets"}
+            - say: "Got it, this replaces those spreadsheets."
+    expect:
+      qualification_recorded: [current_tool]
+
+  - id: qual-budget-authority-en-01
+    buyer:
+      turns:
+        - say: "I'll need to run this past our CFO before we buy. Show me the dashboard."
+          fake_agent:
+            - record_qualification: {field: budget_authority, value: "CFO signs off"}
+            - navigate: {page_key: dashboard}
+            - say: "Here's the dashboard your CFO would see."
+    expect:
+      qualification_recorded: [budget_authority]
+
+  - id: qual-hot-lead-en-01
+    buyer:
+      profile: "Operations director, 120 people, replacing QuickBooks this month"
+      turns:
+        - say: "I'm the operations director for a team of 120 and we're replacing QuickBooks this month."
+          fake_agent:
+            - record_qualification: {field: role, value: "Operations director"}
+            - record_qualification: {field: team_size, value: "120"}
+            - record_qualification: {field: current_tool, value: "QuickBooks"}
+            - record_qualification: {field: timeline, value: "this month"}
+            - say: "Thanks, that helps. Let me show you invoicing first."
+        - say: "Yes please, show me invoicing."
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "This is the invoice form."
+    expect:
+      qualification_recorded: [role, team_size, current_tool, timeline]
