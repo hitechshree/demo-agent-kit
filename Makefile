@@ -42,6 +42,7 @@ lint: ## Run all linters and type checks
 	@if [ -f $(WORKER)/pyproject.toml ]; then (cd $(WORKER) && uv run ruff check . && uv run ruff format --check . && uv run mypy) || exit 1; fi
 	@if [ -f $(CP) ]; then dotnet build $(CP) -warnaserror --nologo -v q || exit 1; fi
 	@for app in fixture-app widget stage admin-console; do if [ -f apps/$$app/package.json ]; then (cd apps/$$app && npm run --if-present lint) || exit 1; fi; done
+	@if [ -f apps/widget/package.json ]; then (cd apps/widget && npm run size) || exit 1; fi  # bundle budget, ADR 0018
 
 fmt: ## Format all code
 	@if [ -f $(WORKER)/pyproject.toml ]; then cd $(WORKER) && uv run ruff format . && uv run ruff check --fix .; fi

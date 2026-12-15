@@ -118,6 +118,7 @@ export class WidgetController {
       if (attempt !== this.attempt) return;
       this.update({ sessionId: session.sessionId, persona: session.persona, maxMinutes: session.maxMinutes });
       const transport = await this.deps.createTransport();
+      if (attempt !== this.attempt) throw new Error('stale attempt');
       this.transport = transport;
       await transport.connect(session.livekitUrl, session.token, (event) => this.onEvent(attempt, event));
       if (attempt !== this.attempt) {

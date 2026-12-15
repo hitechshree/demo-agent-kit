@@ -54,6 +54,8 @@
 | `CORE_API_URL` / `MEETINGS_URL` / `INTEGRATIONS_URL` | `http://<service>:8080` | Gateway upstreams; workers read their session context from `CORE_API_URL` (internal, never through the Gateway) |
 | `STAGE_URL` | `http://stage:80` | Gateway upstream for `/stage` and, unless `WIDGET_ASSETS_URL` is set, `/widget` |
 | `WIDGET_ASSETS_URL` | empty | Gateway upstream for `/widget` assets (CDN or bucket) |
+| `WIDGET_DEV_APP_ID` | `00000000-0000-7000-8000-000000000021` | widget dev host page only (`apps/widget`, `npm run dev`): `data-app` of the embedded widget (seeded fixture app) |
+| `WIDGET_DEV_API_ORIGIN` | `http://localhost:8080` | widget dev host page only: `data-api`, the Gateway origin the widget calls |
 | `GATEWAY_TRUSTED_PROXIES` | empty (dev) | CIDRs of a load balancer in front of the Gateway, or `none`; required outside local/dev/test. Without it `X-Forwarded-For` is ignored |
 | `INTERNAL_TRUSTED_NETWORKS` | private ranges (dev) | the Gateway's CIDRs, whose `X-Forwarded-For` Core.Api trusts; required outside local/dev/test |
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |

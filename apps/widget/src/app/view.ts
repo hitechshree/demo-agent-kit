@@ -317,9 +317,11 @@ export class WidgetView {
   }
 }
 
+const attached = new WeakMap<HTMLMediaElement, MediaStreamTrack | null>();
+
 function attachTrack(element: HTMLMediaElement, track: MediaStreamTrack | null): void {
-  const current = element.srcObject instanceof MediaStream ? element.srcObject.getTracks()[0] : undefined;
-  if ((current ?? null) === track) return;
+  if ((attached.get(element) ?? null) === track) return;
+  attached.set(element, track);
   element.srcObject = track ? new MediaStream([track]) : null;
   if (track) void element.play().catch(() => undefined); // autoplay may need the next click; the track stays attached
 }
