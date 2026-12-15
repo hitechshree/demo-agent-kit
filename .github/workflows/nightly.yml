@@ -1,0 +1,25 @@
+name: nightly
+on:
+  schedule:
+    - cron: "0 20 * * *"   # 01:30 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: nightly evals (fake providers until live keys are configured)
+        run: |
+          if [ ! -f evals/runner/pyproject.toml ]; then echo "evals runner not created yet (placeholder)"; exit 0; fi
+          make eval SUITE=nightly
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-reports
+          path: evals/reports/
+          if-no-files-found: ignore

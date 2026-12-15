@@ -1,0 +1,90 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      contracts: ${{ steps.filter.outputs.contracts }}
+      worker: ${{ steps.filter.outputs.worker }}
+      control_plane: ${{ steps.filter.outputs.control_plane }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            contracts: ['packages/contracts/**']
+            worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**']
+            control_plane: ['apps/control-plane/**', 'packages/contracts/**']
+            web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**']
+
+  skeleton:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make help
+
+  worker:
+    needs: changes
+    if: needs.changes.outputs.worker == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run ruff check . && uv run ruff format --check . && uv run mypy
+      - run: uv run pytest tests/unit -q
+      - run: uv run playwright install --with-deps chromium
+      - run: uv run pytest tests/integration -q
+
+  control-plane:
+    needs: changes
+    if: needs.changes.outputs.control_plane == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: apps/control-plane/global.json
+      - run: dotnet build apps/control-plane/DemoAgent.sln -warnaserror
+      - run: dotnet test apps/control-plane/DemoAgent.sln --filter "Category!=Integration" --no-build
+      - run: dotnet test apps/control-plane/DemoAgent.sln --filter "Category=Integration" --no-build
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        app: [fixture-app, widget, stage, admin-console]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: test ${{ matrix.app }}
+        run: |
+          if [ ! -f apps/${{ matrix.app }}/package.json ]; then echo "not created yet"; exit 0; fi
+          cd apps/${{ matrix.app }} && npm ci && npm run --if-present lint && npm test
+
+  evals-smoke:
+    needs: changes
+    if: needs.changes.outputs.worker == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          if [ ! -f evals/runner/pyproject.toml ]; then echo "evals runner not created yet"; exit 0; fi
+          make eval SUITE=smoke
