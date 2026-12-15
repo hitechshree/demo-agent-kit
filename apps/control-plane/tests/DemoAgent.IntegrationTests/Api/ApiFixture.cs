@@ -60,6 +60,8 @@ public sealed class ApiFixture : IAsyncLifetime
         {
             web.UseSetting("DEPLOYMENT_ENVIRONMENT", "test");
             web.UseSetting("WIDGET_RATE_LIMIT_PER_HOUR", "100000");
+            web.UseSetting("PLAN_CONCURRENT_SESSIONS", "starter=100000,internal=100000");
+            web.UseSetting("VISITOR_CONCURRENT_SESSIONS", "100000");
             web.UseSetting("POSTGRES_CONNECTION", Db.ConnectionFor(Roles.App));
             web.UseSetting("POSTGRES_OPS_CONNECTION", Db.ConnectionFor(Roles.Ops));
             web.UseSetting("POSTGRES_MIGRATOR_CONNECTION", Db.ConnectionFor(Roles.Migrator));
@@ -71,13 +73,7 @@ public sealed class ApiFixture : IAsyncLifetime
             web.UseSetting(DevSeeder.WidgetKeySetting, WidgetKeyA);
             web.ConfigureTestServices(services =>
             {
-                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
-                {
-                    o.Authority = null;
-                    o.TokenValidationParameters.ValidIssuer = Issuer;
-                    o.TokenValidationParameters.ValidAudience = Audience;
-                    o.TokenValidationParameters.IssuerSigningKey = SigningKey;
-                });
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, UseTestIssuer);
                 services.AddSingleton<IWorkerAssigner>(Fakes);
                 services.AddSingleton<ISessionControl>(Fakes);
                 services.AddSingleton<IAgentJobs>(Fakes);
@@ -155,6 +151,16 @@ public sealed class ApiFixture : IAsyncLifetime
             NotBefore = (expires ?? DateTime.UtcNow.AddMinutes(15)).AddMinutes(-30),
             SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.RsaSha256),
         });
+    }
+
+    /// <summary>Validates tokens from <see cref="Token"/> (test issuer and RSA key) instead of an OIDC authority.</summary>
+    public static void UseTestIssuer(JwtBearerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Authority = null;
+        options.TokenValidationParameters.ValidIssuer = Issuer;
+        options.TokenValidationParameters.ValidAudience = Audience;
+        options.TokenValidationParameters.IssuerSigningKey = SigningKey;
     }
 
     /// <summary>A DbContext for tenant A as the app role.</summary>

@@ -30,7 +30,7 @@
 | `POSTGRES_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_app;Password=...` | services only |
 | `POSTGRES_MIGRATOR_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_migrator;Password=...` | Core.Api `migrate` only (schema owner) |
 | `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator |
-| `REDIS_URL` | `redis://redis:6379/0` | |
+| `REDIS_URL` | `redis://redis:6379/0` | required by the Gateway outside local/dev/test (shared rate limits); `rediss://` for TLS |
 | `RABBITMQ_URL` | `amqp://guest:guest@rabbitmq:5672/` | |
 | `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | |
 | `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
@@ -44,6 +44,17 @@
 | --- | --- | --- |
 | `OIDC_AUTHORITY` / `OIDC_AUDIENCE` | fake-idp | |
 | `WIDGET_RATE_LIMIT_PER_HOUR` | 10 | anonymous `POST /v1/sessions` per client address; Core.Api enforces it per instance, the Gateway (task 1.3) across instances |
+| `ADMIN_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: authenticated `/v1` calls per tenant and user (sliding window in Redis) |
+| `WEBHOOK_RATE_LIMIT_PER_SECOND` | 100 | Gateway: inbound `/v1/hooks/<provider>` calls per provider |
+| `WEBHOOK_PROVIDERS` | `meeting-provider,hubspot,salesforce,slack,google,microsoft` | providers with their own webhook bucket; any other name shares one `other` bucket |
+| `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
+| `VISITOR_CONCURRENT_SESSIONS` | 3 | Core.Api: open sessions per visitor email |
+| `PLAN_CONCURRENT_SESSIONS` | empty | Core.Api: `plan=limit` overrides of the built-in plan limits (starter 2, growth 5, enterprise 20, internal 5); see ADR 0013 |
+| `CORE_API_URL` / `MEETINGS_URL` / `INTEGRATIONS_URL` | `http://<service>:8080` | Gateway upstreams |
+| `STAGE_URL` | `http://stage:80` | Gateway upstream for `/stage` and, unless `WIDGET_ASSETS_URL` is set, `/widget` |
+| `WIDGET_ASSETS_URL` | empty | Gateway upstream for `/widget` assets (CDN or bucket) |
+| `GATEWAY_TRUSTED_PROXIES` | empty (dev) | CIDRs of a load balancer in front of the Gateway, or `none`; required outside local/dev/test. Without it `X-Forwarded-For` is ignored |
+| `INTERNAL_TRUSTED_NETWORKS` | private ranges (dev) | the Gateway's CIDRs, whose `X-Forwarded-For` Core.Api trusts; required outside local/dev/test |
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
 | `SESSION_MAX_MINUTES_DEFAULT` | 30 | |

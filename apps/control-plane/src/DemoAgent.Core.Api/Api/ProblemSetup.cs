@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
+using DemoAgent.Shared.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DemoAgent.Core.Api.Api;
@@ -14,20 +15,7 @@ public static partial class ProblemSetup
 {
     public static IServiceCollection AddDemoAgentProblems(this IServiceCollection services)
     {
-        services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
-        {
-            var problem = ctx.ProblemDetails;
-            var status = problem.Status ?? ctx.HttpContext.Response.StatusCode;
-            if (problem.Type is null || !problem.Type.StartsWith(ErrorCodes.TypeBase, StringComparison.Ordinal))
-            {
-                problem.Type = ErrorCodes.TypeBase + ErrorCodes.ForStatus(status);
-            }
-
-            problem.Instance ??= ctx.HttpContext.Request.Path;
-            problem.Extensions["trace_id"] = Activity.Current?.TraceId.ToString() ?? ctx.HttpContext.TraceIdentifier;
-            problem.Extensions.TryAdd("errors", null);
-            problem.Extensions.Remove("traceId");
-        });
+        services.AddDemoAgentProblemShape();
         services.AddExceptionHandler<ApiExceptionHandler>();
         return services;
     }
@@ -69,6 +57,8 @@ public static partial class ProblemSetup
                     "An entity with the same key already exists.", null),
                 _ when Postgres(exception) is { SqlState: "23503" } => (ErrorCodes.Conflict, 409, "Conflict",
                     "A referenced entity does not exist, or the entity is still referenced.", null),
+                _ when Postgres(exception) is { SqlState: "55P03" } => (ErrorCodes.NoCapacity, 503, "Busy",
+                    "Too many demos are starting at once. Try again in a moment.", null),
                 _ when Postgres(exception) is { SqlState: "23514" or "22001" or "22P02" } => (ErrorCodes.ValidationFailed, 400,
                     "Validation failed", "A value is outside what the field allows.", null),
                 _ => (ErrorCodes.Internal, 500, "Internal error", null, (IReadOnlyDictionary<string, string[]>?)null),

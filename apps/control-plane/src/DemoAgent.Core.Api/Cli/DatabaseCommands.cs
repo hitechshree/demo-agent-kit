@@ -18,7 +18,7 @@ internal static partial class DatabaseCommands
     /// Configuration key holding the deployment ENVIRONMENT (07-infra-config.md). Not "ENVIRONMENT" itself: ASP.NET Core
     /// maps ASPNETCORE_ENVIRONMENT to that key, so it would read "Development" from launchSettings.
     /// </summary>
-    public const string DeploymentEnvironmentKey = "DEPLOYMENT_ENVIRONMENT";
+    public const string DeploymentEnvironmentKey = DemoAgent.Shared.Hosting.DeploymentEnvironment.Key;
 
     /// <summary>Values of ENVIRONMENT where the dev seed may run.</summary>
     private static readonly string[] SeedEnvironments = ["local", "dev"];

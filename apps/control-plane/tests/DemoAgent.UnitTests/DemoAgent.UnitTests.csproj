@@ -27,6 +27,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\DemoAgent.Shared\DemoAgent.Shared.csproj" />
     <ProjectReference Include="..\..\src\DemoAgent.Core.Api\DemoAgent.Core.Api.csproj" />
+    <!-- Aliased: Core.Api and the Gateway both expose a public Program. -->
+    <ProjectReference Include="..\..\src\DemoAgent.Gateway\DemoAgent.Gateway.csproj" Aliases="gateway" />
   </ItemGroup>
 
 </Project>
