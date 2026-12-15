@@ -1,0 +1,14 @@
+{
+  "message_id": "0193c6f9-0000-7000-8000-000000000009",
+  "correlation_id": "0193c6f2-0000-7000-8000-000000000001",
+  "sent_at": "2026-12-15T09:12:44.120Z",
+  "schema_version": 1,
+  "worker_id": "worker-1",
+  "region": "in",
+  "state": "ready",
+  "session_id": null,
+  "cpu_pct": 3.5,
+  "mem_mb": 512,
+  "chromium_version": "131.0",
+  "build_sha": "abc1234"
+}

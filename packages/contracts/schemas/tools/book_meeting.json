@@ -1,0 +1,21 @@
+{
+  "$id": "tools/book_meeting",
+  "name": "book_meeting",
+  "description": "Offer or book a follow-up meeting with sales. Without a calendar integration this returns a booking link.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "slot_iso": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Requested slot, ISO 8601."
+      }
+    }
+  }
+}

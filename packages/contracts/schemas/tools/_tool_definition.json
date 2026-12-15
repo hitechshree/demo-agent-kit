@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tools/_tool_definition",
+  "title": "ToolDefinition",
+  "description": "Shape of every file in schemas/tools.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$id",
+    "name",
+    "description",
+    "channels",
+    "parameters"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "$id": {
+      "type": "string",
+      "pattern": "^tools/[a-z_]+$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z_]+$"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "channels": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "../messages/session_channel.json"
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "required": [
+        "type",
+        "properties",
+        "additionalProperties"
+      ],
+      "properties": {
+        "type": {
+          "const": "object"
+        },
+        "additionalProperties": {
+          "const": false
+        }
+      }
+    }
+  }
+}

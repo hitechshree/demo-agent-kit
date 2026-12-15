@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/session_event_batch",
+  "title": "SessionEventBatch",
+  "description": "Worker -> Core.Api every 2 s and at end.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "session_id",
+    "tenant_id",
+    "events"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "session_id when relevant"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "$ref": "session_event.json"
+      }
+    }
+  }
+}

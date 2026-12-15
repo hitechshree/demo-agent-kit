@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/meeting_bot_state",
+  "title": "MeetingBotState",
+  "description": "Meeting bot lifecycle state.",
+  "type": "string",
+  "enum": [
+    "scheduled",
+    "joining",
+    "waiting_room",
+    "in_call",
+    "left",
+    "failed"
+  ]
+}

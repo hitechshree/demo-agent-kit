@@ -1,0 +1,31 @@
+{
+  "$id": "tools/select_option",
+  "name": "select_option",
+  "description": "Choose an option in a select or combobox. Value is matched case-insensitively to the option label, then value.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "element_id": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Id shown in square brackets in the latest observation."
+      },
+      "value": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "Option label or value."
+      }
+    },
+    "required": [
+      "element_id",
+      "value"
+    ]
+  }
+}

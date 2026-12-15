@@ -1,0 +1,35 @@
+{
+  "$id": "tools/end_session",
+  "name": "end_session",
+  "description": "End the demo session.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "reason": {
+        "type": "string",
+        "enum": [
+          "buyer_done",
+          "booked",
+          "off_topic",
+          "abuse",
+          "timeout",
+          "error"
+        ],
+        "title": "EndSessionReason"
+      },
+      "closing_line": {
+        "type": "string",
+        "maxLength": 300
+      }
+    },
+    "required": [
+      "reason"
+    ]
+  }
+}

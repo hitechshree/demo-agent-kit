@@ -1,0 +1,35 @@
+{
+  "$id": "tools/type_text",
+  "name": "type_text",
+  "description": "Type text into an input from the latest observation. Use only sample data or what the buyer asked for. Never type into password fields.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "element_id": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Id shown in square brackets in the latest observation."
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 500,
+        "description": "Text to type."
+      },
+      "submit": {
+        "type": "boolean",
+        "default": false,
+        "description": "Press Enter after typing."
+      }
+    },
+    "required": [
+      "element_id",
+      "text"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "$id": "tools/leave_meeting",
+  "name": "leave_meeting",
+  "description": "Leave the meeting.",
+  "channels": [
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "goodbye_line": {
+        "type": "string",
+        "maxLength": 300
+      }
+    },
+    "required": [
+      "reason"
+    ]
+  }
+}

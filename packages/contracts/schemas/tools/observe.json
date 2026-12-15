@@ -1,0 +1,20 @@
+{
+  "$id": "tools/observe",
+  "name": "observe",
+  "description": "Get a fresh observation of the current screen.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "with_screenshot": {
+        "type": "boolean",
+        "default": false
+      }
+    }
+  }
+}

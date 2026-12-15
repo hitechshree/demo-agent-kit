@@ -1,0 +1,34 @@
+{
+  "$id": "tools/highlight",
+  "name": "highlight",
+  "description": "Draw a highlight box with an optional label around an element without interacting with the page.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "element_id": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Id shown in square brackets in the latest observation."
+      },
+      "label": {
+        "type": "string",
+        "maxLength": 60
+      },
+      "seconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10,
+        "default": 4
+      }
+    },
+    "required": [
+      "element_id"
+    ]
+  }
+}

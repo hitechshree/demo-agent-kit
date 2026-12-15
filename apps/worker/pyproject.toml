@@ -1,0 +1,53 @@
+[project]
+name = "demo-agent-worker"
+version = "0.1.0"
+description = "AI Demo Agent worker: one container serves one demo session"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.14.4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["demo_agent"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["demo_agent/contracts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["demo_agent", "tests"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["demo_agent.contracts.*"]
+ignore_errors = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+markers = ["live: calls paid providers (LIVE_TESTS=1)", "integration: needs fixture app / browser"]
+
+[dependency-groups]
+dev = [
+    "datamodel-code-generator>=0.112.0",
+    "jsonschema>=4.26.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+    "types-jsonschema>=4.26.0.20261006",
+]

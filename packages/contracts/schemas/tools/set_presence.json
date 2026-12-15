@@ -1,0 +1,25 @@
+{
+  "$id": "tools/set_presence",
+  "name": "set_presence",
+  "description": "Pause or resume the agent in a meeting.",
+  "channels": [
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "state": {
+        "type": "string",
+        "enum": [
+          "active",
+          "paused"
+        ],
+        "title": "PresenceState"
+      }
+    },
+    "required": [
+      "state"
+    ]
+  }
+}

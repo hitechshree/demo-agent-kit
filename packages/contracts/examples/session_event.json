@@ -1,0 +1,17 @@
+{
+  "event_id": "0193c6fa-0000-7000-8000-000000000001",
+  "session_id": "0193c6f2-0000-7000-8000-000000000001",
+  "turn_id": "t_0007",
+  "ts": "2026-12-15T09:12:44.120Z",
+  "type": "tool.result",
+  "actor": "system",
+  "payload": {
+    "tool": "click",
+    "ok": true,
+    "error_code": null,
+    "page_changed": false,
+    "new_url": null
+  },
+  "latency_ms": 640,
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+}

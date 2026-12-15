@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/session_channel",
+  "title": "SessionChannel",
+  "description": "How a session started.",
+  "type": "string",
+  "enum": [
+    "widget",
+    "link",
+    "meeting"
+  ]
+}

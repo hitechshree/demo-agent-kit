@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/session_event_type",
+  "title": "SessionEventType",
+  "description": "Session event types (01-contracts.md 4).",
+  "type": "string",
+  "enum": [
+    "session.started",
+    "utterance.final",
+    "utterance.interrupted",
+    "turn.latency",
+    "tool.call",
+    "tool.result",
+    "guardrail.blocked",
+    "playbook.started",
+    "playbook.step",
+    "playbook.finished",
+    "knowledge.retrieved",
+    "qualification.recorded",
+    "speech.filtered",
+    "open_question",
+    "language.switched",
+    "meeting.addressed_check",
+    "meeting.command",
+    "lead.captured",
+    "booking.offered",
+    "booking.made",
+    "handoff.requested",
+    "error",
+    "session.ended"
+  ]
+}

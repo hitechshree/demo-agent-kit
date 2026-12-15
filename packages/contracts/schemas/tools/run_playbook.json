@@ -1,0 +1,31 @@
+{
+  "$id": "tools/run_playbook",
+  "name": "run_playbook",
+  "description": "Run a recorded demo path from the product map. Prefer this when a playbook matches the request.",
+  "channels": [
+    "widget",
+    "link",
+    "meeting"
+  ],
+  "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "playbook_id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "params": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "required": [
+      "playbook_id"
+    ]
+  }
+}

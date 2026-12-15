@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/brief_ready",
+  "title": "BriefReady",
+  "description": "PostProcessing -> Integrations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "session_id",
+    "tenant_id",
+    "brief_id",
+    "lead_score",
+    "crm_targets"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "session_id when relevant"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "session_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "brief_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "lead_score": {
+      "$ref": "lead_score.json"
+    },
+    "visitor_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "crm_targets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "hubspot",
+          "salesforce",
+          "zoho",
+          "freshsales"
+        ],
+        "title": "CrmTarget"
+      }
+    }
+  }
+}

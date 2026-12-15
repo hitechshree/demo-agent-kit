@@ -1,0 +1,38 @@
+{
+  "message_id": "0193c6f9-0000-7000-8000-000000000009",
+  "correlation_id": "0193c6f2-0000-7000-8000-000000000001",
+  "sent_at": "2026-12-15T09:12:44.120Z",
+  "schema_version": 1,
+  "session_id": "0193c6f2-0000-7000-8000-000000000001",
+  "tenant_id": "0193c6a0-0000-7000-8000-000000000001",
+  "app_id": "0193c6a1-0000-7000-8000-000000000001",
+  "map_version_id": "0193c6b0-0000-7000-8000-000000000001",
+  "persona_id": "0193c6b5-0000-7000-8000-000000000001",
+  "channel": "widget",
+  "language_hint": "en",
+  "visitor": {
+    "visitor_id": "0193c6f3-0000-7000-8000-000000000001",
+    "name": null,
+    "email": null,
+    "company": null,
+    "context": {}
+  },
+  "livekit": {
+    "url": "wss://lk.example",
+    "room": "s_0193c6f2",
+    "agent_token": "<jwt>"
+  },
+  "meeting": null,
+  "limits": {
+    "max_minutes": 30,
+    "idle_seconds": 180
+  },
+  "credential_ref": "tenants/0193c6a0/apps/0193c6a1/login",
+  "model_routing": {
+    "fast": "provider/model-id",
+    "strong": "provider/model-id"
+  },
+  "feature_flags": {
+    "hands_on_mode": false
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "url": "/reports/sales?range=30d",
+  "title": "Sales report",
+  "page_key": "reports.sales",
+  "page_purpose": "Revenue by rep and region",
+  "elements": [
+    {
+      "id": 12,
+      "role": "button",
+      "name": "Export",
+      "states": [],
+      "in_viewport": true,
+      "bbox": [
+        1040,
+        88,
+        92,
+        32
+      ]
+    },
+    {
+      "id": 13,
+      "role": "combobox",
+      "name": "Date range",
+      "value": "Last 30 days",
+      "states": [
+        "collapsed"
+      ],
+      "in_viewport": true,
+      "bbox": [
+        820,
+        88,
+        200,
+        32
+      ]
+    },
+    {
+      "id": 14,
+      "role": "tab",
+      "name": "By region",
+      "states": [
+        "selected"
+      ],
+      "in_viewport": true,
+      "bbox": [
+        40,
+        140,
+        110,
+        36
+      ]
+    }
+  ],
+  "truncated": false,
+  "scroll": {
+    "y": 0,
+    "max_y": 1240
+  },
+  "dialogs": [],
+  "last_action": {
+    "tool": "click",
+    "args": {
+      "element_id": 15
+    },
+    "ok": true,
+    "message": "Clicked \"By rep\" tab.",
+    "page_changed": false
+  },
+  "screenshot_ref": null,
+  "observed_at": "2026-12-15T09:12:44.120Z"
+}
