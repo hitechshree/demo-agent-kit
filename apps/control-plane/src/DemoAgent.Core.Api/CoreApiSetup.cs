@@ -103,6 +103,7 @@ public static class CoreApiSetup
         var v1 = app.MapGroup("/v1");
         v1.MapPersonas();
         v1.MapApps();
+        v1.MapOnboarding();
         v1.MapProductMaps();
         v1.MapProductMapImport();
         v1.MapForbiddenRules();
@@ -112,6 +113,7 @@ public static class CoreApiSetup
         v1.MapLinks();
         v1.MapSessions();
         v1.MapPrivacy();
+        v1.MapAuditLog();
         app.MapWorkerEndpoints();
         return app;
     }
