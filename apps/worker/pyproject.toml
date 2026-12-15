@@ -15,6 +15,7 @@ dependencies = [
     "playwright>=1.66.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "pyyaml==6.0.5",
     "structlog>=26.1.0",
 ]
 
@@ -71,6 +72,7 @@ dev = [
     "respx>=0.23.1",
     "ruff>=0.17.7",
     "types-jsonschema>=4.26.0.20261006",
+    "types-pyyaml==6.0.12.20261206",
 ]
 
 [[tool.mypy.overrides]]

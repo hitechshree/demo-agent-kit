@@ -1,0 +1,12 @@
+# Prices for cost accounting (04-worker.md section 13). Versioned and maintained by us; PRICES_FILE points here.
+# LLM prices are USD per 1 million tokens, keyed by the model id used in LLM_*_MODEL (`provider/model-id`).
+# Local models (Ollama) run on our own compute: token price 0; the compute shows up as worker seconds.
+# Add a vendor model only together with its key, after checking the vendor's current pricing page, and record
+# the date checked. A model missing from this file has an unknown price: cost reports show it as unknown.
+version: 1
+currency: USD
+llm:
+  ollama/qwen3:4b-instruct: {input_per_mtok: 0.0, output_per_mtok: 0.0, checked: 2026-12-15}
+  ollama/qwen3:4b: {input_per_mtok: 0.0, output_per_mtok: 0.0, checked: 2026-12-15}
+  ollama/qwen3:1.7b: {input_per_mtok: 0.0, output_per_mtok: 0.0, checked: 2026-12-15}
+  ollama/llama3.2:3b: {input_per_mtok: 0.0, output_per_mtok: 0.0, checked: 2026-12-15}
