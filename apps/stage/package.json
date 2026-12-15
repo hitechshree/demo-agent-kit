@@ -1,0 +1,24 @@
+{
+  "name": "stage",
+  "version": "1.0.0",
+  "description": "Stage page streamed into meetings as the bot's screen",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "tsc -p tsconfig.json",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=src/stage.ts tests/"
+  },
+  "type": "module",
+  "dependencies": {
+    "livekit-client": "2.26.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2",
+    "vite": "8.4.4"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  }
+}
