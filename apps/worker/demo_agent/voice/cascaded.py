@@ -25,6 +25,8 @@ from demo_agent.voice.turn_taking import TurnTaking
 log = structlog.get_logger(__name__)
 
 FRAME_MS = 20
+FILLER_POLL_S = 0.05
+MAX_EOS_LAG_S = 2.0
 _END = object()
 LANGUAGE_NAMES = {"en": "English", "hi": "Hindi"}
 
@@ -47,19 +49,15 @@ class TurnClock:
     clock: Callable[[], float] = time.monotonic
     eos_at: float | None = None
 
-    def mark_eos(self) -> None:
-        self.eos_at = self.clock()
+    def mark_eos(self, ago_s: float = 0.0) -> None:
+        """`ago_s`: how long before now the buyer actually stopped (VAD reports silence after a delay)."""
+        self.eos_at = self.clock() - min(max(ago_s, 0.0), MAX_EOS_LAG_S)
 
     def clear(self) -> None:
         self.eos_at = None
 
-    def filler_wait(self, filler_after_s: float) -> float | None:
-        """Seconds until a filler is due, or None when no buyer turn is pending."""
-        if self.eos_at is None:
-            return None
-        wait = self.eos_at + filler_after_s - self.clock()
-        self.eos_at = None
-        return max(0.0, wait)
+    def filler_due(self, filler_after_s: float) -> bool:
+        return self.eos_at is not None and self.clock() >= self.eos_at + filler_after_s
 
 
 @dataclass
@@ -68,7 +66,7 @@ class VoiceState:
     tracker: LanguageTracker
     base_instructions: str = ""
     tasks: set[asyncio.Task[None]] = field(default_factory=set)
-    on_filler: Callable[[], None] | None = None
+    on_filler: Callable[[float], None] | None = None  # called with the filler clip length in seconds
     pending_filler: str | None = None  # filler text emitted by llm_node, not yet played by tts_node
     fillers: FillerCache = field(default_factory=FillerCache)
     turn_clock: TurnClock = field(default_factory=TurnClock)
@@ -89,21 +87,26 @@ class DemoVoiceAgent(Agent):
         """The filler lives here, not in tts_node: LiveKit starts TTS only once the first token arrives,
         and a slow first token is exactly when the buyer needs to hear something.
 
-        The reply language is fixed per generation: the language line goes into this request only, and the
-        TTS voice is switched before any of this reply is spoken (ADR 0002 decision 7)."""
+        The reply language is fixed per generation: the language line goes into this request's system message
+        only, and the TTS voice is switched before any of this reply is spoken (ADR 0002 decision 7). It goes
+        in the system message so the prompt prefix stays stable and the LLM server's prompt cache applies."""
         lang = self._state.language.current
         self._tts_engine.language = lang
-        ctx = chat_ctx.copy()
-        ctx.add_message(role="system", content=reply_language_line(lang))
+        ctx = with_reply_language(chat_ctx, lang)
         source = Agent.default.llm_node(self, ctx, tools, model_settings)
         first: asyncio.Future[Any] = asyncio.ensure_future(anext(source.__aiter__(), _END))
         try:
-            wait = self._state.turn_clock.filler_wait(self._turn.filler_after_s)
-            if wait is not None:
-                done, _ = await asyncio.wait({first}, timeout=wait)
-                if not done and (filler := self._take_filler()) is not None:
-                    yield f"{filler} "  # trailing space: the transcript reads "Sure, Here is ..."
-                    yield FlushSentinel()  # its own segment, so it plays now
+            # A preemptive generation can start before the buyer has stopped, so the deadline is checked
+            # until the first token arrives rather than computed once.
+            clock = self._state.turn_clock
+            while not first.done():
+                if clock.filler_due(self._turn.filler_after_s):
+                    clock.clear()
+                    if (filler := self._take_filler()) is not None:
+                        yield f"{filler} "  # trailing space: the transcript reads "Sure, Here is ..."
+                        yield FlushSentinel()  # its own segment, so it plays now
+                    break
+                await asyncio.wait({first}, timeout=FILLER_POLL_S)
             item = await first
             while item is not _END:
                 yield item
@@ -143,7 +146,8 @@ class DemoVoiceAgent(Agent):
         self._state.pending_filler = text
         log.info("voice.filler", language=self._state.language.current)
         if self._state.on_filler is not None:
-            self._state.on_filler()
+            clip = self._state.fillers.clip_for(self._tts_engine.language, text) or b""
+            self._state.on_filler(len(clip) / 2 / self._tts_engine.sample_rate)
         return text
 
     def _filler_clip(self, pending: str, segment: str) -> bytes | None:
@@ -217,7 +221,8 @@ def wire_session(
         if ev.new_state == "speaking":
             state.turn_clock.clear()  # a stale end of speech must not trigger a filler later
         elif ev.old_state == "speaking":
-            state.turn_clock.mark_eos()
+            stopped = ev.speech_timestamp  # wall-clock end of speech, when LiveKit knows it
+            state.turn_clock.mark_eos(time.time() - stopped if stopped else 0.0)
             state.fillers.picker.new_turn()
 
     @session.on("user_input_transcribed")
@@ -240,6 +245,20 @@ def reply_language_line(lang: str) -> str:
 
 def with_language(instructions: str, lang: str) -> str:
     return f"{instructions}\n{reply_language_line(lang)}"
+
+
+def with_reply_language(chat_ctx: llm.ChatContext, lang: str) -> llm.ChatContext:
+    """A copy whose first system message ends with the reply-language line (the original is not changed)."""
+    ctx = chat_ctx.copy()
+    items = list(ctx.items)
+    for i, item in enumerate(items):
+        if isinstance(item, llm.ChatMessage) and item.role in ("system", "developer"):
+            items[i] = item.model_copy(update={"content": [with_language(item.text_content or "", lang)]})
+            break
+    else:
+        items.insert(0, llm.ChatMessage(role="system", content=[reply_language_line(lang)]))
+    ctx.items = items
+    return ctx
 
 
 async def _close_quietly(first: asyncio.Future[Any], source: AsyncIterable[Any]) -> None:

@@ -35,6 +35,7 @@ from demo_agent.voice.cascaded import (
     turn_handling,
     wire_session,
     with_language,
+    with_reply_language,
 )
 from demo_agent.voice.fillers import FILLER_TEXTS, FillerCache, FillerPicker
 from demo_agent.voice.language import LanguageTracker, base_language
@@ -136,17 +137,19 @@ async def test_filler_cache_builds_per_language() -> None:
     assert cache.take("fr") is None
 
 
-def test_turn_clock_filler_wait() -> None:
+def test_turn_clock_filler_due_counts_from_real_end_of_speech() -> None:
     now = [100.0]
     clock = TurnClock(clock=lambda: now[0])
-    assert clock.filler_wait(0.9) is None
-    clock.mark_eos()
-    now[0] = 100.3
-    assert clock.filler_wait(0.9) == pytest.approx(0.6)
-    assert clock.filler_wait(0.9) is None  # consumed once
-    clock.mark_eos()
-    now[0] = 102.0
-    assert clock.filler_wait(0.9) == 0.0
+    assert not clock.filler_due(0.9)
+    clock.mark_eos(ago_s=0.45)  # VAD reported the end 0.45 s late
+    now[0] = 100.4
+    assert not clock.filler_due(0.9)
+    now[0] = 100.46
+    assert clock.filler_due(0.9)
+    clock.clear()
+    assert not clock.filler_due(0.9)
+    clock.mark_eos(ago_s=60.0)  # absurd lag is capped
+    assert clock.eos_at == pytest.approx(100.46 - 2.0)
 
 
 def test_pcm_frames_and_split_frame() -> None:
@@ -377,11 +380,14 @@ def test_trim_silence_and_percentile() -> None:
 
 def test_fill_breakdown_and_summary() -> None:
     row = fill_breakdown(
-        TurnRow("c", "en", 0, ok=True, latency_ms=900.0),
+        TurnRow("c", "en", 0, ok=True, latency_ms=900.0, answer_ms=1500.0),
         [
             {"type": "filler"},
             {"type": "turn_metrics", "role": "user", "end_of_turn_delay": 0.45, "transcription_delay": 0.3},
-            {"type": "turn_metrics", "role": "assistant", "llm_node_ttft": 0.2, "tts_node_ttfb": 0.1},
+            {"type": "llm", "ttft": 0.9},  # discarded preemptive generation
+            {"type": "llm", "ttft": 0.2},
+            {"type": "tts", "ttfb": 0.1},
+            {"type": "tts", "ttfb": 0.5},
         ],
     )
     assert row.filler and (row.end_of_turn_ms, row.transcription_ms, row.llm_ttft_ms, row.tts_ttfb_ms) == (
@@ -394,7 +400,7 @@ def test_fill_breakdown_and_summary() -> None:
         [{**row.__dict__}, {**TurnRow("c", "en", 1, ok=False).__dict__}],
         [{"combo": "c", "lang": "en", "trial": 0, "ok": True, "stop_ms": 120.0, "error": ""}],
     )
-    assert "| c | en | 1/2 | 900 | 900 | 1 | 450 | 300 | 200 | 100 |" in table
+    assert "| c | en | 1/2 | 900 | 900 | 1500 | 1500 | 1 | 450 | 300 | 200 | 100 |" in table
     assert "| c | en | 1/1 | 120 | 120 | 120 |" in table
 
 
@@ -455,9 +461,9 @@ def test_fixed_language_stt_follows_switch_and_empty_finals_are_ignored() -> Non
 def test_speech_start_clears_stale_end_of_speech() -> None:
     session, state, _ = wired(stt_language=None)
     on_state = session.handlers["user_state_changed"]
-    on_state(SimpleNamespace(old_state="speaking", new_state="listening"))
+    on_state(SimpleNamespace(old_state="speaking", new_state="listening", speech_timestamp=None))
     assert state.turn_clock.eos_at is not None
-    on_state(SimpleNamespace(old_state="listening", new_state="speaking"))
+    on_state(SimpleNamespace(old_state="listening", new_state="speaking", speech_timestamp=None))
     assert state.turn_clock.eos_at is None
 
 
@@ -491,3 +497,15 @@ async def test_ollama_stream_error_line_raises() -> None:
     respx.post("http://ollama.test/api/chat").respond(text="\n".join(json.dumps(x) for x in lines))
     with pytest.raises(LlmError, match="model not found"):
         _ = [t async for t in OllamaProvider("http://ollama.test").stream_text("ollama/m", MSGS)]
+
+
+def test_reply_language_goes_into_the_system_message_of_a_copy() -> None:
+    ctx = llm.ChatContext()
+    ctx.add_message(role="system", content="Base.")
+    ctx.add_message(role="user", content="hi")
+    out = with_reply_language(ctx, "hi")
+    assert [m.text_content for m in out.messages()] == ["Base.\nReply language: Hindi.", "hi"]
+    assert ctx.messages()[0].text_content == "Base."  # original untouched
+    bare = llm.ChatContext()
+    bare.add_message(role="user", content="hi")
+    assert with_reply_language(bare, "en").messages()[0].text_content == "Reply language: English."

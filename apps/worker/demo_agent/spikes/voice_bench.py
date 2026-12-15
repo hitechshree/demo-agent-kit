@@ -27,7 +27,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from livekit.agents.voice.events import ConversationItemAddedEvent
+from livekit.agents.metrics import LLMMetrics, TTSMetrics
+from livekit.agents.voice.events import ConversationItemAddedEvent, MetricsCollectedEvent
 from livekit.plugins import silero
 
 from demo_agent.providers.llm import build_provider
@@ -163,7 +164,8 @@ class TurnRow:
     lang: str
     turn: int
     ok: bool
-    latency_ms: float | None = None
+    latency_ms: float | None = None  # first agent audio, a filler included
+    answer_ms: float | None = None  # first audio of the answer itself
     filler: bool = False
     end_of_turn_ms: float | None = None
     transcription_ms: float | None = None
@@ -197,13 +199,23 @@ class Harness:
         session.input.audio = self.mic
         session.output.audio = self.speaker
 
+        @session.on("metrics_collected")
+        def _on_metrics(ev: MetricsCollectedEvent) -> None:
+            m = ev.metrics
+            if isinstance(m, LLMMetrics):
+                self.events.append((time.monotonic(), {"type": "llm", "ttft": m.ttft}))
+            elif isinstance(m, TTSMetrics):
+                self.events.append((time.monotonic(), {"type": "tts", "ttfb": m.ttfb}))
+
         @session.on("conversation_item_added")
         def _on_item(ev: ConversationItemAddedEvent) -> None:
             role, metrics = getattr(ev.item, "role", None), getattr(ev.item, "metrics", None)
             if role in ("user", "assistant") and metrics:
                 self.events.append((time.monotonic(), metrics_payload(str(role), metrics)))
 
-        self.built.state.on_filler = lambda: self.events.append((time.monotonic(), {"type": "filler"}))
+        self.built.state.on_filler = lambda seconds: self.events.append(
+            (time.monotonic(), {"type": "filler", "seconds": seconds})
+        )
         await session.start(agent=self.built.agent)
 
     async def say(self, pcm16: bytes) -> tuple[float, float]:
@@ -236,15 +248,21 @@ class Harness:
 def fill_breakdown(row: TurnRow, payloads: list[dict[str, Any]]) -> TurnRow:
     """Copy the agent's own per-turn metrics (seconds) into the row (milliseconds)."""
     for p in payloads:
-        if p.get("type") == "filler":
+        kind = p.get("type")
+        if kind == "filler":
             row.filler = True
-        if p.get("type") != "turn_metrics":
+        # Component metrics: the LLM's own first token and the TTS engine's first audio (node-level TTFT
+        # counts a filler as the first token). Discarded preemptive generations come first, so the last
+        # value before the answer is the one used.
+        if kind == "llm":
+            row.llm_ttft_ms = round(float(p["ttft"]) * 1000, 1)
+        if kind == "tts" and row.tts_ttfb_ms is None:
+            row.tts_ttfb_ms = round(float(p["ttfb"]) * 1000, 1)
+        if kind != "turn_metrics":
             continue
         for key, attr in (
             ("end_of_turn_delay", "end_of_turn_ms"),
             ("transcription_delay", "transcription_ms"),
-            ("llm_node_ttft", "llm_ttft_ms"),
-            ("tts_node_ttfb", "tts_ttfb_ms"),
         ):
             if key in p and getattr(row, attr) is None:
                 setattr(row, attr, round(float(p[key]) * 1000, 1))
@@ -303,20 +321,37 @@ async def _turn(bot: Harness, combo: Combo, lang: str, i: int, wav: bytes, limit
     first = await bot.wait_first_audio(eos, limit_s)
     if first is None:
         return TurnRow(combo.name, lang, i, ok=False, error="no agent audio")
+    answer = await answer_start(bot, said_at, first, limit_s)
     await bot.wait_quiet()
-    row = TurnRow(combo.name, lang, i, ok=True, latency_ms=round((first - eos) * 1000, 1))
+    row = TurnRow(
+        combo.name,
+        lang,
+        i,
+        ok=True,
+        latency_ms=round((first - eos) * 1000, 1),
+        answer_ms=None if answer is None else round((answer - eos) * 1000, 1),
+    )
     return fill_breakdown(row, bot.metrics_between(said_at, time.monotonic()))
+
+
+async def answer_start(bot: Harness, said_at: float, first: float, limit_s: float) -> float | None:
+    """With a filler, the answer is the first speech after the clip has played (played in order)."""
+    events = bot.metrics_between(said_at, time.monotonic())
+    filler_s = next((float(e.get("seconds", 0.0)) for e in events if e.get("type") == "filler"), None)
+    return first if filler_s is None else await bot.wait_first_audio(first + filler_s, limit_s)
 
 
 async def _barge_in(
     bot: Harness, combo: Combo, lang: str, k: int, question: bytes, interrupt: bytes
 ) -> BargeRow:
     await bot.wait_quiet()
+    said_at = time.monotonic()
     _, eos = await bot.say(question)
     first = await bot.wait_first_audio(eos, FIRST_AUDIO_TIMEOUT_S)
-    if first is None:
+    answer = None if first is None else await answer_start(bot, said_at, first, FIRST_AUDIO_TIMEOUT_S)
+    if answer is None:
         return BargeRow(combo.name, lang, k, ok=False, error="no agent audio")
-    await asyncio.sleep(max(0.0, first + BARGE_IN_AFTER_S - time.monotonic()))
+    await asyncio.sleep(max(0.0, answer + BARGE_IN_AFTER_S - time.monotonic()))
     if (last := bot.timeline.last()) is None or time.monotonic() - last > SILENCE_GAP_S:
         await bot.wait_quiet()
         return BargeRow(combo.name, lang, k, ok=False, error="answer ended before the interruption")
@@ -336,9 +371,9 @@ async def _barge_in(
 
 def summarize(turns: list[dict[str, Any]], barges: list[dict[str, Any]]) -> str:
     lines = [
-        "| Combination | Lang | Turns ok | p50 ms | p90 ms | Fillers | EOT p50 | STT p50 | LLM TTFT p50 "
-        "| TTS TTFB p50 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Combination | Lang | Turns ok | First audio p50 | p90 | Answer p50 | p90 | Fillers | EOT p50 "
+        "| STT p50 | LLM TTFT p50 | TTS TTFB p50 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     keys = sorted({(t["combo"], t["lang"]) for t in turns}, key=lambda k: (k[1], k[0]))
     for combo, lang in keys:
@@ -349,9 +384,11 @@ def summarize(turns: list[dict[str, Any]], barges: list[dict[str, Any]]) -> str:
             return _fmt(percentile([t[field_name] for t in sample if t.get(field_name) is not None], 0.5))
 
         lat = [t["latency_ms"] for t in ok]
+        ans = [t["answer_ms"] for t in ok if t.get("answer_ms") is not None]
         lines.append(
             f"| {combo} | {lang} | {len(ok)}/{len(rows)} | {_fmt(percentile(lat, 0.5))} | "
-            f"{_fmt(percentile(lat, 0.9))} | {sum(t['filler'] for t in ok)} | {p50('end_of_turn_ms')} | "
+            f"{_fmt(percentile(lat, 0.9))} | {_fmt(percentile(ans, 0.5))} | {_fmt(percentile(ans, 0.9))} | "
+            f"{sum(t['filler'] for t in ok)} | {p50('end_of_turn_ms')} | "
             f"{p50('transcription_ms')} | {p50('llm_ttft_ms')} | {p50('tts_ttfb_ms')} |"
         )
     if barges:

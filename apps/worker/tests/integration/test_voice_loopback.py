@@ -103,7 +103,7 @@ async def start_rig(
     mic = PacedMicrophone(16_000)
     speaker = PacedSpeaker(tts.sample_rate, timeline)
     fillers: list[float] = []
-    state.on_filler = lambda: fillers.append(time.monotonic())
+    state.on_filler = lambda _seconds: fillers.append(time.monotonic())
     session.input.audio = mic
     session.output.audio = speaker
     await session.start(agent=agent)
@@ -128,7 +128,7 @@ async def test_turn_then_barge_in() -> None:
         assert first - eos < 3.0, f"first audio {first - eos:.2f}s after end of speech"
         sent = rig.llm.requests[0][1]
         assert [m.content for m in sent if m.role == "user"][-1] == "Can you show me the reports?"
-        assert sent[-1].role == "system" and sent[-1].content == "Reply language: English."
+        assert sent[0].role == "system" and sent[0].content.endswith("\nReply language: English.")
 
         await asyncio.sleep(1.0)  # the long answer (~8 s of fake audio) is playing
         start, _ = await rig.mic.say(interrupt)

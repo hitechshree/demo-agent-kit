@@ -115,7 +115,9 @@ async def entrypoint(ctx: JobContext) -> None:
         if role in ("user", "assistant") and metrics:
             track(asyncio.get_running_loop().create_task(publish(metrics_payload(str(role), metrics))))
 
-    state.on_filler = lambda: track(asyncio.get_running_loop().create_task(publish({"type": "filler"})))
+    state.on_filler = lambda _seconds: track(
+        asyncio.get_running_loop().create_task(publish({"type": "filler"}))
+    )
     log.info("voice.session_start", stt=cfg.stt_key, tts=cfg.tts_provider, language=cfg.default_language)
     await built.session.start(agent=built.agent, room=ctx.room)
 
