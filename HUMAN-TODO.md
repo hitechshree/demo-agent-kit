@@ -9,6 +9,8 @@
 3. **Provide the sandbox URL, test account (into the dev vault) and the top 10 demo requests** in `docs/playbooks.md`.
    Until then the fixture app (apps/fixture-app) is used as the only target app.
 4. **Install Docker** (Docker Desktop needs admin on Windows) or use the VM from item 1, then `make up`.
-5. **Install the newest .NET LTS SDK** if your policy requires it (build currently targets .NET 8, see ADR 0001).
+5. **Check the per-user tools the build installed on this laptop** are acceptable under your IT policy: uv and GNU make
+   (winget, user scope), Python 3.12 (uv-managed), .NET SDK 10.0.405 in `%USERPROFILE%\.dotnet10` (checksum-verified zip).
+   Remove them if not; a VM per item 1 is the intended setup.
 6. **Re-run Phase 0 measurements with real provider keys** once keys are added to `.env` (local-mode numbers are not
    production numbers).
