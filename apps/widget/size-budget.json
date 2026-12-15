@@ -1,0 +1,7 @@
+{
+  "comment": "Gzipped byte budgets checked in CI by scripts/check-size.ts. Spec (06-frontend.md 1.2): loader 15 KB, app incl. livekit-client 150 KB. livekit-client 2.26.3 alone is ~148 KB gzipped, so the app ceiling is 160 KB until the lead decides (ADR 0018).",
+  "loader": 15360,
+  "appOwn": 25600,
+  "appTotal": 163840,
+  "specAppTotal": 153600
+}
