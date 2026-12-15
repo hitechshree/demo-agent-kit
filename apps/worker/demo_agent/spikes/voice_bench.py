@@ -8,7 +8,7 @@ no LiveKit server or network, so WebRTC transport time (typically tens of ms) is
 
 Measured per turn: end of the buyer's speech (last speech sample sent) -> first agent audio received,
 plus the agent's own breakdown (end-of-turn delay, STT, LLM first token, TTS first byte) from the session's
-`conversation_item_added` events. Barge-in: start of interrupting speech -> last agent audio heard.
+`conversation_item_added` events. Barge-in: start of interrupting speech -> agent playback cut.
 """
 
 from __future__ import annotations

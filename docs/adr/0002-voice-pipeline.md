@@ -25,24 +25,35 @@ No vendor keys exist in this build (autonomous-prompt C2/C3), so every candidate
 3. **The LLM stays behind our `LlmProvider`.** `voice/llm_bridge.py` adapts it to LiveKit's `llm.LLM` using a new
    `LlmProvider.stream_text()` (Ollama NDJSON, OpenAI-compatible SSE, fake). `<think>` blocks are stripped while
    streaming, including tags split across chunks. No vendor SDK is called outside the adapters.
-4. **Local STT is non-streaming.** It transcribes each VAD-segmented utterance once. End of turn uses the LiveKit
-   multilingual turn-detector model (supports Hindi) plus endpointing delays from section 10
-   (`VOICE_TURN_DETECTOR=vad` falls back to silence only).
-5. **Barge-in with a non-streaming STT:** section 10 gates interruptions on both 0.5 s of speech and at least 1 word
-   (2 in meetings). With no interim transcripts the word count is 0 until the buyer stops, which would make
-   barge-in impossible mid-sentence, so the word gate is used only with streaming STTs and the 0.5 s speech gate
-   remains (`turn_handling(..., stt_streaming=False)`).
+4. **Vosk streams; Whisper does not.** Engines that can recognize incrementally implement `open_stream`, and
+   `LocalSTT` then streams: interim words while the buyer talks, and the final text once it has not changed for
+   0.35 s of audio (text stability, so it does not depend on microphone level) or when LiveKit flushes. That
+   removed the 0.9-1.7 s decode Vosk needed after VAD silence (measured in smoke runs: STT 1.5 s -> 0.1-0.6 s).
+   faster-whisper decodes each VAD-segmented utterance once (it auto-detects the language, which streaming
+   Vosk cannot). End of turn uses the LiveKit multilingual turn-detector model (supports Hindi) plus the
+   endpointing delays from section 10 (`VOICE_TURN_DETECTOR=vad` falls back to silence only).
+5. **Barge-in word gate only with streaming STT:** section 10 gates interruptions on both 0.5 s of speech and at
+   least 1 word (2 in meetings). A non-streaming STT has no words until the buyer stops, which would make
+   barge-in impossible mid-sentence, so for Whisper only the 0.5 s speech gate applies
+   (`turn_handling(..., stt_streaming=False)`); with Vosk both gates apply.
    Conflict recorded in BLOCKERS.md: the task asks for "audio stops within 300 ms of buyer speech" while section 10
    requires 0.5 s of buyer speech before an interruption counts. We follow section 10 and report both "speech start
    -> agent silent" and "interruption detected -> agent silent".
 6. **Fillers are emitted from `llm_node`, not `tts_node`.** LiveKit starts the TTS only when the first LLM token
    arrives, so a filler decided in the TTS step could never cover a slow first token. When no token arrives within
-   `filler_after_s` (0.9 s) of end of speech, the agent emits one pre-generated filler as its own segment
-   (`FlushSentinel`) and `tts_node` plays the cached clip instead of synthesizing it. At most one filler per turn,
-   never the same one twice in a row (`voice/fillers.py`).
+   `filler_after_s` (0.9 s) of the buyer's actual end of speech (LiveKit's `speech_timestamp`, not the later
+   moment VAD reports silence), the agent emits one pre-generated filler as its own segment (`FlushSentinel`)
+   and `tts_node` plays the cached clip instead of synthesizing it. The deadline is checked until the first
+   token arrives, so it also covers preemptive generations that start before the buyer stops. At most one filler
+   per turn, never the same one twice in a row (`voice/fillers.py`). The filler text is part of the reply
+   transcript ("Sure, Here is ..."); that is visible in the chat history and accepted for now.
 7. **Language switching** (`voice/language.py`): the reply language changes after 2 consecutive utterances
-   detected in another supported language, or 1 utterance of at least 6 words. The instructions are then updated
-   and Vosk/Piper/Kokoro switch to that language's model or voice. Only supported languages (`VOICE_LANGUAGES`) count.
+   detected in another supported language, or 1 utterance of at least 6 words (empty transcripts never count).
+   The language is fixed per reply: `llm_node` adds "Reply language: X" to the end of the system message of that
+   request only, and sets the TTS voice before the reply is spoken, so text and voice always match. Keeping the
+   line in the system message keeps the prompt prefix stable for the LLM server's prompt cache (appending it as a
+   last message broke the cache on every turn). Vosk switches its model; Whisper keeps auto-detecting so the
+   buyer can switch back. Only supported languages (`VOICE_LANGUAGES`) count.
 8. **Measurement harness in-process.** This laptop's firewall (Public network profile) blocks inbound UDP, so a
    WebRTC test bot cannot reach a local LiveKit server, and the firewall is not ours to change. `voice/loopback.py`
    gives the session a paced 20 ms microphone and a paced speaker, and `spikes/voice_bench.py` plays the same WAV
@@ -57,5 +68,8 @@ No vendor keys exist in this build (autonomous-prompt C2/C3), so every candidate
 ## Consequences
 - Local mode is a functional stand-in, not a latency proof: on an 8-thread CPU without GPU, the LLM (Ollama
   qwen3:4b-instruct) dominates time to first audio. The p50 <= 1.2 s criterion is judged in docs/spikes/voice.md.
+- Result (docs/spikes/voice.md): **Vosk + Piper is the local-mode default** (first audio p50 1.1 s English /
+  1.2 s Hindi, which is the filler; the answer starts at p50 10.8 s / 29 s because of the CPU LLM). Production
+  providers are chosen after the bench is re-run with real keys (HUMAN-TODO.md).
 - Adding a vendor STT/TTS means one adapter implementing `SttEngine`/`TtsEngine` (or a LiveKit plugin wrapped the
   same way) plus its fake. A streaming STT re-enables the word gate for barge-in automatically.
