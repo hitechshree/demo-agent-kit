@@ -15,6 +15,7 @@ jobs:
       worker: ${{ steps.filter.outputs.worker }}
       control_plane: ${{ steps.filter.outputs.control_plane }}
       web: ${{ steps.filter.outputs.web }}
+      alerting: ${{ steps.filter.outputs.alerting }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -24,6 +25,7 @@ jobs:
             contracts: ['packages/contracts/**']
             worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**', 'infra/**']
             control_plane: ['apps/control-plane/**', 'packages/contracts/**']
+            alerting: ['infra/alertmanager/**', 'infra/prometheus/**', 'infra/docker-compose.yml']
             web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**', 'packages/contracts/schemas/api/**']
 
   skeleton:
@@ -63,6 +65,38 @@ jobs:
       - run: dotnet build apps/control-plane/DemoAgent.sln -warnaserror
       - run: dotnet test apps/control-plane/DemoAgent.sln --filter "Category!=Integration" --no-build
       - run: dotnet test apps/control-plane/DemoAgent.sln --filter "Category=Integration" --no-build
+
+  # Alertmanager and Prometheus configs checked with the official tools (task 3.7, ADR 0029). The images match the
+  # tags in infra/docker-compose.yml. Routing cases mirror docs/runbooks/alert-routing.md.
+  alerting:
+    needs: changes
+    if: needs.changes.outputs.alerting == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      AM_IMAGE: prom/alertmanager:v0.35.1
+      PROM_IMAGE: prom/prometheus:v3.13.7
+    steps:
+      - uses: actions/checkout@v4
+      - name: amtool check-config
+        run: docker run --rm -v "$PWD/infra/alertmanager:/cfg:ro" --entrypoint amtool "$AM_IMAGE" check-config /cfg/alertmanager.yml
+      - name: amtool routing table
+        run: |
+          route() {
+            docker run --rm -v "$PWD/infra/alertmanager:/cfg:ro" --entrypoint amtool "$AM_IMAGE" \
+              config routes test --config.file=/cfg/alertmanager.yml "$@"
+          }
+          route --verify.receivers=heartbeat alertname=Watchdog severity=none
+          route --verify.receivers=statuspage,oncall-page alertname=VoiceLatencyHigh severity=page \
+            status_component=live-demos status_impact=degraded_performance
+          route --verify.receivers=tenant-admins,oncall-warn alertname=LoginFailures severity=warn notify_tenant_admins=true
+          route --verify.receivers=oncall-warn alertname=ProviderCircuitOpen severity=warn
+          route --verify.receivers=oncall-warn alertname=Unlabelled
+      - name: promtool check config and rules
+        run: |
+          docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus:ro" --entrypoint promtool "$PROM_IMAGE" \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus:ro" --entrypoint promtool "$PROM_IMAGE" \
+            check rules /etc/prometheus/alerts.yml /etc/prometheus/meta-alerts.yml
 
   web:
     needs: changes
