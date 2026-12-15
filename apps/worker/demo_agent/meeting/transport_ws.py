@@ -58,6 +58,10 @@ class MeetingTransport(Protocol):
         """Spike stand-in for agent audio; the real path plays TTS into the room the stage page renders."""
         ...
 
+    async def stop_recording(self) -> None:
+        """Ask the provider to stop recording the call now."""
+        ...
+
     async def leave(self) -> None: ...
 
 
@@ -110,6 +114,7 @@ class FakeMeetingTransport:
         self._left = asyncio.Event()
         self.chat: list[str] = []
         self.spoken: list[str] = []
+        self.recording_stopped = False
         self.left = False
 
     @property
@@ -136,6 +141,9 @@ class FakeMeetingTransport:
 
     async def speak(self, text: str) -> None:
         self.spoken.append(text)
+
+    async def stop_recording(self) -> None:
+        self.recording_stopped = True
 
     async def leave(self) -> None:
         self.left = True

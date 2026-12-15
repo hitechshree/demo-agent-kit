@@ -1,4 +1,4 @@
-"""Word-level helpers for transcript text: tokens, fuzzy name match (Levenshtein <= 1)."""
+"""Word-level helpers for transcript text: tokens and agent-name matching."""
 
 from __future__ import annotations
 
@@ -6,7 +6,12 @@ import re
 from collections.abc import Sequence
 
 _WORD = re.compile(r"[\w']+", re.UNICODE)
-MIN_FUZZY_LEN = 3  # shorter tokens must match exactly: "a" is not "Eva"
+# Levenshtein <= 1 (04-worker 12.2) only for tokens and names of 4+ letters: at 3 letters it matches ordinary
+# words ("era", "eve", "aha", "ave" for Eva / Ava). Short names rely on the persona's STT spellings (aliases).
+MIN_FUZZY_LEN = 4
+COMMON_WORDS = frozenset(
+    {"even", "ever", "every", "evan", "anna", "and", "are", "era", "eve", "aha", "ave", "ova"}
+)
 
 
 def tokens(text: str) -> list[str]:
@@ -32,12 +37,12 @@ def name_forms(name: str, aliases: Sequence[str] = ()) -> tuple[str, ...]:
 
 
 def matches_name(token: str, forms: Sequence[str]) -> bool:
-    for form in forms:
-        if token == form:
-            return True
-        if min(len(token), len(form)) >= MIN_FUZZY_LEN and levenshtein(token, form) <= 1:
-            return True
-    return False
+    """Exact match with the name or an alias; one-edit fuzzy match only for long, uncommon tokens."""
+    if token in forms:
+        return True
+    if len(token) < MIN_FUZZY_LEN or token in COMMON_WORDS:
+        return False
+    return any(len(form) >= MIN_FUZZY_LEN and levenshtein(token, form) <= 1 for form in forms)
 
 
 def find_name(words: Sequence[str], forms: Sequence[str]) -> int:

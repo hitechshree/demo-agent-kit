@@ -27,6 +27,7 @@ from demo_agent.providers.llm import ChatMessage, LlmError, LlmProvider
 log = structlog.get_logger(__name__)
 
 WAKE_WINDOW_WORDS = 5
+HANDOVER_WINDOW_WORDS = 3
 FOLLOW_UP_WINDOW_S = 20.0
 MID_EXCHANGE_S = 4.0
 CLASSIFIER_TIMEOUT_S = 0.3
@@ -101,8 +102,12 @@ def is_question(text: str) -> bool:
 
 
 def is_handover(utterance: Utterance, forms: Sequence[str]) -> bool:
+    """A rep says the agent's name followed closely by an imperative ("Eva, please open reports")."""
+    if not utterance.is_rep:
+        return False
     words = tokens(utterance.text)
-    return utterance.is_rep and find_name(words, forms) >= 0 and any(w in IMPERATIVES for w in words)
+    at = find_name(words, forms)
+    return at >= 0 and any(w in IMPERATIVES for w in words[at + 1 : at + 1 + HANDOVER_WINDOW_WORDS])
 
 
 def chat_mentions(text: str, forms: Sequence[str]) -> bool:
@@ -181,7 +186,7 @@ class AddressedDecider:
             )
         except TimeoutError:
             log.info("meeting.classifier_timeout")
-        except (LlmError, ValueError) as exc:
+        except (LlmError, ValueError, TypeError, OverflowError) as exc:
             log.warning("meeting.classifier_failed", error=type(exc).__name__)
         return ClassifierResult(False, 0.0)
 
@@ -219,7 +224,10 @@ def parse_classifier_reply(text: str) -> ClassifierResult:
     data = json.loads(text[start : end + 1])
     if not isinstance(data, dict):
         raise ValueError("classifier reply is not an object")
-    confidence = float(data.get("confidence", 0.0))
+    raw = data.get("confidence")
+    confidence = float(raw) if isinstance(raw, int | float) and not isinstance(raw, bool) else 0.0
+    if confidence != confidence:  # NaN
+        confidence = 0.0
     return ClassifierResult(
         addressed=data.get("addressed") is True,
         confidence=min(max(confidence, 0.0), 1.0),

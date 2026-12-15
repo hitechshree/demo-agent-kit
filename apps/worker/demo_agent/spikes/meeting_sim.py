@@ -30,7 +30,7 @@ from demo_agent.meeting.addressed import (
     ClassifierResult,
     LlmAddressedClassifier,
 )
-from demo_agent.meeting.mode import MeetingMode, MeetingPersona, responder_from_lines
+from demo_agent.meeting.mode import PAUSED_REPLY, MeetingMode, MeetingPersona, responder_from_lines
 from demo_agent.meeting.transport_ws import (
     BotStateChange,
     ChatPost,
@@ -75,7 +75,16 @@ SCRIPT: tuple[Step, ...] = (
     Step(2, _say("Aisha", "Tom, we had that problem last quarter."), "silent", "humans talking"),
     Step(2, _say("Tom", "Yes, what did we do then?"), "silent", "question, but two humans mid-exchange"),
     Step(30, _say("Aisha", "Ava, does it export to CSV?"), "speak", "rule 1 via STT spelling alias"),
-    Step(5, _say("Tom", "So I was wondering, hey Eve, what about reports?"), "speak", "'hey <name>', fuzzy"),
+    Step(
+        5, _say("Tom", "So I was wondering, hey Ava, what about reports?"), "speak", "'hey <name>' later on"
+    ),
+    Step(4, _say("Aisha", "Aha, that's the era we're in."), "silent", "near-name words do not wake it"),
+    Step(
+        25,
+        _say("Priya", "Eva, you can go to the reports page now.", rep=True),
+        "speak",
+        "a request, not leave",
+    ),
     Step(25, _say("Priya", "Let's talk about Eva's rollout later.", rep=True), "silent", "about the agent"),
     Step(3, _say("Priya", "Eva, pause for a moment.", rep=True), "pause", "command"),
     Step(3, _say("Tom", "Eva, what's the pricing?"), "silent", "paused: only commands"),
@@ -118,70 +127,109 @@ class Row:
 
 
 class _Recorder:
-    """Wraps the fake transport and notes, per event, what meeting mode did and how long it took."""
+    """Wraps the fake transport; attributes what the agent says, posts and does to the event that caused it.
 
-    def __init__(self, inner: FakeMeetingTransport, mode_ref: list[MeetingMode]) -> None:
+    Answers run as tasks; with a virtual clock and an instant responder they finish before the next event is
+    read, so everything happens while that event's index is current.
+    """
+
+    def __init__(self, inner: FakeMeetingTransport) -> None:
         self.inner = inner
-        self._mode_ref = mode_ref
-        self.delivered: list[tuple[int, str, float]] = []  # (step index, outcome, handled ms)
+        self.current = -1
+        self.effects: list[tuple[int, str]] = []  # (step index, speak | chat | <command>)
+        self.handled_ms: dict[int, float] = {}
 
     @property
     def bot_participant_id(self) -> str:
         return self.inner.bot_participant_id
 
+    def on_event(self, event_type: str, payload: dict[str, object]) -> None:
+        if event_type == "meeting.command":
+            self.effects.append((self.current, str(payload["command"])))
+
     async def events(self) -> AsyncIterator[TransportEvent]:
-        index = 0
         async for event in self.inner.events():
-            before = self._snapshot()
+            self.current += 1
             started = time.perf_counter()
-            yield event  # resumes once meeting mode has fully handled the event
-            handled_ms = (time.perf_counter() - started) * 1000
-            self.delivered.append((index, self._outcome(before), handled_ms))
-            index += 1
-        if index < len(SCRIPT) and self.inner.left:
-            return
-
-    def _snapshot(self) -> tuple[int, int, int]:
-        mode = self._mode_ref[0]
-        return len(self.inner.spoken), len(self.inner.chat), len(mode.state.commands)
-
-    def _outcome(self, before: tuple[int, int, int]) -> str:
-        spoken, chat, commands = self._snapshot()
-        if commands > before[2]:
-            return self._mode_ref[0].state.commands[-1][0].value
-        if spoken > before[0]:
-            return "speak"
-        if chat > before[1]:
-            return "chat"
-        return "silent"
+            yield event  # resumes once meeting mode has handled the event (answers may still be running)
+            self.handled_ms[self.current] = (time.perf_counter() - started) * 1000
 
     async def send_chat(self, text: str) -> None:
+        self.effects.append((self.current, "chat"))
         await self.inner.send_chat(text)
 
     async def speak(self, text: str) -> None:
+        self.effects.append((self.current, "speak"))
         await self.inner.speak(text)
+
+    async def stop_recording(self) -> None:
+        await self.inner.stop_recording()
 
     async def leave(self) -> None:
         await self.inner.leave()
+
+    def outcome(self, index: int) -> str:
+        effects = [kind for i, kind in self.effects if i == index]
+        if index > self.current:
+            return "not_delivered"
+        commands = [k for k in effects if k not in ("speak", "chat")]
+        return commands[0] if commands else (effects[0] if effects else "silent")
 
 
 async def run_sim(classifier: AddressedClassifier, script: Sequence[Step] = SCRIPT) -> list[Row]:
     clock = VirtualClock()
     fake = FakeMeetingTransport([Scripted(s.after_s, s.event) for s in script], clock=clock)
-    mode_ref: list[MeetingMode] = []
-    transport = _Recorder(fake, mode_ref)
+    transport = _Recorder(fake)
     decider = AddressedDecider(PERSONA.name, PERSONA.aliases, classifier, clock=clock)
     replies = [f"Reply {i}." for i in range(1, 20)]
-    mode = MeetingMode(transport, PERSONA, decider, responder_from_lines(replies), clock=clock)
-    mode_ref.append(mode)
+    mode = MeetingMode(
+        transport, PERSONA, decider, responder_from_lines(replies), on_event=transport.on_event, clock=clock
+    )
     await mode.run()
-    delivered = {i: (outcome, ms) for i, outcome, ms in transport.delivered}
     rows = []
     for i, step in enumerate(script):
-        got, ms = delivered.get(i, ("not_delivered", None))
+        got = transport.outcome(i)
         speaker, text = _describe(step.event)
-        rows.append(Row(i, speaker, text, step.expect, got, got == step.expect, ms, step.why))
+        rows.append(
+            Row(i, speaker, text, step.expect, got, got == step.expect, transport.handled_ms.get(i), step.why)
+        )
     return rows
+
+
+async def command_during_answer_ms(answer_s: float = 2.0) -> float:
+    """Real time: a buyer asks, and 0.3 s into a slow answer the host says "Eva, pause".
+
+    Returns how long after the pause was delivered the agent was paused with the answer cancelled.
+    """
+    paused_at: list[float] = []
+    delivered_at: list[float] = []
+
+    class Probe(FakeMeetingTransport):
+        async def events(self) -> AsyncIterator[TransportEvent]:
+            async for event in super().events():
+                if isinstance(event, Utterance) and "pause" in event.text:
+                    delivered_at.append(time.perf_counter())
+                yield event
+
+        async def speak(self, text: str) -> None:
+            if text == PAUSED_REPLY:
+                paused_at.append(time.perf_counter())
+            await super().speak(text)
+
+    probe = Probe(
+        [
+            Scripted(0, BotStateChange(MeetingBotState.in_call)),
+            Scripted(0, _say("Tom", "Eva, how do refunds work?")),
+            Scripted(0.3, _say("Priya", "Eva, pause.", rep=True)),
+            Scripted(answer_s + 0.5, _say("Tom", "ok")),
+        ]
+    )
+    decider = AddressedDecider(PERSONA.name, PERSONA.aliases)
+    mode = MeetingMode(probe, PERSONA, decider, responder_from_lines(["Long answer."], delay_s=answer_s))
+    await mode.run()
+    if not paused_at or not delivered_at or "Long answer." in probe.spoken:
+        raise RuntimeError("pause did not cancel the answer in progress")
+    return (paused_at[0] - delivered_at[0]) * 1000
 
 
 def _describe(event: TransportEvent) -> tuple[str, str]:
@@ -192,17 +240,18 @@ def _describe(event: TransportEvent) -> tuple[str, str]:
     return "-", f"(bot state: {event.state.value})"
 
 
-def summarize(rows: Sequence[Row]) -> dict[str, object]:
+def summarize(rows: Sequence[Row], pause_during_answer_ms: float) -> dict[str, object]:
     handled = [r.handled_ms for r in rows if r.handled_ms is not None]
     commands = [r.handled_ms for r in rows if r.expect in ("pause", "resume", "stop_recording", "leave")]
-    command_ms = [m for m in commands if m is not None]
+    command_ms = [m for m in commands if m is not None] + [pause_during_answer_ms]
     return {
         "events": len(rows),
         "correct": sum(r.ok for r in rows),
         "handled_ms_p50": _r(percentile(handled, 0.5)),
         "handled_ms_max": _r(max(handled, default=None)),
-        "command_ms_max": _r(max(command_ms, default=None)),
-        "commands_within_1s": all(m < COMMAND_DEADLINE_MS for m in command_ms),
+        "pause_during_answer_ms": _r(pause_during_answer_ms),
+        "command_ms_max": _r(max(command_ms)),
+        "commands_within_1s": max(command_ms) < COMMAND_DEADLINE_MS,
     }
 
 
@@ -237,7 +286,7 @@ async def _main(argv: list[str]) -> int:
         classifier = LlmAddressedClassifier(OllamaProvider(args.ollama_url), args.llm, PERSONA.name)
     rows = await run_sim(classifier)
     print_rows(rows)
-    summary = summarize(rows)
+    summary = summarize(rows, await command_during_answer_ms())
     print(json.dumps(summary))
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out = RESULTS_DIR / f"results-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}.json"

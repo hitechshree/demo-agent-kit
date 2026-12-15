@@ -1,0 +1,224 @@
+{
+ "classifier": "scripted",
+ "summary": {
+  "events": 21,
+  "correct": 21,
+  "handled_ms_p50": 0.1,
+  "handled_ms_max": 0.2,
+  "pause_during_answer_ms": 0.2,
+  "command_ms_max": 0.2,
+  "commands_within_1s": true
+ },
+ "rows": [
+  {
+   "index": 0,
+   "speaker": "-",
+   "text": "(bot state: in_call)",
+   "expect": "chat",
+   "got": "chat",
+   "ok": true,
+   "handled_ms": 0.06009999924572185,
+   "why": "joins: disclosure posted in chat"
+  },
+  {
+   "index": 1,
+   "speaker": "Priya",
+   "text": "Thanks for joining everyone.",
+   "expect": "speak",
+   "got": "speak",
+   "ok": true,
+   "handled_ms": 0.1899999988381751,
+   "why": "host's first words: disclosure"
+  },
+  {
+   "index": 2,
+   "speaker": "Tom",
+   "text": "Happy to be here.",
+   "expect": "silent",
+   "got": "silent",
+   "ok": true,
+   "handled_ms": 0.06769999890821055,
+   "why": "people talking to each other"
+  },
+  {
+   "index": 3,
+   "speaker": "Priya",
+   "text": "Eva, can you show us the invoices page?",
+   "expect": "speak",
+   "got": "speak",
+   "ok": true,
+   "handled_ms": 0.11700000322889537,
+   "why": "rule 1: name first"
+  },
+  {
+   "index": 4,
+   "speaker": "Tom",
+   "text": "How does it handle overdue invoices?",
+   "expect": "speak",
+   "got": "speak",
+   "ok": true,
+   "handled_ms": 0.17899999875226058,
+   "why": "rule 2: follow-up question"
+  },
+  {
+   "index": 5,
+   "speaker": "Aisha",
+   "text": "Tom, we had that problem last quarter.",
+   "expect": "silent",
+   "got": "silent",
+   "ok": true,
+   "handled_ms": 0.06940000093891285,
+   "why": "humans talking"
+  },
+  {
+   "index": 6,
+   "speaker": "Tom",
+   "text": "Yes, what did we do then?",
+   "expect": "silent",
+   "got": "silent",
+   "ok": true,
+   "handled_ms": 0.04400000034365803,
+   "why": "question, but two humans mid-exchange"
+  },
+  {
+   "index": 7,
+   "speaker": "Aisha",
+   "text": "Ava, does it export to CSV?",
+   "expect": "speak",
+   "got": "speak",
+   "ok": true,
+   "handled_ms": 0.13610000314656645,
+   "why": "rule 1 via STT spelling alias"
+  },
+  {
+   "index": 8,
+   "speaker": "Tom",
+   "text": "So I was wondering, hey Ava, what about reports?",
+   "expect": "speak",
+   "got": "speak",
+   "ok": true,
+   "handled_ms": 0.11480000102892518,
+   "why": "'hey <name>' later on"
+  },
+  {
+   "index": 9,
+   "speaker": "Aisha",
+   "text": "Aha, that's the era we're in.",
+   "expect": "silent",
+   "got": "silent",
+   "ok": true,
+   "handled_ms": 0.058099998568650335,
+   "why": "near-name words do not wake it"
+  },
+  {
+   "index": 10,
+   "speaker": "Priya",
+   "text": "Eva, you can go to the reports page now.",
+   "expect": "speak",
+   "got": "speak",
+   "ok": true,
+   "handled_ms": 0.10629999815137126,
+   "why": "a request, not leave"
+  },
+  {
+   "index": 11,
+   "speaker": "Priya",
+   "text": "Let's talk about Eva's rollout later.",
+   "expect": "silent",
+   "got": "silent",
+   "ok": true,
+   "handled_ms": 0.076299998909235,
+   "why": "about the agent"
+  },
+  {
+   "index": 12,
+   "speaker": "Priya",
+   "text": "Eva, pause for a moment.",
+   "expect": "pause",
+   "got": "pause",
+   "ok": true,
+   "handled_ms": 0.06629999916185625,
+   "why": "command"
+  },
+  {
+   "index": 13,
+   "speaker": "Tom",
+   "text": "Eva, what's the pricing?",
+   "expect": "silent",
+   "got": "silent",
+   "ok": true,
+   "handled_ms": 0.08410000009462237,
+   "why": "paused: only commands"
+  },
+  {
+   "index": 14,
+   "speaker": "Priya",
+   "text": "Eva, you can continue.",
+   "expect": "resume",
+   "got": "resume",
+   "ok": true,
+   "handled_ms": 0.06680000296910293,
+   "why": "command"
+  },
+  {
+   "index": 15,
+   "speaker": "Aisha",
+   "text": "Eva, stop recording please.",
+   "expect": "stop_recording",
+   "got": "stop_recording",
+   "ok": true,
+   "handled_ms": 0.043000000005122274,
+   "why": "command, chat confirmation"
+  },
+  {
+   "index": 16,
+   "speaker": "Tom",
+   "text": "The weather is nice today.",
+   "expect": "silent",
+   "got": "silent",
+   "ok": true,
+   "handled_ms": 0.04810000245925039,
+   "why": "small talk"
+  },
+  {
+   "index": 17,
+   "speaker": "Tom",
+   "text": "(chat) @Eva can you share the docs link?",
+   "expect": "chat",
+   "got": "chat",
+   "ok": true,
+   "handled_ms": 0.10209999891230837,
+   "why": "rule 4: chat mention"
+  },
+  {
+   "index": 18,
+   "speaker": "Priya",
+   "text": "Priya here, Eva please open the reports page.",
+   "expect": "speak",
+   "got": "speak",
+   "ok": true,
+   "handled_ms": 0.10459999975864775,
+   "why": "rule 3: handover"
+  },
+  {
+   "index": 19,
+   "speaker": "Priya",
+   "text": "Thank you Eva, you can go.",
+   "expect": "leave",
+   "got": "leave",
+   "ok": true,
+   "handled_ms": null,
+   "why": "command: closing line, leave"
+  },
+  {
+   "index": 20,
+   "speaker": "Tom",
+   "text": "Eva, one more thing.",
+   "expect": "not_delivered",
+   "got": "not_delivered",
+   "ok": true,
+   "handled_ms": null,
+   "why": "bot has left"
+  }
+ ]
+}

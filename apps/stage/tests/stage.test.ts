@@ -4,11 +4,15 @@ import { describe, it } from 'node:test';
 import {
   addCaption,
   CAPTION_LINES,
+  CaptionIds,
+  livekitOrigin,
+  MAX_CAPTION_CHARS,
   DEFAULT_LIVEKIT_URL,
   parseCaptionMessage,
   parseConfig,
   shouldPlayAudio,
   stageReadyMessage,
+  urlWithoutToken,
   type Caption,
 } from '../src/stage.ts';
 
@@ -76,5 +80,31 @@ describe('room rules', () => {
     assert.equal(shouldPlayAudio(true, 'audio'), true);
     assert.equal(shouldPlayAudio(false, 'audio'), false);
     assert.equal(shouldPlayAudio(true, 'video'), false);
+  });
+});
+
+describe('helpers for the page', () => {
+  it('removes the token from the URL', () => {
+    assert.equal(urlWithoutToken(`https://x.test/stage/s1?t=${TOKEN}&captions=off#a`), '/stage/s1?captions=off#a');
+    assert.equal(urlWithoutToken(`https://x.test/stage/s1?t=${TOKEN}`), '/stage/s1');
+  });
+
+  it('derives the CSP websocket origin from the build URL only', () => {
+    assert.equal(livekitOrigin(undefined), 'ws://127.0.0.1:7880');
+    assert.equal(livekitOrigin('wss://lk.example.test/rtc?x=1'), 'wss://lk.example.test');
+    assert.throws(() => livekitOrigin('https://lk.example.test'), /ws/);
+  });
+
+  it('keeps partial captions on one line until a final one', () => {
+    const ids = new CaptionIds();
+    assert.equal(ids.next('agent', false), 'agent-0');
+    assert.equal(ids.next('agent', true), 'agent-0');
+    assert.equal(ids.next('agent', false), 'agent-1');
+    assert.equal(ids.next('other', false), 'other-0');
+  });
+
+  it('caps caption length', () => {
+    const lines = addCaption([], cap('a', 'x'.repeat(MAX_CAPTION_CHARS + 50)));
+    assert.equal(lines[0]?.text.length, MAX_CAPTION_CHARS);
   });
 });

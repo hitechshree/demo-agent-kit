@@ -20,8 +20,3 @@ def spoken_disclosure(name: str, tenant: str, recorded: bool) -> str:
         f"Hi everyone, I'm {name}, an AI assistant from {tenant}; "
         f"this call is {what}, and the details are in the chat."
     )
-
-
-def should_speak_disclosure(joined_at: float, now: float, host_has_spoken: bool) -> bool:
-    """After the host's first utterance or 10 s in the call, whichever comes first."""
-    return host_has_spoken or now - joined_at >= SPEAK_AFTER_S

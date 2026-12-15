@@ -20,9 +20,10 @@ from demo_agent.meeting.addressed import (
     parse_classifier_reply,
 )
 from demo_agent.meeting.commands import match_command
-from demo_agent.meeting.disclosure import disclosure_text, should_speak_disclosure, spoken_disclosure
+from demo_agent.meeting.disclosure import disclosure_text, spoken_disclosure
 from demo_agent.meeting.mode import (
     CLOSING_LINE,
+    NOT_RECORDING_CHAT,
     PAUSED_REPLY,
     RECORDING_STOPPED_CHAT,
     MeetingMode,
@@ -62,16 +63,29 @@ def test_tokens_and_levenshtein() -> None:
     ("token", "hit"),
     [
         ("eva", True),
-        ("eve", True),
         ("ava", True),
-        ("evan", True),
+        # one edit from a 3-letter name: ordinary words, not the agent
+        ("eve", False),
+        ("era", False),
+        ("aha", False),
+        ("ave", False),
+        ("evan", False),
+        ("even", False),
         ("ella", False),
         ("a", False),
         ("ev", False),
     ],
 )
-def test_name_match_is_fuzzy_but_not_for_short_tokens(token: str, hit: bool) -> None:
+def test_short_names_match_exactly_or_by_alias(token: str, hit: bool) -> None:
     assert matches_name(token, FORMS) is hit
+
+
+@pytest.mark.parametrize(
+    ("token", "hit"), [("priya", True), ("pria", True), ("priyah", True), ("pizza", False)]
+)
+def test_long_names_match_with_one_edit(token: str, hit: bool) -> None:
+    assert matches_name(token, name_forms("Priya")) is hit
+    assert not matches_name("every", name_forms("Evety"))  # common words never fuzzy-match
 
 
 def test_find_name_index() -> None:
@@ -84,7 +98,8 @@ def test_find_name_index() -> None:
     [
         ("Eva, pause for a moment", MeetingCommandKind.pause),
         ("Eva hold on", MeetingCommandKind.pause),
-        ("Eve, stop talking please", MeetingCommandKind.pause),
+        ("Ava, stop talking please", MeetingCommandKind.pause),
+        ("Eva, please be quiet for a bit", MeetingCommandKind.pause),
         ("Eva, you can continue", MeetingCommandKind.resume),
         ("Ava go ahead", MeetingCommandKind.resume),
         ("Eva, stop recording", MeetingCommandKind.stop_recording),
@@ -96,6 +111,15 @@ def test_find_name_index() -> None:
         ("pause the video", None),  # no name
         ("I'll pause and ask Eva later", None),  # command word before the name
         ("Eva, show the reports", None),
+        # requests that contain command words are questions, not commands
+        ("Eva, you can go to the reports page", None),
+        ("Eva, how do I leave a comment?", None),
+        ("Eva, what's the pause feature?", None),
+        ("Eva, go ahead and show invoices", None),
+        ("Eva, continue with the demo", None),
+        ("Aha, I'll leave early", None),
+        ("Eva, go ahead", MeetingCommandKind.resume),
+        ("Eva, you can leave now, thanks everyone", MeetingCommandKind.leave),
     ],
 )
 def test_match_command(text: str, kind: MeetingCommandKind | None) -> None:
@@ -109,7 +133,8 @@ def test_wake_question_and_chat_helpers() -> None:
     assert is_wake("Eva, can you show invoices?", FORMS)
     assert is_wake("so the thing is, Eva what", FORMS)  # 5th word
     assert not is_wake("so the thing is that Eva knows", FORMS)  # 6th word
-    assert is_wake("and then I said hey Eve show me", FORMS)  # "hey <name>" anywhere
+    assert is_wake("and then I said hey Ava show me", FORMS)  # "hey <name>" anywhere
+    assert not is_wake("Aha, that's the era we're in", FORMS)
     assert (
         is_question("does it export?") and is_question("How does it work") and not is_question("great demo")
     )
@@ -200,12 +225,21 @@ async def test_mid_exchange_blocks_follow_up_but_not_wake_or_handover() -> None:
     assert handover.addressed and handover.rule == "handover"
     not_rep = await d.on_utterance(utt("Tom", "I think we should let Eva open reports", clock.now + 30))
     assert not not_rep.addressed
+    far = await d.on_utterance(
+        utt("Priya", "And I hope later today Eva will be here when I go", clock.now + 60, rep=True)
+    )
+    assert not far.addressed  # imperative not right after the name
 
 
 async def test_chat_decision() -> None:
     d = decider(None, VirtualClock())
     assert (await d.on_chat(ChatPost("tom", "Tom", "@Eva link please"))).rule == "chat"
     assert not (await d.on_chat(ChatPost("tom", "Tom", "thanks all"))).addressed
+
+
+def test_parse_classifier_reply_coerces_bad_confidence() -> None:
+    for raw in ("null", "[1]", '"high"', "true", "NaN"):
+        assert parse_classifier_reply('{"addressed": true, "confidence": ' + raw + "}").confidence == 0.0
 
 
 def test_parse_classifier_reply() -> None:
@@ -240,9 +274,6 @@ def test_disclosure_texts() -> None:
     assert "recorded" not in disclosure_text("Eva", "Acme", "Acme Books", recorded=False)
     assert "transcribed and recorded" in spoken_disclosure("Eva", "Acme", True)
     assert "recorded" not in spoken_disclosure("Eva", "Acme", False)
-    assert should_speak_disclosure(0, 1, host_has_spoken=True)
-    assert should_speak_disclosure(0, 10, host_has_spoken=False)
-    assert not should_speak_disclosure(0, 9.9, host_has_spoken=False)
 
 
 # ---------------------------------------------------------------- meeting mode
@@ -278,7 +309,7 @@ async def test_mode_full_flow() -> None:
             Scripted(2, ChatPost("tom", "Tom", "@Eva link?")),  # paused: silent in chat too
             Scripted(2, utt("Priya", "Eva, resume", 0, rep=True)),
             Scripted(2, ChatPost("aisha", "Aisha", "Eva stop recording")),
-            Scripted(2, utt("Aisha", "Eva, don't record", 0)),  # already stopped: no second chat
+            Scripted(2, utt("Aisha", "Eva, don't record", 0)),  # already stopped: says so
             Scripted(2, ChatPost("tom", "Tom", "@Eva link?")),
             Scripted(2, utt("Priya", "Thank you Eva, you can go.", 0, rep=True)),
             Scripted(2, utt("Tom", "Eva, wait", 0)),  # after leave: never delivered
@@ -288,8 +319,9 @@ async def test_mode_full_flow() -> None:
     assert transport.chat[0].startswith("Hi, I'm Eva") and "recorded" in transport.chat[0]
     assert transport.spoken[0].startswith("Hi everyone, I'm Eva")  # host's first words trigger it
     assert transport.spoken[1:] == ["Answer one.", PAUSED_REPLY, CLOSING_LINE]
-    assert transport.chat[1:] == [RECORDING_STOPPED_CHAT, "Answer two."]
-    assert transport.left and mode.state.recording is False and mode.state.recording_stopped_at is not None
+    assert transport.chat[1:] == [RECORDING_STOPPED_CHAT, NOT_RECORDING_CHAT, "Answer two."]
+    assert transport.left and transport.recording_stopped
+    assert mode.state.recording is False and mode.state.recording_stopped_at is not None
     kinds = [(k, by) for k, by, _ in mode.state.commands]
     assert kinds == [
         (MeetingCommandKind.pause, MeetingCommandSource.voice),
@@ -304,13 +336,131 @@ async def test_mode_full_flow() -> None:
 
 
 async def test_mode_empty_reply_is_not_spoken_and_api_commands_apply() -> None:
-    mode, transport, _ = build([Scripted(0, utt("Tom", "Eva, hi?", 0))], replies=["  "], recorded=False)
+    mode, transport, _ = build(
+        [Scripted(0, BotStateChange(MeetingBotState.in_call)), Scripted(1, utt("Tom", "Eva, hi?", 0))],
+        replies=["  "],
+        recorded=False,
+    )
     await mode.run()
     assert transport.spoken == []
     await mode.apply_command(MeetingCommandKind.pause, MeetingCommandSource.api)
     assert mode.state.presence is Presence.paused
     await mode.apply_command(MeetingCommandKind.stop_recording, MeetingCommandSource.api)
-    assert transport.chat == []  # was not recording
+    assert transport.chat[-1] == NOT_RECORDING_CHAT and not transport.recording_stopped
+
+
+async def test_never_speaks_before_the_disclosure_is_posted() -> None:
+    mode, transport, _ = build([Scripted(0, utt("Tom", "Eva, show invoices?", 0))])
+    await mode.run()
+    assert transport.spoken == [] and transport.chat == []
+
+
+async def test_own_speech_heard_back_does_not_wake_the_agent() -> None:
+    mode, transport, _ = build(
+        [
+            Scripted(0, BotStateChange(MeetingBotState.in_call)),
+            Scripted(1, Utterance("mixed-audio", "Eva", "Hi everyone, I'm Eva, an AI assistant", 0)),
+        ]
+    )
+    await mode.run()
+    assert transport.spoken == []
+
+
+class Exploding(FakeMeetingTransport):
+    async def speak(self, text: str) -> None:
+        if text == "boom":
+            raise RuntimeError("tts failed")
+        await super().speak(text)
+
+
+async def test_a_failing_event_does_not_stop_the_loop() -> None:
+    clock = VirtualClock()
+    transport = Exploding(
+        [
+            Scripted(0, BotStateChange(MeetingBotState.in_call)),
+            Scripted(1, utt("Tom", "Eva, explode?", 0)),
+            Scripted(1, utt("Tom", "Eva, explode again?", 0)),
+            Scripted(1, utt("Priya", "Eva, stop recording", 0, rep=True)),
+        ],
+        clock=clock,
+    )
+    failing = StubClassifier(ClassifierResult(True, 0.9))
+
+    async def respond(_s: str, q: str) -> str:
+        if "again" in q:
+            raise LlmError("model down")
+        return "boom"
+
+    mode = MeetingMode(
+        transport, PERSONA, AddressedDecider("Eva", (), failing, clock=clock), respond, clock=clock
+    )
+    await asyncio.wait_for(mode.run(), timeout=5)
+    assert transport.recording_stopped  # the command after two failures was still obeyed
+
+
+async def test_a_command_cancels_the_answer_in_progress() -> None:
+    transport = FakeMeetingTransport(
+        [
+            Scripted(0, BotStateChange(MeetingBotState.in_call)),
+            Scripted(0, utt("Tom", "Eva, how do refunds work?", 0)),
+            Scripted(0.2, utt("Priya", "Eva, pause.", 0, rep=True)),
+            Scripted(0.1, utt("Tom", "Eva, are you there?", 0)),  # paused: no answer
+            Scripted(1.0, utt("Tom", "ok", 0)),
+        ]
+    )
+    mode = MeetingMode(
+        transport, PERSONA, AddressedDecider("Eva"), responder_from_lines(["Slow answer."], delay_s=0.5)
+    )
+    started = asyncio.get_running_loop().time()
+    await asyncio.wait_for(mode.run(), timeout=5)
+    assert transport.spoken == [PAUSED_REPLY]  # the slow answer was cancelled, not spoken after the pause
+    assert asyncio.get_running_loop().time() - started < 3
+    assert not mode.answering
+
+
+async def test_leave_cancels_the_answer_and_ends_the_loop() -> None:
+    transport = FakeMeetingTransport(
+        [
+            Scripted(0, BotStateChange(MeetingBotState.in_call)),
+            Scripted(0, utt("Tom", "Eva, how do refunds work?", 0)),
+            Scripted(0.1, utt("Priya", "Thank you Eva, you can go.", 0, rep=True)),
+        ]
+    )
+    mode = MeetingMode(
+        transport, PERSONA, AddressedDecider("Eva"), responder_from_lines(["Late."], delay_s=5)
+    )
+    await asyncio.wait_for(mode.run(), timeout=3)
+    assert transport.spoken == [CLOSING_LINE] and transport.left
+
+
+async def test_reply_after_pause_is_dropped_and_bot_left_state_ends_loop() -> None:
+    mode, transport, _ = build(
+        [
+            Scripted(0, BotStateChange(MeetingBotState.in_call)),
+            Scripted(1, BotStateChange(MeetingBotState.left)),
+            Scripted(1, utt("Tom", "Eva, hello?", 0)),
+        ]
+    )
+    await mode.run()
+    assert mode.state.left and transport.spoken == []
+
+
+async def test_new_request_replaces_one_still_being_answered() -> None:
+    transport = FakeMeetingTransport(
+        [
+            Scripted(0, BotStateChange(MeetingBotState.in_call)),
+            Scripted(0, utt("Tom", "Eva, first question?", 0)),
+            Scripted(0.1, utt("Aisha", "Eva, actually show reports?", 0)),
+        ]
+    )
+
+    async def echo(_speaker: str, question: str) -> str:
+        await asyncio.sleep(0.3)
+        return f"About: {question}"
+
+    mode = MeetingMode(transport, PERSONA, AddressedDecider("Eva"), echo)
+    await asyncio.wait_for(mode.run(), timeout=5)
+    assert transport.spoken == ["About: Eva, actually show reports?"]
 
 
 async def test_disclosure_spoken_after_timeout_without_host(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -348,8 +498,10 @@ async def test_fake_transport_realtime_and_leave() -> None:
 async def test_meeting_sim_script_passes_with_scripted_classifier() -> None:
     rows = await meeting_sim.run_sim(meeting_sim.ScriptedClassifier())
     assert [r.index for r in rows if not r.ok] == []
-    summary = meeting_sim.summarize(rows)
+    pause_ms = await meeting_sim.command_during_answer_ms(answer_s=0.5)
+    summary = meeting_sim.summarize(rows, pause_ms)
     assert summary["correct"] == len(meeting_sim.SCRIPT) and summary["commands_within_1s"] is True
+    assert meeting_sim.summarize(rows, 1500.0)["commands_within_1s"] is False
 
 
 async def test_meeting_sim_cli_writes_results(
