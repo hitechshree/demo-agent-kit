@@ -1,11 +1,16 @@
-"""Password login (04-worker.md section 3). Credentials stay in this module and are never logged or returned.
+"""Login (04-worker.md section 3). Credentials stay in this module and are never logged or returned.
 
-Storage-state caching in Redis and SSO script replay arrive in task 1.5.
+`sign_in`: restore the cached storage state (Redis, encrypted) and open the app; when that still shows a
+login page,
+log in with the password and save the new state. SSO script replay arrives with recorded login scripts (task
+1.9).
 """
 
 from __future__ import annotations
 
 import re
+from typing import Any, Protocol
+from uuid import UUID
 
 import structlog
 from playwright.async_api import Error as PlaywrightError
@@ -56,3 +61,47 @@ async def login(page: Page, product_map: ProductMap, credential: LoginCredential
     ):
         raise LoginFailedError("home page marker not found after login")
     log.info("login.ok")
+
+
+class StateCache(Protocol):
+    async def load(self, app_id: UUID, version: str) -> dict[str, Any] | None: ...
+
+    async def save(self, app_id: UUID, version: str, state: dict[str, Any]) -> bool: ...
+
+    async def forget(self, app_id: UUID, version: str) -> None: ...
+
+
+class SessionBrowser(Protocol):
+    async def restart_context(self, storage_state: dict[str, Any] | None = None) -> Page: ...
+
+    async def storage_state(self) -> dict[str, Any]: ...
+
+
+async def sign_in(
+    browser: SessionBrowser,
+    product_map: ProductMap,
+    credential: LoginCredential,
+    cache: StateCache | None,
+    app_id: UUID,
+    version: str,
+) -> bool:
+    """Signed in on the home page. Returns True when the cached state was enough (no password typed)."""
+    cached = await cache.load(app_id, version) if cache is not None else None
+    if cache is not None and cached is not None:
+        try:
+            page = await browser.restart_context(cached)
+            await page.goto(product_map.base_url, wait_until="load", timeout=LOGIN_TIMEOUT_MS)
+            if not await needs_login(page, product_map):
+                log.info("login.restored")
+                return True
+        except Exception as exc:  # a corrupt or rejected state: log in with the password instead
+            log.warning("login.restore_failed", reason=type(exc).__name__)
+        await cache.forget(app_id, version)
+    page = await browser.restart_context(None)
+    await login(page, product_map, credential)
+    if cache is not None:
+        try:
+            await cache.save(app_id, version, await browser.storage_state())
+        except Exception as exc:  # the session is signed in; only the next session loses the shortcut
+            log.warning("login.cache_save_failed", reason=type(exc).__name__)
+    return False

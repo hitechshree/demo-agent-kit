@@ -27,6 +27,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public const string WidgetKeyA = "pk_test_aaaaaaaaaaaaaaaaaaaaaaaa";
     public const string WidgetKeyB = "pk_test_bbbbbbbbbbbbbbbbbbbbbbbb";
     public const string OriginA = "https://www.tenant-a.test";
+    public const string WorkerKey = "integration-worker-signing-key-0123456789abcdef";
 
     // RS256 like a real IdP: Core.Api accepts asymmetric algorithms only.
     private static readonly RsaSecurityKey SigningKey = new(System.Security.Cryptography.RSA.Create(2048));
@@ -70,6 +71,7 @@ public sealed class ApiFixture : IAsyncLifetime
             web.UseSetting("SECRET_STORE_PATH", SecretPath);
             web.UseSetting("OBJECT_STORE_PATH", ObjectRoot);
             web.UseSetting("PUBLIC_BASE_URL", "https://demo.test");
+            web.UseSetting("WORKER_TOKEN_SIGNING_KEY", WorkerKey);
             web.UseSetting(DevSeeder.WidgetKeySetting, WidgetKeyA);
             web.ConfigureTestServices(services =>
             {

@@ -1,0 +1,32 @@
+using System.Text.Json;
+
+namespace DemoAgent.Core.Api.Endpoints;
+
+/// <summary>
+/// Everything a worker needs to run one session, read under the session's tenant (RLS) with the worker JWT
+/// (ADR 0015). No credential is returned: the worker reads them from the secret store by <c>credential_ref</c>.
+/// </summary>
+internal sealed record WorkerSessionContext(
+    WorkerSessionInfo Session, WorkerAppInfo App, WorkerMapInfo Map, WorkerPersonaInfo Persona, WorkerTenantInfo Tenant);
+
+internal sealed record WorkerSessionInfo(Guid Id, string Channel, string Language, string Status);
+
+internal sealed record WorkerAppInfo(
+    Guid Id, string Name, string BaseUrl, string[] UrlAllowlist, string LoginMethod, string[] LoginUrlGlobs, string HomeMarker,
+    string ResetMethod, string? ResetHookUrl, int ViewportWidth, int ViewportHeight, int ZoomPercent);
+
+internal sealed record WorkerMapInfo(
+    Guid Id, int Version, IReadOnlyList<WorkerPageInfo> Pages, IReadOnlyList<FeatureDto> Features,
+    IReadOnlyList<WorkerRuleInfo> ForbiddenRules, IReadOnlyList<WorkerPlaybookInfo> Playbooks);
+
+internal sealed record WorkerPageInfo(string PageKey, string UrlPattern, string Title, string Purpose);
+
+internal sealed record WorkerRuleInfo(Guid Id, string Kind, JsonElement Pattern);
+
+internal sealed record WorkerPlaybookInfo(Guid Id, string Intent);
+
+internal sealed record WorkerPersonaInfo(
+    Guid Id, string Name, string DisplayTitle, string[] Languages, string DefaultLanguage, string Tone, string? Greeting,
+    JsonElement? DisclosureText, string? BookingLink, int MaxMinutes, JsonElement QualificationFields, JsonElement Voice);
+
+internal sealed record WorkerTenantInfo(string Name, bool RecordingEnabled);

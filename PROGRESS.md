@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: 0.9 (bake-off running) / 1.5 next
+Current task: 0.9 (bake-off running) / 1.6 next; 1.8, 1.10, 1.11, 1.12 in parallel worktrees
 Last updated: 2026-12-15T15:15:00Z
 
 ## Environment (this machine)
@@ -32,7 +32,7 @@ Last updated: 2026-12-15T15:15:00Z
 | 1 | 1.2 Core.Api | DONE (orchestrator, worker jobs, ingestion return 503 until 1.4/1.5/1.7/1.8) | 2c16350 | 9 endpoint groups + OpenAPI with drift test; 116 unit + 89 integration tests (63 API) on local Postgres; 93.4% coverage of new code; code + security reviews applied (15 + 14 findings); ADR 0012 |
 | 1 | 1.3 Gateway | DONE (Redis limiter tested only with fakes here: SKIPPED-NEEDS-HUMAN, HUMAN-TODO 20) | ba4099a | YARP routes, JWT, widget key/Origin/CORS, 2-stage rate limits (Redis Lua + breaker fallback), /d link page; Core.Api concurrency limits + forwarded headers; 149 unit + 115 integration tests; 94.8% coverage of new code; code + security reviews applied; ADR 0013 |
 | 1 | 1.4 Orchestrator | DONE (RabbitMQ tests need Docker, Redis tested on fakeredis: SKIPPED-NEEDS-HUMAN, HUMAN-TODO 21) | 11c524b | Redis warm pool + 3 s assignment, LiveKit/worker tokens, heartbeat/completion/sweeper session status bound to the assignment record; RabbitMQ.Client messaging with dead-letter queue replaces MassTransit (owner-approved); 184 unit + 127 integration tests; 85.5% coverage of new code; code + security reviews applied (13 + 13 findings); ADR 0014 |
-| 1 | 1.5 Worker production lifecycle | TODO | | |
+| 1 | 1.5 Worker production lifecycle | DONE (RabbitMQ bus and LiveKit room only against fakes: SKIPPED-NEEDS-HUMAN, HUMAN-TODO 22) | (merge) | State machine with enforced budgets, context endpoint on Core.Api with worker JWT, encrypted login cache, reset hook with address re-check, event batching + Core.Api ingest, SessionCompleted with usage/cost/artefacts (webm recording after sign-in), recovery pieces; 509 worker unit + browser tests, 7 new Core.Api tests; 96% coverage of new worker code; code (C#, Python) + security reviews applied (9 + 18 + 8 findings); ADR 0015 |
 | 1 | 1.6 Agent brain | TODO | | |
 | 1 | 1.7 Voice production | TODO | | |
 | 1 | 1.8 Knowledge ingestion | TODO | | |

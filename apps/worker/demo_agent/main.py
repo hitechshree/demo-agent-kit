@@ -1,17 +1,40 @@
-"""Worker entry point.
+"""Worker entry point: connect, warm up, register as ready, serve one AssignSession, exit (hard rule 6).
 
-Phase 0 stub: keeps the heartbeat file fresh so compose reports the container healthy. Task 1.5 replaces
-this with the real lifecycle (connect to RabbitMQ, register in Redis, wait for AssignSession, serve one
-session, exit).
+Exit code 0 after a served (or never assigned) session, 1 on failure; compose restarts the container
+(`restart: always`) and the Orchestrator never reuses a worker id. The health file is touched by the
+heartbeat.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import signal
+import sys
+import tempfile
+from pathlib import Path
 
+import httpx
+import structlog
+
+from demo_agent.browser.runtime import BrowserRuntime, ChromiumHost
+from demo_agent.config import WorkerSettings
+from demo_agent.contracts.models import AssignSession
 from demo_agent.health import HEARTBEAT_FILE
+from demo_agent.providers.object_store import FileObjectStore, MinioObjectStore, ObjectStore
+from demo_agent.providers.secrets import FileSecretStore
+from demo_agent.session.context import SessionContext
+from demo_agent.session.costs import DEFAULT_PRICES_FILE, PriceTable, load_prices
+from demo_agent.session.lifecycle import Worker, WorkerDeps
+from demo_agent.session.live import LiveKitRunner
+from demo_agent.session.recovery import IdleTracker
+from demo_agent.session.registry import WorkerRegistry, new_worker_id
+from demo_agent.session.storage_state import StateCipher, StorageStateCache
+
+log = structlog.get_logger(__name__)
 
 HEARTBEAT_INTERVAL_S = 5.0
+DEV_ENVIRONMENTS = frozenset({"local", "dev", "test"})
 
 
 async def heartbeat_forever(
@@ -20,13 +43,109 @@ async def heartbeat_forever(
     """Touch the heartbeat file every ``interval_s`` seconds (``iterations`` bounds the loop for tests)."""
     count = 0
     while iterations is None or count < iterations:
-        await asyncio.to_thread(HEARTBEAT_FILE.touch)
+        try:
+            await asyncio.to_thread(HEARTBEAT_FILE.touch)
+        except OSError as exc:  # keep trying: the container health check reports it
+            log.warning("worker.health_file_failed", reason=type(exc).__name__)
         count += 1
         await asyncio.sleep(interval_s)
 
 
-def main() -> None:
-    asyncio.run(heartbeat_forever())
+def object_store(settings: WorkerSettings) -> ObjectStore:
+    if settings.object_store_endpoint:
+        if (
+            not settings.object_store_endpoint.startswith("https://")
+            and settings.environment not in DEV_ENVIRONMENTS
+        ):
+            raise RuntimeError("OBJECT_STORE_ENDPOINT must use https outside local, dev and test")
+        return MinioObjectStore(
+            settings.object_store_endpoint,
+            settings.object_store_key.get_secret_value(),
+            settings.object_store_secret.get_secret_value(),
+        )
+    if settings.environment not in DEV_ENVIRONMENTS:
+        raise RuntimeError("OBJECT_STORE_ENDPOINT is required outside local, dev and test")
+    return FileObjectStore(settings.object_store_path)
+
+
+def prices(settings: WorkerSettings) -> PriceTable | None:
+    path = settings.prices_file if settings.prices_file.is_file() else DEFAULT_PRICES_FILE
+    try:
+        return load_prices(path)
+    except (OSError, ValueError) as exc:
+        log.warning("prices.unavailable", reason=type(exc).__name__)
+        return None
+
+
+def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiring of real clients
+    import redis.asyncio as redis_asyncio
+
+    from demo_agent.session.bus import RabbitBus
+
+    if settings.secret_store_kind != "file":  # noqa: S105 - store kind, not a secret
+        raise RuntimeError(f"secret store {settings.secret_store_kind!r} is not available in this build")
+    if settings.environment not in DEV_ENVIRONMENTS and settings.secret_store_kind == "file":  # noqa: S105 - store kind, not a secret
+        raise RuntimeError("the plaintext file secret store is for local, dev and test only")
+    redis = redis_asyncio.from_url(settings.redis_url)
+    bus = RabbitBus(settings.rabbitmq_url.get_secret_value())
+    state_key = settings.worker_state_key.get_secret_value()
+    cipher = StateCipher(state_key) if state_key else None
+    worker_id = settings.worker_id or new_worker_id()
+
+    async def connect() -> None:
+        await bus.connect()
+        await redis.ping()
+
+    def runner(assignment: AssignSession, context: SessionContext) -> LiveKitRunner:
+        limits = assignment.limits
+        return LiveKitRunner(
+            assignment.livekit.url,
+            assignment.livekit.agent_token,
+            context.app.viewport_width,
+            context.app.viewport_height,
+            settings.video_fps_widget,
+            idle=IdleTracker(min(settings.idle_prompt_s, limits.idle_seconds), limits.idle_seconds),
+        )
+
+    http = httpx.AsyncClient(follow_redirects=False)
+    return Worker(
+        WorkerDeps(
+            bus=bus,
+            registry=WorkerRegistry(redis, worker_id, settings.region),
+            host=ChromiumHost(),
+            runtime_factory=BrowserRuntime,
+            runner_factory=runner,
+            secrets=FileSecretStore(settings.secret_store_path),
+            http=http,
+            store=object_store(settings),
+            core_api_url=settings.core_api_url,
+            connect=connect,
+            cache=StorageStateCache(redis, cipher) if cipher else None,
+            cipher=cipher,
+            prices=prices(settings),
+            record_dir=Path(tempfile.mkdtemp(prefix="demo-recording-")),
+            build_sha=settings.build_sha,
+            allow_private_hooks=settings.environment in DEV_ENVIRONMENTS,
+            closers=(http.aclose, redis.aclose),
+        )
+    )
+
+
+async def run_worker(worker: Worker) -> int:  # pragma: no cover - process wiring
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        with contextlib.suppress(NotImplementedError, RuntimeError):
+            loop.add_signal_handler(sig, worker.request_stop)
+    health = asyncio.create_task(heartbeat_forever())
+    try:
+        return await worker.run()
+    finally:
+        health.cancel()
+
+
+def main() -> None:  # pragma: no cover - process entry
+    settings = WorkerSettings()
+    sys.exit(asyncio.run(run_worker(build_worker(settings))))
 
 
 if __name__ == "__main__":
