@@ -57,8 +57,20 @@ class BriefParticipant(BaseModel):
         extra="forbid",
     )
     name: str
-    talk_time_s: Annotated[float | None, Field(ge=0.0)] = None
-    questions: list[str] | None = None
+    talk_time_s: Annotated[
+        float | None,
+        Field(
+            description="Provider-measured talk time when known, else estimated from the utterances (ADR 0035).",
+            ge=0.0,
+        ),
+    ] = None
+    questions: Annotated[
+        list[str] | None,
+        Field(description="Questions this participant asked, verbatim (heuristic in ADR 0035)."),
+    ] = None
+    email_masked: Annotated[str | None, Field(description="Masked as j***@acme.com (hard rule 12).")] = None
+    is_host: bool | None = None
+    turns: Annotated[int | None, Field(description="Number of final utterances.", ge=0)] = None
 
 
 class BriefBuyer(BaseModel):
@@ -69,7 +81,12 @@ class BriefBuyer(BaseModel):
     email_masked: str | None = None
     company: str | None = None
     role: str | None = None
-    participants: list[BriefParticipant] | None = None
+    participants: Annotated[
+        list[BriefParticipant] | None,
+        Field(
+            description="Meeting sessions only: the people on the call (code-built from meetings.participants and speaker-labelled utterances, ADR 0035)."
+        ),
+    ] = None
 
 
 class FeatureViewed(BaseModel):
@@ -87,6 +104,28 @@ class BriefQuestion(BaseModel):
     text: str
     answered: bool
     source_chunk_ids: list[str] | None = None
+
+
+class MeetingOutcome(StrEnum):
+    completed = "completed"
+    waiting_room_timeout = "waiting_room_timeout"
+    removed_by_host = "removed_by_host"
+    not_admitted = "not_admitted"
+    bot_failed = "bot_failed"
+
+
+class BriefMeeting(BaseModel):
+    """
+    Meeting sessions only (code-built from meetings.meeting_bots, ADR 0035).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    platform: str | None = None
+    outcome: Annotated[MeetingOutcome, Field(title="MeetingOutcome")]
+    admitted: bool | None = None
+    in_call_s: Annotated[float | None, Field(ge=0.0)] = None
 
 
 class BriefLinks(BaseModel):
@@ -209,6 +248,12 @@ class MeetingBotStateChanged(BaseModel):
     sent_at: AwareDatetime
     schema_version: Literal[1]
     meeting_bot_id: UUID
+    tenant_id: Annotated[
+        UUID | None,
+        Field(
+            description="The bot's tenant, so consumers can work under RLS without the ops role (ADR 0035)."
+        ),
+    ] = None
     session_id: UUID | None = None
     from_: Annotated[MeetingBotState, Field(alias="from")]
     to: MeetingBotState
@@ -806,6 +851,13 @@ class Brief(BaseModel):
     next_step: str | None = None
     open_questions: list[str] | None = None
     language: str
+    meeting: Annotated[
+        BriefMeeting | None,
+        Field(
+            description="Meeting sessions only (code-built from meetings.meeting_bots, ADR 0035).",
+            title="BriefMeeting",
+        ),
+    ] = None
     links: Annotated[BriefLinks | None, Field(title="BriefLinks")] = None
 
 

@@ -16,6 +16,7 @@ namespace DemoAgent.PostProcessing.Delivery;
 public static partial class BriefRenderer
 {
     private const int MaxListItems = 8;
+    private const int MaxParticipants = 20;
 
     private static readonly Lazy<string> Template = new(() =>
     {
@@ -40,6 +41,7 @@ public static partial class BriefRenderer
             ["score_color"] = ScoreColor(brief.LeadScore),
             ["summary"] = Enc(brief.Summary),
             ["use_case"] = Enc(brief.UseCase),
+            ["meeting"] = MeetingHtml(brief),
             ["sections"] = Sections(brief),
             ["console_url"] = Enc(SafeLink(brief.Links?.Console) ?? "#"),
         };
@@ -58,8 +60,14 @@ public static partial class BriefRenderer
             sb.Append('\n').Append(Esc(details));
         }
 
+        if (MeetingLine(brief) is { } meeting)
+        {
+            sb.Append('\n').Append(Esc(meeting));
+        }
+
         sb.Append("\n>").Append(Esc(brief.Summary).ReplaceLineEndings("\n>"));
         Bullets(sb, "Score reasons", brief.LeadScoreReasons);
+        Bullets(sb, "Participants", ParticipantLines(brief));
         Bullets(sb, "Questions", brief.Questions?.Select(q => q.Text));
         if (brief.NextStep is { Length: > 0 } next)
         {
@@ -78,7 +86,26 @@ public static partial class BriefRenderer
     {
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"AI demo brief ({appName}): {BuyerTitle(brief)}\n{BuyerDetails(brief)}\n");
-        sb.Append(CultureInfo.InvariantCulture, $"Lead score: {BriefAssembler.Wire(brief.LeadScore)}\n\n{brief.Summary}\n\nUse case: {brief.UseCase}\n");
+        sb.Append(CultureInfo.InvariantCulture, $"Lead score: {BriefAssembler.Wire(brief.LeadScore)}\n");
+        if (MeetingLine(brief) is { } meeting)
+        {
+            sb.Append(meeting).Append('\n');
+        }
+
+        sb.Append(CultureInfo.InvariantCulture, $"\n{brief.Summary}\n\nUse case: {brief.UseCase}\n");
+        if (Participants(brief) is { Count: > 0 } people)
+        {
+            sb.Append("\nParticipants:\n");
+            foreach (var person in people)
+            {
+                sb.Append("- ").Append(ParticipantLine(person)).Append('\n');
+                foreach (var q in Questions(person))
+                {
+                    sb.Append("    asked: ").Append(q).Append('\n');
+                }
+            }
+        }
+
         foreach (var (title, items) in Lists(brief))
         {
             sb.Append('\n').Append(title).Append(":\n");
@@ -111,6 +138,109 @@ public static partial class BriefRenderer
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>The meeting line and the participants with their questions (meeting briefs only, ADR 0035).</summary>
+    private static string MeetingHtml(Brief brief)
+    {
+        var sb = new StringBuilder();
+        if (MeetingLine(brief) is { } meeting)
+        {
+            sb.Append("<p style=\"margin:12px 0 0;font-size:13px;color:#3e4c59;\">").Append(Enc(meeting)).Append("</p>");
+        }
+
+        if (Participants(brief) is not { Count: > 0 } people)
+        {
+            return sb.ToString();
+        }
+
+        sb.Append("<h2 style=\"font-size:15px;margin:16px 0 6px;\">Participants</h2><ul style=\"margin:0;padding-left:20px;font-size:14px;line-height:1.5;\">");
+        foreach (var person in people)
+        {
+            sb.Append("<li>").Append(Enc(ParticipantLine(person)));
+            if (Questions(person) is { Count: > 0 } questions)
+            {
+                sb.Append("<ul style=\"margin:2px 0 4px;padding-left:18px;color:#3e4c59;\">");
+                foreach (var q in questions)
+                {
+                    sb.Append("<li>").Append(Enc(q)).Append("</li>");
+                }
+
+                sb.Append("</ul>");
+            }
+
+            sb.Append("</li>");
+        }
+
+        return sb.Append("</ul>").ToString();
+    }
+
+    /// <summary>"Meeting: Zoom, waiting room timeout, 12 min in the call"; null for widget and link briefs.</summary>
+    private static string? MeetingLine(Brief brief)
+    {
+        if (brief.Meeting is not { } meeting)
+        {
+            return null;
+        }
+
+        var parts = new List<string>();
+        if (meeting.Platform is { Length: > 0 } platform)
+        {
+            parts.Add(CultureInfo.InvariantCulture.TextInfo.ToTitleCase(platform));
+        }
+
+        parts.Add(OutcomeText(meeting.Outcome));
+        if (meeting.InCallS is { } inCall)
+        {
+            parts.Add(Duration(inCall) + " in the call");
+        }
+
+        return "Meeting: " + string.Join(", ", parts);
+    }
+
+    private static string OutcomeText(Meeting2Outcome outcome) => outcome switch
+    {
+        Meeting2Outcome.Waiting_room_timeout => "Waiting room timeout (not admitted)",
+        Meeting2Outcome.Removed_by_host => "Removed by the host",
+        Meeting2Outcome.Not_admitted => "Not admitted",
+        Meeting2Outcome.Bot_failed => "Agent could not join",
+        _ => "Completed",
+    };
+
+    private static IReadOnlyList<Participants> Participants(Brief brief) => brief.Buyer.Participants is { } people
+        ? [.. people.Take(MaxParticipants)]
+        : [];
+
+    /// <summary>"Priya Shah (host) - 3 min 20 s talk time, 5 turns, p***@acme.com".</summary>
+    private static string ParticipantLine(Participants person)
+    {
+        var details = new List<string> { Duration(person.TalkTimeS ?? 0) + " talk time" };
+        if (person.Turns is { } turns)
+        {
+            details.Add(string.Create(CultureInfo.InvariantCulture, $"{turns} {(turns == 1 ? "turn" : "turns")}"));
+        }
+
+        if (person.EmailMasked is { Length: > 0 } email)
+        {
+            details.Add(email);
+        }
+
+        return $"{person.Name}{(person.IsHost == true ? " (host)" : "")} - {string.Join(", ", details)}";
+    }
+
+    private static IReadOnlyList<string> Questions(Participants person) =>
+        [.. (person.Questions ?? []).Where(q => !string.IsNullOrWhiteSpace(q)).Take(MaxListItems)];
+
+    private static IEnumerable<string> ParticipantLines(Brief brief) =>
+        Participants(brief).Select(p => ParticipantLine(p)
+            + (Questions(p) is { Count: > 0 } q ? " - asked: " + string.Join(" | ", q) : ""));
+
+    private static string Duration(double seconds)
+    {
+        var total = (int)Math.Round(Math.Max(0, seconds), MidpointRounding.AwayFromZero);
+        return total < 60
+            ? string.Create(CultureInfo.InvariantCulture, $"{total} s")
+            : string.Create(CultureInfo.InvariantCulture, $"{total / 60} min {total % 60} s");
     }
 
     private static IEnumerable<(string Title, IReadOnlyList<string> Items)> Lists(Brief brief)

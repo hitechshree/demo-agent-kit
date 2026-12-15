@@ -18,6 +18,7 @@ namespace DemoAgent.PostProcessing;
 public static class PostProcessingSetup
 {
     public const string CompletedQueue = "session.completed.postprocessing";
+    public const string MeetingStateQueue = "meeting.state.postprocessing";
     public const string SessionsBucket = "sessions";
     public const string SlackClient = "slack";
     public const string LlmClient = "llm";
@@ -60,8 +61,11 @@ public static class PostProcessingSetup
         services.AddSingleton(sp => new RabbitMqConnection(options.RabbitMqUrl!, "postprocessing",
             sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
-        services.AddScoped<IMessageHandler<SessionCompleted>, SessionCompletedHandler>();
+        services.AddScoped<SessionCompletedHandler>();
+        services.AddScoped<IMessageHandler<SessionCompleted>>(sp => sp.GetRequiredService<SessionCompletedHandler>());
+        services.AddScoped<IMessageHandler<MeetingBotStateChanged>, MeetingEndedHandler>();
         services.AddHostedService(sp => ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionCompleted>>(sp, CompletedQueue));
+        services.AddHostedService(sp => ActivatorUtilities.CreateInstance<RabbitMqConsumer<MeetingBotStateChanged>>(sp, MeetingStateQueue));
 
         services.AddDemoAgentHealth()
             .AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: [ServiceHosting.ReadyTag])
