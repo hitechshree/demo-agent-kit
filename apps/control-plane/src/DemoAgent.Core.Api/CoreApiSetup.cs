@@ -105,6 +105,8 @@ public static class CoreApiSetup
         v1.MapLinks();
         v1.MapSessions();
         v1.MapPrivacy();
+        v1.MapIntegrations();
+        v1.MapWebhooks();
         app.MapWorkerEndpoints();
         return app;
     }

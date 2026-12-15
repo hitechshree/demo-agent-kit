@@ -18,6 +18,7 @@ public sealed class Persona
     public string? Greeting { get; init; }
     public JsonDocument? DisclosureText { get; init; }
     public string? BookingLink { get; init; }
+    public string BookingProvider { get; init; } = "link";
     public int MaxMinutes { get; init; } = 30;
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

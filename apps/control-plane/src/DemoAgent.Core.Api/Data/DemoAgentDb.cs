@@ -24,6 +24,8 @@ public sealed class DemoAgentDb(DbContextOptions<DemoAgentDb> options) : DbConte
     public DbSet<Brief> Briefs => Set<Brief>();
     public DbSet<LinkToken> LinkTokens => Set<LinkToken>();
     public DbSet<Integration> Integrations => Set<Integration>();
+    public DbSet<OAuthState> OAuthStates => Set<OAuthState>();
+    public DbSet<IntegrationDelivery> IntegrationDeliveries => Set<IntegrationDelivery>();
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
     public DbSet<UsageMonthly> UsageMonthly => Set<UsageMonthly>();
     public DbSet<KnowledgeSource> KnowledgeSources => Set<KnowledgeSource>();

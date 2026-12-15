@@ -4,6 +4,7 @@ using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Data.Entities;
 using DemoAgent.Core.Api.Services;
+using DemoAgent.Shared.Integrations;
 using DemoAgent.Shared.Tenancy;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -13,12 +14,12 @@ namespace DemoAgent.Core.Api.Endpoints;
 internal sealed record PersonaRequest(
     string Name, string DisplayTitle, string? AvatarRef, JsonElement Voice, string[]? Languages, string? DefaultLanguage,
     string? Tone, JsonElement QualificationFields, string? Greeting, JsonElement? DisclosureText, string? BookingLink,
-    int? MaxMinutes);
+    int? MaxMinutes, string? BookingProvider = null);
 
 internal sealed record PersonaResponse(
     Guid Id, string Name, string DisplayTitle, string? AvatarRef, JsonElement Voice, string[] Languages,
     string DefaultLanguage, string Tone, JsonElement QualificationFields, string? Greeting, JsonElement? DisclosureText,
-    string? BookingLink, int MaxMinutes, DateTimeOffset CreatedAt);
+    string? BookingLink, int MaxMinutes, DateTimeOffset CreatedAt, string BookingProvider);
 
 internal sealed record VoicePreviewRequest(string Text, string Language);
 
@@ -40,8 +41,14 @@ internal sealed class PersonaRequestValidator : AbstractValidator<PersonaRequest
         RuleFor(r => r.Tone).Must(t => t is null || Validation.Tones.Contains(t))
             .WithMessage("tone must be friendly_professional, formal or casual.");
         RuleFor(r => r.Greeting).MaximumLength(500);
-        RuleFor(r => r.BookingLink).Must(Validation.IsHttpUrl!).When(r => r.BookingLink is not null)
+        RuleFor(r => r.BookingProvider).Must(p => p is null || BookingProviders.All.Contains(p))
+            .WithMessage("booking_provider must be link, hubspot_meetings, calendly or google_calendar.");
+        RuleFor(r => r.BookingLink).Must(Validation.IsHttpUrl!).When(r => r.BookingLink is not null && r.BookingProvider is null or BookingProviders.Link)
             .WithMessage("booking_link must be an http(s) URL.");
+        RuleFor(r => r.BookingLink)
+            .Must((r, link) => BookingProviders.IsValidLink(r.BookingProvider!, link))
+            .When(r => r.BookingProvider is not null && r.BookingProvider != BookingProviders.Link && BookingProviders.All.Contains(r.BookingProvider))
+            .WithMessage("booking_link must be an https link of the chosen booking_provider (meetings.hubspot.com, calendly.com, calendar.app.google).");
         RuleFor(r => r.MaxMinutes).InclusiveBetween(1, 120);
     }
 }
@@ -142,6 +149,7 @@ internal static class PersonaEndpoints
             Greeting = r.Greeting,
             DisclosureText = Json.DocOrNull(r.DisclosureText),
             BookingLink = r.BookingLink,
+            BookingProvider = r.BookingProvider ?? BookingProviders.Link,
             MaxMinutes = r.MaxMinutes ?? 30,
             CreatedAt = createdAt,
         };
@@ -150,5 +158,5 @@ internal static class PersonaEndpoints
     private static PersonaResponse ToResponse(Persona p) => new(
         p.Id, p.Name, p.DisplayTitle, p.AvatarRef, Json.El(p.Voice), p.Languages, p.DefaultLanguage, p.Tone,
         Json.El(p.QualificationFields), p.Greeting, Json.ElOrNull(p.DisclosureText), p.BookingLink, p.MaxMinutes,
-        p.CreatedAt);
+        p.CreatedAt, p.BookingProvider);
 }
