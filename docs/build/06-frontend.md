@@ -50,6 +50,11 @@ Captions always on; font 16 px; contrast >= 4.5:1. All controls have aria-labels
 - No external fonts (system font stack); all assets inlined or same-origin; must render first frame within 2 s of load.
 - Plays agent audio from the LiveKit room (the provider captures page audio). Must not play any other audio.
 - Health: posts `stage_ready` to the room data channel when the first video frame renders; worker waits for it before speaking.
+- Data channel (ADR 0025), only messages from the agent participant are used: `captions` as in 1.4 (plus
+  `lk.transcription` text streams); `stage` topic, agent -> stage: `{type: "persona", name}`,
+  `{type: "presence", state: "active"|"paused"}`, `{type: "slide", deck_id, slide_index, url}` (`url` same-origin
+  only; `slide_index: -1` returns to the product). Stage -> agent on `stage`: `{type: "stage_ready", first_frame_ms}`
+  (ms since navigation start). Speaking ring follows LiveKit active-speaker events for the agent.
 
 ## 3. Admin console (`apps/admin-console`)
 

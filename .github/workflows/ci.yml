@@ -81,6 +81,34 @@ jobs:
           if [ ! -f apps/${{ matrix.app }}/package.json ]; then echo "not created yet"; exit 0; fi
           cd apps/${{ matrix.app }} && npm ci && npm run --if-present lint && npm test
 
+  stage-visual:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/stage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Screenshot baselines are per platform (ADR 0025). Until Linux baselines are committed, the first run
+      # writes them (the tests still check layout, render time and CSP) and uploads them for review.
+      - name: visual regression and render time
+        run: |
+          if [ -d e2e/__screenshots__/linux ]; then npm run e2e; else UPDATE_MISSING_SNAPSHOTS=1 npm run e2e; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage-screenshots
+          path: |
+            apps/stage/e2e/__screenshots__/
+            apps/stage/test-results/
+          if-no-files-found: ignore
+
   evals-smoke:
     needs: changes
     if: needs.changes.outputs.worker == 'true'

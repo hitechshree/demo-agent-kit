@@ -100,3 +100,64 @@ export class CaptionIds {
 export function shouldPlayAudio(isAgent: boolean, trackKind: string): boolean {
   return isAgent && trackKind === 'audio';
 }
+
+export const MAX_PERSONA_NAME_CHARS = 40;
+export type PresenceState = 'active' | 'paused';
+
+/** Commands the agent posts on the `stage` topic (agent -> stage page). ADR 0025 defines the payloads. */
+export type StageMessage =
+  | { readonly kind: 'persona'; readonly name: string }
+  | { readonly kind: 'presence'; readonly state: PresenceState }
+  | { readonly kind: 'slide'; readonly deckId: string; readonly index: number; readonly url: string }
+  | { readonly kind: 'product' };
+
+/**
+ * Slide images must be same-origin (the page CSP allows `img-src 'self'`), so a message cannot make the page
+ * load a third-party URL. Returns the absolute URL or null.
+ */
+export function sameOriginUrl(raw: string, pageOrigin: string): string | null {
+  try {
+    const url = new URL(raw, pageOrigin);
+    if (url.origin !== pageOrigin || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function parseSlide(value: Record<string, unknown>, pageOrigin: string): StageMessage | null {
+  const { deck_id: deckId, slide_index: index, url } = value;
+  if (typeof deckId !== 'string' || deckId.length === 0 || deckId.length > 64) return null;
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < -1) return null;
+  if (index === -1) return { kind: 'product' };
+  if (typeof url !== 'string') return null;
+  const href = sameOriginUrl(url, pageOrigin);
+  return href === null ? null : { kind: 'slide', deckId, index, url: href };
+}
+
+/** Parses one `stage` topic payload; null for malformed or unknown messages (they are ignored). */
+export function parseStageMessage(payload: Uint8Array, pageOrigin: string): StageMessage | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder().decode(payload));
+  } catch {
+    return null;
+  }
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  switch (record['type']) {
+    case 'persona': {
+      const name = record['name'];
+      if (typeof name !== 'string' || name.trim().length === 0) return null;
+      return { kind: 'persona', name: name.trim().slice(0, MAX_PERSONA_NAME_CHARS) };
+    }
+    case 'presence': {
+      const state = record['state'];
+      return state === 'active' || state === 'paused' ? { kind: 'presence', state } : null;
+    }
+    case 'slide':
+      return parseSlide(record, pageOrigin);
+    default:
+      return null;
+  }
+}
