@@ -14,7 +14,10 @@ public static partial class UntrustedText
 {
     public const string LinkRemoved = "[link removed]";
 
-    /// <summary>NFKC, no format characters, and every <c>&lt;</c> that starts an <c>untrusted_</c> tag escaped.</summary>
+    /// <summary>
+    /// NFKC (plus an explicit fold of fullwidth and small-form ASCII, which invariant-globalization builds do not
+    /// normalize), no format characters, and every <c>&lt;</c> that starts an <c>untrusted_</c> tag escaped.
+    /// </summary>
     public static string Neutralize(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -22,7 +25,7 @@ public static partial class UntrustedText
         var sb = new StringBuilder(normalized.Length);
         foreach (var c in normalized.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format))
         {
-            sb.Append(c);
+            sb.Append(Fold(c));
         }
 
         return TagLike().Replace(sb.ToString(), "&lt;");
@@ -41,6 +44,15 @@ public static partial class UntrustedText
         withoutLinks = BareDomain().Replace(withoutLinks, m => m.Groups["path"].Length > 0 ? LinkRemoved : m.Value);
         return BareDomain().Replace(PiiMask.Text(withoutLinks), m => m.Value.Replace(".", "[.]", StringComparison.Ordinal));
     }
+
+    private static char Fold(char c) => c switch
+    {
+        >= '\uFF01' and <= '\uFF5E' => (char)(c - 0xFEE0),
+        '\uFE64' => '<',
+        '\uFE65' => '>',
+        '\u3000' => ' ',
+        _ => c,
+    };
 
     [GeneratedRegex(@"<(?=\s*/?\s*untrusted_)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 200)]
     private static partial Regex TagLike();
