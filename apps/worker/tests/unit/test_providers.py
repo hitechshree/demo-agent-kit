@@ -27,6 +27,7 @@ from demo_agent.providers.secrets import (
     FileSecretStore,
     LoginCredential,
     SecretNotFoundError,
+    build_secret_store,
 )
 from demo_agent.tools import registry
 
@@ -151,6 +152,23 @@ async def test_fake_secret_store() -> None:
     assert (await store.get_login("a")).password == "p"
     with pytest.raises(SecretNotFoundError):
         await store.get_login("b")
+
+
+@pytest.mark.parametrize("environment", ["local", "dev", "test"])
+def test_secret_store_kind_file_in_dev_environments(tmp_path: Path, environment: str) -> None:
+    assert isinstance(build_secret_store("file", tmp_path / "v.json", environment), FileSecretStore)
+
+
+def test_secret_store_refuses_plaintext_file_store_outside_dev(tmp_path: Path) -> None:
+    for environment in ("staging", "prod", ""):
+        with pytest.raises(RuntimeError, match="local, dev and test only"):
+            build_secret_store("file", tmp_path / "v.json", environment)
+
+
+@pytest.mark.parametrize("kind", ["azure_kv", "aws_sm"])
+def test_secret_store_vault_kinds_fail_loudly_instead_of_falling_back(tmp_path: Path, kind: str) -> None:
+    with pytest.raises(RuntimeError, match="not available"):
+        build_secret_store(kind, tmp_path / "v.json", "local")
 
 
 def test_registry_filters_by_channel() -> None:

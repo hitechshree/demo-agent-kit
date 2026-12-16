@@ -53,3 +53,19 @@ class FakeSecretStore:
             return self.logins[credential_ref]
         except KeyError:
             raise SecretNotFoundError(f"login credential not found: {credential_ref}") from None
+
+
+DEV_ENVIRONMENTS = frozenset({"local", "dev", "test"})
+
+
+def build_secret_store(kind: str, path: Path, environment: str) -> SecretStore:
+    """The adapter selected by `SECRET_STORE_KIND` (07-infra-config.md section 2).
+
+    Only `file` exists in this build; vault kinds (`azure_kv`, `aws_sm`) fail loudly instead of falling back,
+    and the plaintext file store is refused outside local, dev and test (as the control plane does).
+    """
+    if kind != "file":
+        raise RuntimeError(f"secret store {kind!r} is not available in this build")
+    if environment not in DEV_ENVIRONMENTS:
+        raise RuntimeError("the plaintext file secret store is for local, dev and test only")
+    return FileSecretStore(path)
