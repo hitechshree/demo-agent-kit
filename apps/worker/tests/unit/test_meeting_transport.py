@@ -248,7 +248,10 @@ async def test_ws_transport_reconnects_and_delivers_queued_actions() -> None:
         await ws.send_str(TRANSCRIPT)
         await _drain(ws, provider, until="leave")
 
-    async with FakeProvider([first, second]) as provider:
+    async def third(ws: web.WebSocketResponse, provider: FakeProvider) -> None:
+        await _drain(ws, provider, until="leave")
+
+    async with FakeProvider([first, second, third]) as provider:
         transport = WsMeetingTransport(provider.url, TOKEN, "bot", backoff_s=(0.01,))
         got: list[Any] = []
         async for event in transport.events():

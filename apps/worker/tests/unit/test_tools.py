@@ -72,8 +72,10 @@ async def run(disp: d.ToolDispatcher, name: str, **args: Any) -> c.ToolResult:
     return await disp.execute(ToolCall(id="1", name=name, arguments=args))
 
 
-def test_every_non_meeting_tool_has_a_handler() -> None:
-    assert set(d.HANDLERS) == NON_MEETING
+def test_every_tool_but_present_slides_has_a_handler() -> None:
+    # present_slides is task 2.4's handler, plugged in at the HOOK in tools/dispatcher.py (ADR 0038)
+    meeting = {"send_meeting_chat", "set_presence", "switch_output", "leave_meeting"}
+    assert set(d.HANDLERS) == NON_MEETING | meeting
 
 
 @pytest.mark.parametrize(
