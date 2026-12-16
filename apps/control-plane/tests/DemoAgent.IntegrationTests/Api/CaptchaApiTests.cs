@@ -55,7 +55,10 @@ public sealed class CaptchaApiTests(ApiFixture api)
             await CloseOpenSessionsAsync();
         }
 
-        await ApiAssert.Problem(await plain.PostJson("/v1/sessions", Anonymous), HttpStatusCode.TooManyRequests, "captcha_required");
+        var challenge = await ApiAssert.Problem(await plain.PostJson("/v1/sessions", Anonymous), HttpStatusCode.TooManyRequests,
+            "captcha_required");
+        Assert.Equal("fake", challenge.GetProperty("captcha").GetProperty("provider").GetString());
+        Assert.Equal(FakeCaptchaVerifier.FakeSiteKey, challenge.GetProperty("captcha").GetProperty("site_key").GetString());
         await ApiAssert.Problem(await Widget(app.CreateClient(), "wrong-token").PostJson("/v1/sessions", Anonymous),
             HttpStatusCode.TooManyRequests, "captcha_required");
         await ApiAssert.Ok(await Widget(app.CreateClient(), FakeCaptchaVerifier.PassToken).PostJson("/v1/sessions", Anonymous),

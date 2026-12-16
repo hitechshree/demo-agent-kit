@@ -278,7 +278,14 @@ internal static partial class SessionCreateEndpoint
         if (!await captcha.PassesAsync(recent, token, ct).ConfigureAwait(false))
         {
             throw new ApiException(ErrorCodes.CaptchaRequired, StatusCodes.Status429TooManyRequests, "CAPTCHA required",
-                "Several demos were started from this network in the last hour; complete the challenge to continue.");
+                "Several demos were started from this network in the last hour; complete the challenge to continue.")
+            {
+                // The widget renders this challenge and retries with X-Captcha-Token (ADR 0045). Site keys are public.
+                Extensions = new Dictionary<string, object?>
+                {
+                    ["captcha"] = new Dictionary<string, string?> { ["provider"] = captcha.Provider, ["site_key"] = captcha.SiteKey },
+                },
+            };
         }
     }
 

@@ -114,7 +114,8 @@ internal static class KnowledgeSourceEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> IngestAsync(Guid id, DemoAgentDb db, IIngestionQueue queue, CancellationToken ct)
+    private static async Task<IResult> IngestAsync(Guid id, HttpContext http, DemoAgentDb db, IIngestionQueue queue,
+        CancellationToken ct)
     {
         var source = await FindAsync(db, id, ct).ConfigureAwait(false);
         // Mark it pending first (atomic against a running ingestion), then enqueue; jobs are idempotent per source.
@@ -137,6 +138,10 @@ internal static class KnowledgeSourceEndpoints
             throw;
         }
 
+        // The status claim above is a bulk update the audit interceptor cannot see; record the admin action explicitly.
+        await http.AuditAsync(db, source.TenantId, "knowledge_source.ingest", "knowledge_source", id, null, null, ct)
+            .ConfigureAwait(false);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
         return Results.Accepted($"/v1/knowledge-sources/{id}", ToResponse(await FindAsync(db, id, ct).ConfigureAwait(false)));
     }
 

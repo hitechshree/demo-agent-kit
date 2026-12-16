@@ -221,14 +221,15 @@ internal static class MapEndpoints
                     {
                         throw ApiException.Conflict("The map changed since it was read; reload and retry.");
                     }
+
+                    var tracked = db.ProductMaps.Local.FirstOrDefault(m => m.Id == map.Id) ?? db.ProductMaps.Attach(locked).Entity;
+                    var notes = db.Entry(tracked).Property(m => m.Notes);
+                    notes.OriginalValue = locked.Notes;
+                    notes.CurrentValue = body.Notes;
+                    notes.IsModified = !string.Equals(locked.Notes, body.Notes, StringComparison.Ordinal);
                 }
 
-                await db.MapPages.Where(p => p.MapId == map.Id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
-                await db.Features.Where(f => f.MapId == map.Id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
-                await db.ProductMaps.Where(m => m.Id == map.Id)
-                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.Notes, body.Notes), ct).ConfigureAwait(false);
-                db.MapPages.AddRange(body.Pages.Select(p => ToPage(map, p)));
-                db.Features.AddRange(body.Features.Select(f => ToFeature(map, f)));
+                await MergeContentAsync(db, map, body, ct).ConfigureAwait(false);
                 await db.SaveChangesAsync(ct).ConfigureAwait(false);
                 await tx.CommitAsync(ct).ConfigureAwait(false);
             }
@@ -236,17 +237,56 @@ internal static class MapEndpoints
         db.ChangeTracker.Clear();
     }
 
-    private static MapPage ToPage(ProductMap map, MapPageDto p) => new()
+    /// <summary>
+    /// Pages are matched by page_key and features by name: matches are updated in place, new ones added, the rest
+    /// removed. Tracked changes (not bulk deletes) let the audit interceptor summarise them (ADR 0045), and no insert can
+    /// collide with a row deleted in the same save on the (map_id, page_key) or (map_id, name) unique keys.
+    /// </summary>
+    private static async Task MergeContentAsync(DemoAgentDb db, ProductMap map, MapRequest body, CancellationToken ct)
     {
-        Id = Guid.CreateVersion7(), TenantId = map.TenantId, MapId = map.Id, PageKey = p.PageKey, UrlPattern = p.UrlPattern,
+        var pages = await db.MapPages.Where(p => p.MapId == map.Id).ToDictionaryAsync(p => p.PageKey, StringComparer.Ordinal, ct)
+            .ConfigureAwait(false);
+        foreach (var dto in body.Pages)
+        {
+            if (pages.Remove(dto.PageKey, out var existing))
+            {
+                db.Entry(existing).CurrentValues.SetValues(ToPage(map, dto, existing.Id));
+            }
+            else
+            {
+                db.MapPages.Add(ToPage(map, dto, Guid.CreateVersion7()));
+            }
+        }
+
+        db.MapPages.RemoveRange(pages.Values);
+        var features = await db.Features.Where(f => f.MapId == map.Id).ToDictionaryAsync(f => f.Name, StringComparer.Ordinal, ct)
+            .ConfigureAwait(false);
+        foreach (var dto in body.Features)
+        {
+            if (features.Remove(dto.Name, out var existing))
+            {
+                db.Entry(existing).CurrentValues.SetValues(ToFeature(map, dto, existing.Id));
+            }
+            else
+            {
+                db.Features.Add(ToFeature(map, dto, Guid.CreateVersion7()));
+            }
+        }
+
+        db.Features.RemoveRange(features.Values);
+    }
+
+    private static MapPage ToPage(ProductMap map, MapPageDto p, Guid id) => new()
+    {
+        Id = id, TenantId = map.TenantId, MapId = map.Id, PageKey = p.PageKey, UrlPattern = p.UrlPattern,
         Title = p.Title, Purpose = p.Purpose, ScreenshotRef = p.ScreenshotRef,
         ReachSteps = p.ReachSteps is { } r ? Json.Doc(r) : JsonDocument.Parse("[]"),
         KeyElements = p.KeyElements is { } k ? Json.Doc(k) : JsonDocument.Parse("[]"),
     };
 
-    private static Feature ToFeature(ProductMap map, FeatureDto f) => new()
+    private static Feature ToFeature(ProductMap map, FeatureDto f, Guid id) => new()
     {
-        Id = Guid.CreateVersion7(), TenantId = map.TenantId, MapId = map.Id, Name = f.Name, Description = f.Description,
+        Id = id, TenantId = map.TenantId, MapId = map.Id, Name = f.Name, Description = f.Description,
         TalkingPoints = f.TalkingPoints ?? [], PageKeys = f.PageKeys, Audiences = f.Audiences ?? [], Priority = f.Priority ?? 3,
     };
 

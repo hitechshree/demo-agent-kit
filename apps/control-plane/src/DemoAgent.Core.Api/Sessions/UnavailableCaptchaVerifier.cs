@@ -6,5 +6,9 @@ namespace DemoAgent.Core.Api.Sessions;
 /// </summary>
 public sealed class UnavailableCaptchaVerifier : ICaptchaVerifier
 {
+    public string Provider => "none";
+
+    public string? SiteKey => null;
+
     public Task<bool> VerifyAsync(string token, CancellationToken ct) => Task.FromResult(false);
 }
