@@ -32,7 +32,7 @@
 | `POSTGRES_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_app;Password=...` | services only |
 | `POSTGRES_MIGRATOR_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_migrator;Password=...` | Core.Api `migrate` only (schema owner) |
 | `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator, Meetings (webhook tenant lookup, due-join/waiting-room sweeps, 24 h meeting URL deletion; ADR 0024) |
-| `REDIS_URL` | `redis://redis:6379/0` | required by the Gateway outside local/dev/test (shared rate limits); `rediss://` for TLS |
+| `REDIS_URL` | `redis://redis:6379/0` | required by the Gateway (shared rate limits) and Core.Api (egress allowlists, ADR 0044) outside local/dev/test; `rediss://` for TLS. Each service should use its own Redis ACL user (`redisAcl` in the Helm values) |
 | `RABBITMQ_URL` | `amqp://guest:guest@rabbitmq:5672/` | |
 | `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | |
 | `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
@@ -89,6 +89,8 @@
 | --- | --- | --- |
 | `WORKER_ID` | random per process (`w-<16 hex>`) | leave unset: a restarted container must not reuse an id (ADR 0014) |
 | `BUILD_SHA` | `dev` | reported in `WorkerHeartbeat` |
+| `EGRESS_PROXY_URL` | empty | Egress proxy for Chromium (ADR 0044), e.g. `http://egress-proxy.demoagent-system.svc.cluster.local:3128`. The browser authenticates as `<session_id>` with the `egress_proxy_token` from `AssignSession`. Required outside local/dev/test (session start fails with `EGRESS_PROXY_REQUIRED`); empty = direct (local dev) |
+| `BROWSER_BLOCK_PRIVATE_NETWORKS` | empty (= on outside local/dev/test) | Request-route guard refusing hosts that are or resolve to private, loopback, link-local, CGNAT or ULA addresses (`guardrail.blocked`, rule `private_address`); `false` for dev clusters whose fixture app is in-cluster |
 | `MODE` | `session` | session, explore |
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
 | `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
@@ -124,7 +126,8 @@
   limits 3 CPU / 6 Gi; `/dev/shm` emptyDir medium Memory 1 Gi; runAsNonRoot; readOnlyRootFilesystem except `/tmp`.
 - NetworkPolicy for workers: egress only to DNS, LiveKit, Core.Api/Gateway, RabbitMQ, Redis, object store, model/voice
   provider domains (via egress gateway with FQDN allowlist), and tenant app domains (dynamic: worker uses an egress proxy
-  that enforces the session's allowlist; proxy gets allowlist from AssignSession).
+  that enforces the session's allowlist; the Orchestrator writes it to Redis at assignment and Core.Api on every app
+  allowlist change, ADR 0044). Workers' Redis user has no access to `egress:*` (Redis ACL, `redisAcl` in the values).
 - Control plane: HPA on CPU 70%; PodDisruptionBudgets; Postgres managed (Azure Flexible Server / RDS) with PITR.
 - Regions: separate clusters per region (`in`, `eu`, `us`); tenant `region` pins data and workers.
 - Secrets via CSI secrets store driver. No secrets in Helm values.

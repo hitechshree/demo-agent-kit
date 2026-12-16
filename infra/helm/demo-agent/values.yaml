@@ -178,6 +178,8 @@ worker:
   env:
     MODE: session
     VOICE_PIPELINE: cascaded
+    # Second layer behind the egress proxy: the browser refuses hosts resolving to private addresses (ADR 0044).
+    BROWSER_BLOCK_PRIVATE_NETWORKS: "true"
     MAX_TOOL_STEPS: "8"
     SESSION_MAX_MINUTES_DEFAULT: "30"
   keda:
@@ -228,6 +230,33 @@ egressProxy:
     - fe80::/10
     - ::1/128
 
+# Redis ACL users (ADR 0044). Rendered as the ConfigMap `redis-acl` (rules only, NO passwords) for the platform team
+# to apply on the managed Redis (ACL SETUSER / users.acl); each service's REDIS_URL then carries its own user, e.g.
+# rediss://worker:<password>@host:6380/0. The `egress:` prefix is owned by the control plane: workers have no access
+# to it, so a worker can neither read nor write any session's egress grant. Redis ACLs cannot scope a key to one
+# worker id; the per-session boundary is the egress grant itself (written only by the Orchestrator).
+redisAcl:
+  enabled: true
+  users:
+    worker:          # heartbeat, ready set, encrypted login cache
+      keys: ["worker:*", "workers:ready:*", "storage:*"]
+      commands: "+@read +@write +@connection -@dangerous -@admin -@scripting -@pubsub"
+    orchestrator:    # worker pool, assignments, session egress grants
+      keys: ["worker:*", "workers:ready:*", "orchestrator:*", "egress:session:*"]
+      commands: "+@read +@write +@connection +@transaction -@dangerous -@admin"
+    core-api:        # current app allowlists
+      keys: ["egress:app:*"]
+      commands: "+@read +@write +@connection +@transaction -@dangerous -@admin"
+    gateway:         # rate limits
+      keys: ["rl:*"]
+      commands: "+@read +@write +@connection +@transaction +@scripting -@dangerous -@admin"
+    meetings:        # webhook de-duplication
+      keys: ["meetings:hook:*"]
+      commands: "+@read +@write +@connection -@dangerous -@admin"
+    egress-proxy:    # read-only: the allowlist helper
+      keys: ["egress:*"]
+      commands: "-@all +hmget +hget +ping +select +auth +hello"
+
 # Managed / external dependencies the NetworkPolicies open by CIDR (no in-cluster pods for these in prod).
 externalServices:
   postgres: {cidrs: [10.30.1.0/24], ports: [{port: 5432, protocol: TCP}]}
@@ -266,15 +295,15 @@ secretStore:
         POSTGRES_CONNECTION: core-api-postgres-connection
         POSTGRES_MIGRATOR_CONNECTION: core-api-postgres-migrator-connection
         POSTGRES_OPS_CONNECTION: core-api-postgres-ops-connection
-        REDIS_URL: redis-url
+        REDIS_URL: redis-url-core-api        # ACL user `core-api` (redisAcl)
         RABBITMQ_URL: rabbitmq-url
         IP_HASH_KEY: ip-hash-key
         ORCHESTRATOR_API_TOKEN: orchestrator-api-token
         WORKER_TOKEN_SIGNING_KEY: worker-token-signing-key
       demoagent-worker:
         RABBITMQ_URL: rabbitmq-url
-        REDIS_URL: redis-url
+        REDIS_URL: redis-url-worker          # ACL user `worker` (redisAcl)
         LIVEKIT_API_KEY: livekit-api-key
         LIVEKIT_API_SECRET: livekit-api-secret
       demoagent-egress-proxy:
-        REDIS_URL: redis-url
+        REDIS_URL: redis-url-egress-proxy    # ACL user `egress-proxy` (redisAcl), read-only
