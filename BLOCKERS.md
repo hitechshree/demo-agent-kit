@@ -102,8 +102,9 @@
   now read-write.
 - 1.7: keep the Sarvam registry entries in `session/live_factory.py` when merging the Sarvam work;
   `test_abuse_gets_one_warning...` is slow (~10.8 s of waits against a 10 s limit) and may flake on a loaded machine.
-- Machine note: under load, admin-console unit tests with coverage hit the 5 s test timeout once (3 specs); they pass
-  on an idle machine and without coverage.
+- Machine note: under load, admin-console unit tests with coverage hit the 5 s test timeout in 3 specs (sessions list,
+  knowledge, personas full-page flows) in several runs; since a72ff9c those 3 specs have a 15 s timeout. If they still
+  flake, look at what makes those flows slow under coverage.
 
 ## B-014 Ops role reachable only from the widget-key resolver (open, follow-up from the security review)
 - Seen: 2026-12-16, read-only security review of main c51f0c9 (MEDIUM 5).

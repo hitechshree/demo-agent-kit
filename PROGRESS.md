@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 4 done (1.7, 2.4); paused worktrees in .worktrees/ to be resumed
+Current task: merge batch 5 done (Sarvam control-plane adapters); paused worktrees in .worktrees/ to be resumed
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -42,6 +42,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 1 | 1.12 Admin console v0 | DONE (compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 29) | d695922 | Angular app with OIDC sign-in, sessions, live, apps map editor, knowledge, personas; 72 unit tests + Playwright E2E (IdP/API faked); ADR 0020 |
 | 1 | 1.13 Observability | DONE (Grafana/Prometheus run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 25) | a941cdc | session metrics from events, worker metrics, cost per component; Grafana dashboards 1-4, 7 Prometheus alert rules, metrics catalogue; ADR 0022 |
 | 1 | 1.14 Evals | DONE (live nightly SKIPPED-NEEDS-HUMAN, HUMAN-TODO 30) | 6b3bd4a | evals/runner with smoke/nightly scenario sets, fake providers, baseline + nightly workflow; 55 runner unit tests; ADR 0023 |
+| 1 | Sarvam control-plane adapters (user request) | DONE (live smoke tests passed with the user's key; per-tenant page cap and Sarvam data-use policy open, HUMAN-TODO 42) | e7d9e19 | Sarvam Document AI parser for scans, images and non-Latin PDFs (DOC_PARSER_PROVIDER=sarvam, routing with local fallback, per-file and monthly per-tenant page caps), Sarvam embeddings (embeddinggemma-2, EMBEDDING_DIM=768), Sarvam brief LLM, Polly transient retries; usage column core.usage_monthly.doc_parse_pages (renumbered to migration 0007_doc_parse_usage, EF 20261216130000_DocParseUsage at merge); ADR 0037 |
 | 1 | Exit: 20 internal testers | TODO | | human |
 | 2 | 2.1 Meetings schema and service | DONE (Recall.ai real calls SKIPPED-NEEDS-HUMAN, HUMAN-TODO 33) | ddc19dc | meetings schema (renumbered to migration 0004_meetings at merge), bot service with state machine, Recall/fake transports, signed webhook + dedupe, Quartz one-shot scheduling; ADR 0024 |
 | 2 | 2.2 Stage page | DONE (Linux baselines + real render SKIPPED-NEEDS-HUMAN, HUMAN-TODO 24) | 5639b7a | persona overlay, slide mode, paused pill; 22 unit + 5 Playwright E2E on Windows; render to stage_ready 238-418 ms (harness, no livekit-client); ADR 0025 |
@@ -80,7 +81,12 @@ renumbered to 0005_explore_jobs (EF 20261216100000_ExploreJobs). Merge batch 4 (
 tests count core.jobs), ca83e69 (slides test mypy), 9102893 (admin-console PersonaRequest meeting_slides). After batch 4
 on main: `make lint` and `make test` pass (worker 943 + 1 skipped, evals 55, C# unit 653, fixture 31, widget 91,
 stage 26, admin console 72); C# integration incl. migration up/down 185/185 on local Postgres 5433.
-Still paused: worktrees in .worktrees/ (task-2.3, 2.5, 3.2, 3.3, 3.4, 3.5, sarvam-worker, sarvam-cp, fu-hardening,
+Merge batch 5 (2026-12-16): Sarvam control-plane adapters (e7d9e19, branch phase1/task-sarvam-control-plane); SQL
+renumbered to 0007_doc_parse_usage (EF 20261216130000_DocParseUsage after Slides, designer = snapshot); a72ff9c gives
+three slow admin-console specs a 15 s timeout. After batch 5: `make lint` and `make test` pass (worker 943 + 1 skipped,
+evals 55, C# unit 732, fixture 31, widget 91, stage 26, admin console 72); C# integration incl. migration up/down
+188/188 (the Meetings* tests the branch saw fail during the Postgres shutdown pass). Live tests not run in the merge.
+Still paused: worktrees in .worktrees/ (task-2.3, 2.5, 3.2, 3.3, 3.4, 3.5, sarvam-worker, fu-hardening,
 fu-tenant-admin, fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 

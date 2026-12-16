@@ -192,3 +192,11 @@
 41. **Ops role isolation (security review of main c51f0c9, MEDIUM 5)**: in the deployment config (Helm secrets), check
     the ops role used for the `tenants.widget_key` lookup has its own connection string, reachable only by the
     widget-key resolver and not shared with the app role (BLOCKERS B-014).
+42. **Sarvam control-plane adapters (ADR 0037)**:
+    - Decide whether the Sarvam document page cap stays one value for all tenants (`SARVAM_DOC_MONTHLY_PAGE_CAP`,
+      default 1000 pages per tenant per month, about ₹0.50 per page) or needs a per-tenant override (e.g. on
+      `core.tenants`).
+    - Before sending real customer documents to Sarvam (`DOC_PARSER_PROVIDER=sarvam`), check Sarvam's data-use and
+      training policy for uploaded documents (it keeps documents for 8 days; the training policy was not confirmed).
+    - Before switching embeddings to Sarvam (`EMBEDDING_MODEL=sarvam/embeddinggemma-2`), set `EMBEDDING_DIM=768` for the
+      worker, Core.Api and Ingestion together and re-ingest every knowledge source.
