@@ -109,6 +109,8 @@ class ToolDispatcher:
                 "error_code": result.error_code.value if result.error_code else None,
                 "page_changed": result.page_changed,
                 "new_url": result.new_url,
+                # Lifted into the event's `latency_ms` by the session event sink (tool_duration_ms, ADR 0022).
+                "latency_ms": max(0, (time.monotonic_ns() - started) // 1_000_000),
             },
         )
         return result

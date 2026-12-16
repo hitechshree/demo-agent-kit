@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/render_deck",
+  "title": "RenderDeck",
+  "description": "Core.Api -> Ingestion (queue slides.render): render one uploaded slide deck (PDF or PPTX) to 1280x720 PNG slides with text and notes. tenant_id comes from the admin's validated JWT.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "tenant_id",
+    "deck_id"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "deck_id"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "deck_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

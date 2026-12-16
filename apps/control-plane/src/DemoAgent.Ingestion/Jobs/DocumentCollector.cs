@@ -9,8 +9,10 @@ namespace DemoAgent.Ingestion.Jobs;
 
 /// <summary>Reads the documents of a source: crawls a website, reads a sitemap, or parses an uploaded file.</summary>
 internal sealed class DocumentCollector(SiteCrawler crawler, SitemapReader sitemaps, IObjectStore objects, UrlPolicy urls,
-    IngestionLimits limits)
+    IngestionLimits limits, IDocumentParser? parser = null)
 {
+    private readonly IDocumentParser _parser = parser ?? new LocalDocumentParser();
+
     public async Task<CrawlResult> CollectAsync(SourceRecord source, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -72,8 +74,8 @@ internal sealed class DocumentCollector(SiteCrawler crawler, SitemapReader sitem
             bytes = buffer.ToArray();
         }
 
-        // Synchronous parsers run off the consumer thread; cancellation is checked between pages and paragraphs.
-        return await Task.Run(() => DocumentParser.Parse(format, bytes, new Uri(source.Uri, UriKind.Relative), source.Title, ct), ct)
+        // Local parsers run off the consumer thread; scans and images may go to Sarvam (ADR 0037).
+        return await _parser.ParseAsync(new DocumentInput(source.TenantId, format, bytes, source.Uri, source.Title), ct)
             .ConfigureAwait(false);
     }
 }

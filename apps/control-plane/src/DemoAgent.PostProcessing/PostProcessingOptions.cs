@@ -10,7 +10,7 @@ public sealed class PostProcessingOptions
     [ConfigurationKeyName("RABBITMQ_URL")]
     public string? RabbitMqUrl { get; set; }
 
-    /// <summary><c>provider/model-id</c>; PostProcessing supports <c>ollama/</c> and <c>openai/</c>.</summary>
+    /// <summary><c>provider/model-id</c>; PostProcessing supports <c>ollama/</c>, <c>openai/</c> and <c>sarvam/</c>.</summary>
     [ConfigurationKeyName("LLM_STRONG_MODEL")]
     public string StrongModel { get; set; } = "ollama/qwen3:8b";
 
@@ -19,6 +19,17 @@ public sealed class PostProcessingOptions
 
     [ConfigurationKeyName("OPENAI_API_KEY")]
     public string? OpenAiApiKey { get; set; }
+
+    /// <summary>Sarvam AI key for <c>LLM_STRONG_MODEL=sarvam/...</c> (ADR 0037); never logged.</summary>
+    [ConfigurationKeyName("SARVAM_API_KEY")]
+    public string? SarvamApiKey { get; set; }
+
+    [ConfigurationKeyName("SARVAM_BASE_URL")]
+    public string SarvamBaseUrl { get; set; } = DemoAgent.Shared.Sarvam.SarvamApi.DefaultBaseUrl;
+
+    /// <summary>Retries of a transient model failure (Polly); each attempt is bounded by BRIEF_LLM_TIMEOUT_SECONDS.</summary>
+    [ConfigurationKeyName("BRIEF_LLM_MAX_RETRIES")]
+    public int LlmMaxRetries { get; set; } = 2;
 
     [ConfigurationKeyName("BRIEF_LLM_TIMEOUT_SECONDS")]
     public int LlmTimeoutSeconds { get; set; } = 60;

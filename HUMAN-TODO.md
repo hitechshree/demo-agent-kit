@@ -156,3 +156,60 @@
     - Verify the bot request, `leave_call`, status payloads and webhook signatures on Zoom, Teams and Meet, with the
       lobby on and off.
     - On Docker, check the meetings container can write `run/secrets/dev-vault.json` (now a read-write mount).
+34. **Agent brain (task 1.6, ADR 0016)**: with a real LLM key, run `make eval SUITE=smoke` and the 0.9 bake-off
+    (`uv run python -m demo_agent.spikes.model_bakeoff --models <ids> --runs 3`) and check the playbook match rate and
+    speech-filter false positives on real answers. Known gaps: spelled-number parsing is English only (no lakh/crore).
+35. **Meeting briefs (task 2.6, ADR 0035)**:
+    - Reload the RabbitMQ definitions (new queue `meeting.state.postprocessing`).
+    - On live Zoom, Teams and Meet: leave the bot in the lobby past `WAITING_ROOM_TIMEOUT_MIN`, kick it once from the
+      lobby and once from the call, and check each brief's outcome.
+36. **Pilot readiness (task 3.7, ADR 0029)**:
+    - On Docker, `make up`, check Alertmanager is healthy on http://localhost:9093 and fire a synthetic alert
+      (`docs/runbooks/alert-routing.md`).
+    - Choose the pager (e.g. PagerDuty) and the status page provider; put the routing key, Slack webhook, status page
+      URL and heartbeat URL as files in `run/secrets/alertmanager/` and run the routing test.
+    - Confirm the CI `alerting` job passes; decide automatic vs manual status-page updates.
+37. **Security hardening (task 3.6, ADR 0028)**, before any cluster install of `infra/helm/demo-agent`:
+    - Install KEDA, the CSI secrets driver with the vault objects, and a NetworkPolicy-enforcing CNI; set up the image
+      registry and build the egress-proxy image; put real CIDRs into `externalServices`.
+    - Check the Chromium sandbox works under PodSecurity `restricted`.
+    - Choose a CAPTCHA provider (adapter for `ICaptchaVerifier` needed; the widget CAPTCHA UI is not built).
+    - Decide the worker workload kind (BLOCKERS B-008).
+38. **Explorer (task 3.1, ADR 0031)**:
+    - Our-app throughput test: needs the sandbox URL and a test account (see item 31).
+    - With a real model key, check the explorer prompts (`EXPLORE_USE_LLM=true`).
+    - On RabbitMQ/Docker, finish and verify the explore job hand-off.
+39. **Voice production (task 1.7, ADR 0030)**, with a dev LiveKit server and the widget on the fixture app:
+    - In-room check: captions and speech, filler on a slow answer, barge-in, chat answered spoken + as text, muted ->
+      text only, Hindi language picker, turn latency metrics in Grafana.
+    - Kill the Chromium renderer during a session: the agent says "One moment, reloading" and returns to the last page,
+      still signed in.
+40. **Slides (task 2.4, ADR 0032)**, on Docker:
+    - `docker compose build ingestion` and `up ingestion core-api gateway`; upload a PPTX and a PDF, check the deck
+      reaches `ready` and `/v1/slides/...` PNGs load through the Gateway.
+    - Set a real `SLIDE_URL_SIGNING_KEY` (at least 32 bytes) outside dev.
+    - After 2.3 is merged, check `present_slides` in a live meeting.
+41. **Ops role isolation (security review of main c51f0c9, MEDIUM 5)**: in the deployment config (Helm secrets), check
+    the ops role used for the `tenants.widget_key` lookup has its own connection string, reachable only by the
+    widget-key resolver and not shared with the app role (BLOCKERS B-014).
+42. **Sarvam control-plane adapters (ADR 0037)**:
+    - Decide whether the Sarvam document page cap stays one value for all tenants (`SARVAM_DOC_MONTHLY_PAGE_CAP`,
+      default 1000 pages per tenant per month, about ₹0.50 per page) or needs a per-tenant override (e.g. on
+      `core.tenants`).
+    - Before sending real customer data to Sarvam, check Sarvam's data retention and training-use policy (and a DPA if
+      needed). This covers uploaded documents (`DOC_PARSER_PROVIDER=sarvam`; kept 8 days, training policy not
+      confirmed) and, with the worker adapters (ADR 0036), buyer audio, transcripts, prompts with screen observations
+      and knowledge text. Until then use Sarvam only with test data, not real customer sessions.
+    - Before switching embeddings to Sarvam (`EMBEDDING_MODEL=sarvam/embeddinggemma-2`), set `EMBEDDING_DIM=768` for the
+      worker, Core.Api and Ingestion together and re-ingest every knowledge source.
+43. **Sarvam worker adapters (ADR 0036)**:
+    - Approve the CLAUDE.md section 4 stack-table change ("LLM access" adds Sarvam AI and any OpenAI-compatible
+      endpoint `compat/<model>`) and update the table yourself.
+    - Check the assumed STT/TTS API shapes against docs.sarvam.ai (STT REST multipart and response fields, STT
+      WebSocket query and messages, TTS stream fields and PCM16 body, `stream_options.include_usage` on chat).
+    - Run the worker live tests (uses Sarvam credits): `cd apps/worker && LIVE_TESTS=1 uv run pytest tests/live/test_sarvam_live.py`.
+    - Replace the assumed rate 1 USD = 85 INR in `apps/worker/config/prices.yaml` (sarvam-105b) with the real rate or
+      a decided billing rate; add a price for `sarvam-105b-conversations` once published.
+    - Run the 0.9 bake-off with `sarvam/sarvam-105b` (and `-conversations`) to choose the production model:
+      `uv run python -m demo_agent.spikes.model_bakeoff --models sarvam/sarvam-105b --runs 3`; data policy first
+      (item 42).

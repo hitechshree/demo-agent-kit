@@ -29,7 +29,8 @@ internal sealed record WorkerPlaybookInfo(Guid Id, string Intent, IReadOnlyList<
 
 internal sealed record WorkerPersonaInfo(
     Guid Id, string Name, string DisplayTitle, string[] Languages, string DefaultLanguage, string Tone, string? Greeting,
-    JsonElement? DisclosureText, string? BookingLink, int MaxMinutes, JsonElement QualificationFields, JsonElement Voice);
+    JsonElement? DisclosureText, string? BookingLink, int MaxMinutes, JsonElement QualificationFields, JsonElement Voice,
+    Decks.MeetingSlidesOption? MeetingSlides = null);
 
 internal sealed record WorkerTenantInfo(string Name, bool RecordingEnabled);
 

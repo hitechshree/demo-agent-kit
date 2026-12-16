@@ -199,6 +199,14 @@ export interface PersonaRequest {
   disclosure_text: JsonValue;
   booking_link: string | null;
   max_minutes: number | null;
+  /** Opening slides for meetings (ADR 0032); the console has no deck UI yet, so it never sends this. */
+  meeting_slides?: MeetingSlidesOption | null;
+}
+
+export interface MeetingSlidesOption {
+  deck_id: string;
+  from_slide: number;
+  to_slide: number;
 }
 
 export interface Persona {
