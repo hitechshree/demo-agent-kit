@@ -175,6 +175,7 @@ async def test_present_slides_shows_a_slide_and_returns_narration() -> None:
 
     assert result.ok and result.error_code is None
     assert "slide 1 of 3" in result.message
+    assert result.data is not None
     assert result.data["narration_source"].startswith("<untrusted_doc>Speaker notes: Say hello.")
     topic, message = stage.sent[0]
     assert topic == STAGE_TOPIC
@@ -250,6 +251,7 @@ async def test_long_titles_are_truncated_and_tags_neutralized() -> None:
     )
     presenter, _ = _presenter(deck)
     result = await presenter.show(str(DECK_ID), 0)
+    assert result.data is not None
     assert "<untrusted_doc>" not in result.data["title"]
     assert len(result.message) <= 300
 
@@ -295,6 +297,7 @@ async def test_opening_slides_are_narrated_then_the_product_returns() -> None:
     narrated: list[int] = []
 
     async def narrate(result: c.ToolResult) -> None:
+        assert result.data is not None
         narrated.append(result.data["slide_index"])
 
     option = MeetingSlidesOption(deck_id=DECK_ID, from_slide=1, to_slide=2)
@@ -308,6 +311,7 @@ async def test_opening_slides_stop_when_interrupted_or_past_the_end() -> None:
     seen: list[int] = []
 
     async def narrate(result: c.ToolResult) -> None:
+        assert result.data is not None
         seen.append(result.data["slide_index"])
 
     beyond = MeetingSlidesOption(deck_id=DECK_ID, from_slide=2, to_slide=5)
