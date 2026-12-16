@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 6 done (Sarvam worker adapters); paused worktrees in .worktrees/ to be resumed
+Current task: merge batch 7 done (2.3 meeting mode); paused worktrees in .worktrees/ to be resumed
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -47,7 +47,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 1 | Exit: 20 internal testers | TODO | | human |
 | 2 | 2.1 Meetings schema and service | DONE (Recall.ai real calls SKIPPED-NEEDS-HUMAN, HUMAN-TODO 33) | ddc19dc | meetings schema (renumbered to migration 0004_meetings at merge), bot service with state machine, Recall/fake transports, signed webhook + dedupe, Quartz one-shot scheduling; ADR 0024 |
 | 2 | 2.2 Stage page | DONE (Linux baselines + real render SKIPPED-NEEDS-HUMAN, HUMAN-TODO 24) | 5639b7a | persona overlay, slide mode, paused pill; 22 unit + 5 Playwright E2E on Windows; render to stage_ready 238-418 ms (harness, no livekit-client); ADR 0025 |
-| 2 | 2.3 Worker meeting mode | IN PROGRESS, PAUSED (worktree .worktrees/task-2.3; replay harness 23/23) | | |
+| 2 | 2.3 Worker meeting mode | DONE (live meeting with Recall + relay SKIPPED-NEEDS-HUMAN, HUMAN-TODO 44; follow-ups B-015) | 9b403df | worker meeting mode: addressed detection, disclosure on join, pause/resume/stop recording/leave commands, meeting transport, opening slides; meeting replay 23/23 (docs/spikes/meetings/results-20261216-152223.json); worker unit 1069 pass after merge; ADR 0038 |
 | 2 | 2.4 Slides | DONE (LibreOffice/PDFium in Docker SKIPPED-NEEDS-HUMAN, HUMAN-TODO 40; follow-ups B-013) | 05f3369 | deck upload/render API (/v1/decks), signed slide URLs (/v1/slides/{token}, HMAC 3 h), RenderDeck queue slides.render, Ingestion soffice converter + PDFium renderer, persona meeting_slides, worker present_slides tool; renumbered to migration 0006_slides at merge (EF 20261216120000_Slides after ExploreJobs, designer = snapshot); ADR 0032 |
 | 2 | 2.5 Entry points | IN PROGRESS, PAUSED (worktree .worktrees/task-2.5) | | |
 | 2 | 2.6 Meeting briefs | DONE (live Zoom/Teams/Meet SKIPPED-NEEDS-HUMAN, HUMAN-TODO 35; follow-ups B-012) | e42c786 | meeting briefs with participants, talk time and questions; queue meeting.state.postprocessing; brief prompt v2; MeetingBotStateChanged carries tenant_id; ADR 0035 |
@@ -90,7 +90,10 @@ evals 55, C# unit 732, fixture 31, widget 91, stage 26, admin console 72); C# in
 Merge batch 6 (2026-12-16): Sarvam worker adapters (0123b48, branch phase1/task-sarvam-worker, already contained
 main; no conflicts, no fixes). After batch 6: `make lint` and `make test` pass (worker 987 + 1 skipped, evals 55,
 C# unit 732, fixture 31, widget 91, stage 26, admin console 72); C# integration incl. migration up/down 188/188.
-Still paused: worktrees in .worktrees/ (task-2.3, 2.5, 3.2, 3.3, 3.4, 3.5, fu-hardening,
+Merge batch 7 (2026-12-16): 2.3 worker meeting mode (9b403df, branch phase2/task-2.3-meeting-mode, already contained
+main; no conflicts, no fixes). After batch 7: `make lint` and `make test` pass (worker 1069 + 1 skipped, evals 55,
+C# unit 743, fixture 31, widget 91, stage 26, admin console 72); C# integration incl. migration up/down 190/190.
+Still paused: worktrees in .worktrees/ (task-2.5, 3.2, 3.3, 3.4, 3.5, fu-hardening,
 fu-tenant-admin, fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 

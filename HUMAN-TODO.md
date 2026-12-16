@@ -213,3 +213,10 @@
     - Run the 0.9 bake-off with `sarvam/sarvam-105b` (and `-conversations`) to choose the production model:
       `uv run python -m demo_agent.spikes.model_bakeoff --models sarvam/sarvam-105b --runs 3`; data policy first
       (item 42).
+44. **Worker meeting mode (task 2.3, ADR 0038)**, needs real Recall.ai keys (item 33) and the meeting relay (not built yet,
+    BLOCKERS B-015):
+    - Run one live meeting end to end: the disclosure is posted on join; `pause`, `resume`, `stop recording` and `leave`
+      take effect within 1 s, both by voice and through the admin API; opening slides are shown; the shared screen is
+      readable at the configured zoom.
+    - Confirm the assumption that the bot's participant id equals `meeting_bot_id`.
+    - Run `listen_for_meeting_commands` against a real RabbitMQ (RabbitMq-category tests on Docker).

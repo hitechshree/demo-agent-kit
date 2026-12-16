@@ -113,3 +113,10 @@
 - Next: verify in the deployment config / Helm secrets (HUMAN-TODO.md item 41); add a test or config check if the
   connection strings can be confused. The other review findings (MEDIUM 1-4) went to fu-egress (ADR 0044) and
   fu-explorer (ADR 0043).
+
+## B-015 Meeting mode follow-ups (open, code follow-up, not a human blocker)
+- Seen: 2026-12-16, task 2.3 merge.
+- The meeting relay between Recall and the worker is not built, so meeting mode only runs against fakes and replays.
+- Persona aliases, per-language disclosure texts and tenant-user emails are not in the worker session context.
+- Zoom is not re-applied after browser-crash recovery (BrowserWatch reload).
+- Next: build the relay; extend the Core.Api worker context and the worker models; re-apply zoom in recovery, with tests.
