@@ -1,16 +1,20 @@
 using DemoAgent.Ingestion.Chunking;
 using DemoAgent.Ingestion.Crawling;
 using DemoAgent.Ingestion.Data;
+using DemoAgent.Ingestion.DocAi;
 using DemoAgent.Ingestion.Fetching;
 using DemoAgent.Ingestion.Jobs;
 using DemoAgent.Ingestion.Messaging;
+using DemoAgent.Ingestion.Parsing;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Embeddings;
 using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Messaging;
+using DemoAgent.Shared.Sarvam;
 using DemoAgent.Shared.Security;
 using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Telemetry;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace DemoAgent.Ingestion;
@@ -21,6 +25,8 @@ namespace DemoAgent.Ingestion;
 /// </summary>
 public static class IngestionSetup
 {
+    public const string SarvamClient = "sarvam-doc-ai";
+
     public static IServiceCollection AddIngestion(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -51,7 +57,10 @@ public static class IngestionSetup
         services.AddSingleton(new Chunker());
         services.AddSingleton<SiteCrawler>();
         services.AddSingleton<SitemapReader>();
-        services.AddSingleton<DocumentCollector>();
+        AddDocumentParser(services, configuration);
+        services.AddSingleton(sp => new DocumentCollector(sp.GetRequiredService<SiteCrawler>(), sp.GetRequiredService<SitemapReader>(),
+            sp.GetRequiredService<IObjectStore>(), sp.GetRequiredService<UrlPolicy>(), sp.GetRequiredService<IngestionLimits>(),
+            sp.GetRequiredService<IDocumentParser>()));
         services.AddScoped<IngestionJob>();
         services.AddScoped<IMessageHandler<IngestKnowledgeSource>, IngestKnowledgeSourceHandler>();
         services.AddSingleton(sp => new RabbitMqConnection(rabbit, "ingestion", sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
@@ -61,6 +70,32 @@ public static class IngestionSetup
             .AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: [ServiceHosting.ReadyTag])
             .AddCheck<PostgresHealthCheck>("postgres", tags: [ServiceHosting.ReadyTag]);
         return services;
+    }
+
+    /// <summary>DOC_PARSER_PROVIDER: <c>local</c> parsers only, or <c>sarvam</c> for scans, images and non-Latin PDFs (ADR 0037).</summary>
+    internal static void AddDocumentParser(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = new DocParserOptions();
+        configuration.Bind(options);
+        options.Validate();
+        services.AddSingleton<LocalDocumentParser>();
+        if (!options.UseSarvam)
+        {
+            services.AddSingleton<IDocumentParser>(sp => sp.GetRequiredService<LocalDocumentParser>());
+            return;
+        }
+
+        services.AddSingleton(options);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddHttpClient(SarvamClient, http =>
+        {
+            http.BaseAddress = SarvamApi.BaseUri(options.SarvamBaseUrl);
+            http.Timeout = TimeSpan.FromMinutes(2);
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddSingleton<ISarvamDocAiClient>(sp => ActivatorUtilities.CreateInstance<SarvamDocAiClient>(sp,
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(SarvamClient)));
+        services.AddSingleton<IDocParseUsageStore, NpgsqlDocParseUsageStore>();
+        services.AddSingleton<IDocumentParser, RoutingDocumentParser>();
     }
 
     private static string Require(IConfiguration configuration, string name) =>
