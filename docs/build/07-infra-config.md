@@ -80,9 +80,14 @@
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | from ADR | format `provider/model-id` |
 | `LLM_FALLBACK_MODELS` | comma list | used by circuit breaker |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
+| `SARVAM_API_KEY` | | Sarvam AI key (ADR 0036): enables LLM ids `sarvam/<model>`, `STT_PROVIDER=sarvam`, `TTS_PROVIDER=sarvam`, `EMBEDDING_MODEL=sarvam/<model>`. Never logged |
+| `SARVAM_STT_MODE` | `rest` | `rest` (one Saaras request per VAD segment) or `realtime` (WebSocket streaming) |
+| `SARVAM_TTS_SPEAKER` | (empty) | Bulbul voice name; empty = Sarvam's default |
+| `SARVAM_EMBEDDINGS_URL` | `https://api.sarvam.ai/v2/embeddings` | Sarvam embeddings endpoint (unverified default, ADR 0036) |
+| `LLM_OPENAI_BASE_URL` / `LLM_OPENAI_API_KEY` | (empty) | any OpenAI-compatible endpoint, used by LLM ids `compat/<model>` (Groq, OpenRouter, Gemini OpenAI endpoint); key optional |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | from ADR / 1536 | must match DB vector size |
-| `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
-| `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
+| `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | `faster_whisper`, `vosk`, `fake`, `sarvam` |
+| `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | `piper`, `kokoro`, `fake`, `sarvam` |
 | `VOICE_PIPELINE` | `cascaded` | cascaded, realtime (realtime needs a vendor key; ADR 0002) |
 | `VOICE_LANGUAGES` | `en,hi` | Comma list; first is the default reply language. Supported locally: en, hi |
 | `VOICE_PREEMPTIVE` | 1 | Start the LLM before end of turn is confirmed (LiveKit preemptive generation) |

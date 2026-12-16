@@ -46,6 +46,14 @@ class WorkerSettings(BaseSettings):
     anthropic_api_key: SecretStr = SecretStr("")
     azure_openai_endpoint: str = ""
     azure_openai_api_key: SecretStr = SecretStr("")
+    # ADR 0036: Sarvam AI (LLM `sarvam/<model>`, STT/TTS provider `sarvam`, embeddings `sarvam/<model>`).
+    sarvam_api_key: SecretStr = SecretStr("")
+    sarvam_stt_mode: Literal["rest", "realtime"] = "rest"
+    sarvam_tts_speaker: str = ""
+    sarvam_embeddings_url: str = "https://api.sarvam.ai/v2/embeddings"
+    # ADR 0036: any OpenAI-compatible endpoint as `compat/<model>` (Groq, OpenRouter, Gemini OpenAI endpoint).
+    llm_openai_base_url: str = ""
+    llm_openai_api_key: SecretStr = SecretStr("")
     embedding_model: str = "ollama/bge-m3"
     embedding_dim: int = 1024
     stt_provider: str = "faster_whisper"

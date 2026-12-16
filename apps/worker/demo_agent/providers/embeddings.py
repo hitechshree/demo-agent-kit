@@ -1,5 +1,5 @@
 """Text embeddings behind an interface (CLAUDE.md hard rule 11): Ollama adapter, OpenAI-compatible adapter,
-fake.
+Sarvam adapter (ADR 0036), fake.
 
 Used by playbook matching (04-worker.md section 9.1): the buyer utterance and the playbook intents are
 embedded with
@@ -15,9 +15,13 @@ from collections.abc import Sequence
 from typing import Protocol
 
 import httpx
+from pydantic import SecretStr
 
 EMBED_TIMEOUT_S = 10.0
 FAKE_DIMENSIONS = 256
+# Stored vector size (`knowledge.chunks.embedding`, `core.playbooks.intent_embedding`): shorter vectors are
+# zero-padded, which changes neither dot products nor norms (ADR 0017 decision 5).
+STORED_DIMENSIONS = 1536
 _WORD = re.compile(r"[\w']+", re.UNICODE)
 
 
@@ -65,11 +69,22 @@ class OpenAICompatEmbeddings:
     """`/v1/embeddings` of OpenAI or any compatible server."""
 
     def __init__(
-        self, base_url: str, model: str, api_key: str = "", client: httpx.AsyncClient | None = None
+        self,
+        base_url: str,
+        model: str,
+        api_key: str = "",
+        client: httpx.AsyncClient | None = None,
+        *,
+        headers: dict[str, str] | None = None,
+        url: str | None = None,
     ) -> None:
         self._base = base_url.rstrip("/")
+        self._url = url or f"{self._base}/embeddings"
         self._model = model
-        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        if headers is not None:
+            self._headers = dict(headers)
+        else:
+            self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._client = client or httpx.AsyncClient(timeout=EMBED_TIMEOUT_S)
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
@@ -77,7 +92,7 @@ class OpenAICompatEmbeddings:
             return []
         try:
             resp = await self._client.post(
-                f"{self._base}/embeddings",
+                self._url,
                 json={"model": self._model, "input": list(texts)},
                 headers=self._headers,
             )
@@ -107,3 +122,99 @@ class FakeEmbeddings:
             digest = hashlib.blake2b(word.encode("utf-8"), digest_size=8).digest()
             vector[int.from_bytes(digest[:4], "big") % self._dims] += 1.0
         return vector
+
+
+def pad_vector(vector: Sequence[float], size: int = STORED_DIMENSIONS) -> list[float]:
+    """Zero-pads to the stored size (ADR 0017); a longer vector cannot be stored and is an error."""
+    if len(vector) > size:
+        raise EmbeddingError(f"embedding has {len(vector)} dimensions, more than the stored {size}")
+    return [*vector, *([0.0] * (size - len(vector)))]
+
+
+SARVAM_EMBEDDINGS_URL = "https://api.sarvam.ai/v2/embeddings"
+SARVAM_BATCH = 16
+
+
+class SarvamEmbeddings:
+    """Sarvam AI embeddings (`embeddinggemma-2`), ADR 0036.
+
+    ASSUMPTION (unverified, the API reference could not be read while this was built): an OpenAI-compatible
+    `POST .../embeddings` with `{model, input}` returning `{data: [{index, embedding}]}`, authenticated by the
+    `api-subscription-key` header. The URL is configurable (`SARVAM_EMBEDDINGS_URL`). Every vector is checked
+    against `expected_dim` (when given) and zero-padded to `pad_to` (1536, ADR 0017). Switching the embedding
+    model requires re-ingesting every knowledge source and re-embedding playbook intents: vectors of different
+    models are not comparable.
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "embeddinggemma-2",
+        *,
+        url: str = SARVAM_EMBEDDINGS_URL,
+        expected_dim: int | None = None,
+        pad_to: int | None = STORED_DIMENSIONS,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        if not api_key:
+            raise EmbeddingError("SARVAM_API_KEY is required for sarvam embeddings")
+        self._inner = OpenAICompatEmbeddings(
+            "", model, client=client, headers={"api-subscription-key": api_key}, url=url
+        )
+        self._expected = expected_dim
+        self._pad_to = pad_to
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        out: list[list[float]] = []
+        for start in range(0, len(texts), SARVAM_BATCH):
+            out.extend(await self._inner.embed(texts[start : start + SARVAM_BATCH]))
+        for vector in out:
+            if self._expected is not None and len(vector) != self._expected:
+                raise EmbeddingError(
+                    f"sarvam embedding has {len(vector)} dimensions, EMBEDDING_DIM says {self._expected}"
+                )
+        return [pad_vector(v, self._pad_to) for v in out] if self._pad_to else out
+
+
+class EmbeddingSettings(Protocol):
+    @property
+    def embedding_model(self) -> str: ...
+
+    @property
+    def embedding_dim(self) -> int: ...
+
+    @property
+    def ollama_base_url(self) -> str: ...
+
+    @property
+    def openai_api_key(self) -> SecretStr: ...
+
+    @property
+    def sarvam_api_key(self) -> SecretStr: ...
+
+    @property
+    def sarvam_embeddings_url(self) -> str: ...
+
+
+def build_embeddings(settings: EmbeddingSettings) -> EmbeddingProvider:
+    """`EMBEDDING_MODEL` = `ollama/<m>`, `openai/<m>`, `sarvam/<m>` or `fake/<anything>`."""
+    provider, sep, model = settings.embedding_model.partition("/")
+    if not sep or not model:
+        raise EmbeddingError(f"EMBEDDING_MODEL must look like provider/model, got {settings.embedding_model!r}")
+    if provider == "ollama":
+        return OllamaEmbeddings(settings.ollama_base_url, model)
+    if provider == "openai":
+        key = settings.openai_api_key.get_secret_value()
+        if not key:
+            raise EmbeddingError("OPENAI_API_KEY is required for openai embeddings")
+        return OpenAICompatEmbeddings("https://api.openai.com/v1", model, api_key=key)
+    if provider == "sarvam":
+        return SarvamEmbeddings(
+            settings.sarvam_api_key.get_secret_value(),
+            model,
+            url=settings.sarvam_embeddings_url,
+            expected_dim=settings.embedding_dim,
+        )
+    if provider == "fake":
+        return FakeEmbeddings()
+    raise EmbeddingError(f"unknown embedding provider {provider!r}")

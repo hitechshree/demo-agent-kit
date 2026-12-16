@@ -3,8 +3,11 @@
 Model ids look like `<provider>/<model>`, e.g. `ollama/qwen3:4b` or `openai/gpt-4.1-mini`.
 
 - `OllamaProvider`: native `/api/chat` (keyless, local).
-- `OpenAICompatProvider`: `/v1/chat/completions`. Talks to OpenAI when `OPENAI_API_KEY` is set, and to
-  Ollama's OpenAI-compatible endpoint (`openai-compat/<model>`) without any key.
+- `OpenAICompatProvider`: `/chat/completions` of any OpenAI-compatible base URL. Registered as
+  `openai/<model>` (OpenAI, needs `OPENAI_API_KEY`), `openai-compat/<model>` (Ollama's `/v1`, keyless),
+  `sarvam/<model>` (Sarvam AI v2, needs `SARVAM_API_KEY`, ADR 0036) and `compat/<model>` (any other
+  OpenAI-compatible endpoint such as Groq, OpenRouter or Gemini's OpenAI endpoint: `LLM_OPENAI_BASE_URL` +
+  `LLM_OPENAI_API_KEY`, ADR 0036).
 - `FakeLlmProvider`: scripted responses for tests (hard rule 11).
 """
 
@@ -19,6 +22,7 @@ from typing import Any, Literal, Protocol
 
 import httpx
 import structlog
+from pydantic import SecretStr
 
 log = structlog.get_logger(__name__)
 
@@ -30,7 +34,42 @@ DEFAULT_NUM_CTX = 8192
 
 
 class LlmError(RuntimeError):
-    """Provider failure. Messages never contain keys or prompt contents."""
+    """Provider failure. Messages never contain keys or prompt contents.
+
+    `retryable` says whether the same request may succeed later (timeouts, 429, 5xx). `status` is the HTTP
+    status when there was one.
+    """
+
+    def __init__(self, message: str, *, retryable: bool = True, status: int | None = None) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+        self.status = status
+
+
+class LlmQuotaError(LlmError):
+    """HTTP 402: the provider account has no credits left. Retrying cannot help; a human must top it up."""
+
+    def __init__(self, provider: str) -> None:
+        super().__init__(
+            f"{provider}: payment required (HTTP 402), account credits are exhausted; top up the account",
+            retryable=False,
+            status=402,
+        )
+
+
+RETRYABLE_STATUS = frozenset({408, 409, 425, 429})
+
+
+def http_error(provider: str, what: str, exc: Exception) -> LlmError:
+    """Maps a transport or HTTP failure to LlmError: 402 is a quota error, 429/5xx/timeouts are retryable,
+    other 4xx (bad request, bad key) are not. Never includes the response body (it may echo the prompt)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        if status == 402:
+            return LlmQuotaError(provider)
+        retryable = status >= 500 or status in RETRYABLE_STATUS
+        return LlmError(f"{provider} {what} failed: HTTP {status}", retryable=retryable, status=status)
+    return LlmError(f"{provider} {what} failed: {type(exc).__name__}", retryable=True)
 
 
 @dataclass(frozen=True)
@@ -369,9 +408,24 @@ class OllamaProvider:
 
 
 class OpenAICompatProvider:
-    def __init__(self, base_url: str, api_key: str = "", client: httpx.AsyncClient | None = None) -> None:
+    """Any OpenAI-compatible `/chat/completions` endpoint. `headers` replaces the default bearer header for
+    vendors that authenticate differently (Sarvam: `api-subscription-key`)."""
+
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str = "",
+        client: httpx.AsyncClient | None = None,
+        *,
+        name: str = "chat completion",
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self._base = base_url.rstrip("/")
-        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        if headers is not None:
+            self._headers = dict(headers)
+        else:
+            self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self._name = name
         self._client = client or httpx.AsyncClient(timeout=DEFAULT_TIMEOUT_S)
 
     async def complete(
@@ -391,7 +445,7 @@ class OpenAICompatProvider:
             resp = await self._client.post(f"{self._base}/chat/completions", json=body, headers=self._headers)
             resp.raise_for_status()
         except httpx.HTTPError as exc:
-            raise LlmError(f"chat completion failed: {type(exc).__name__}") from None
+            raise http_error(self._name, "request", exc) from None
         data = resp.json()
         choice = (data.get("choices") or [{}])[0].get("message", {})
         calls = tuple(
@@ -458,7 +512,7 @@ class OpenAICompatProvider:
                         text.append(piece)
                         yield TextDelta(piece)
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
-            raise LlmError(f"chat completion stream failed: {type(exc).__name__}") from None
+            raise http_error(self._name, "stream", exc) from None
         if rest := think.flush():
             text.append(rest)
             yield TextDelta(rest)
@@ -502,7 +556,7 @@ class OpenAICompatProvider:
                     if text := think.feed(delta):
                         yield text
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
-            raise LlmError(f"chat completion stream failed: {type(exc).__name__}") from None
+            raise http_error(self._name, "stream", exc) from None
         if rest := think.flush():
             yield rest
 
@@ -570,12 +624,69 @@ class RoutingProvider:
             yield text
 
 
-def build_provider(ollama_base_url: str, openai_api_key: str = "") -> RoutingProvider:
-    """Keyless by default; vendor adapters are registered only when their key is present (constraint C2)."""
+SARVAM_CHAT_BASE_URL = "https://api.sarvam.ai/v2"
+
+
+def sarvam_provider(api_key: str, client: httpx.AsyncClient | None = None) -> OpenAICompatProvider:
+    """Sarvam AI chat (OpenAI-compatible v2; models `sarvam-105b`, `sarvam-105b-conversations`). ADR 0036."""
+    return OpenAICompatProvider(
+        SARVAM_CHAT_BASE_URL, client=client, name="sarvam", headers={"api-subscription-key": api_key}
+    )
+
+
+def build_provider(
+    ollama_base_url: str,
+    openai_api_key: str = "",
+    *,
+    sarvam_api_key: str = "",
+    compat_base_url: str = "",
+    compat_api_key: str = "",
+) -> RoutingProvider:
+    """Keyless by default; vendor adapters are registered only when their key is present (constraint C2).
+    `compat/<model>` is registered when `compat_base_url` is set (its key is optional: some servers need none)."""
     providers: dict[str, LlmProvider] = {
         "ollama": OllamaProvider(ollama_base_url),
         "openai-compat": OpenAICompatProvider(f"{ollama_base_url.rstrip('/')}/v1"),
     }
     if openai_api_key:
-        providers["openai"] = OpenAICompatProvider("https://api.openai.com/v1", api_key=openai_api_key)
+        providers["openai"] = OpenAICompatProvider(
+            "https://api.openai.com/v1", api_key=openai_api_key, name="openai"
+        )
+    if sarvam_api_key:
+        providers["sarvam"] = sarvam_provider(sarvam_api_key)
+    if compat_base_url:
+        providers["compat"] = OpenAICompatProvider(compat_base_url, api_key=compat_api_key, name="compat")
     return RoutingProvider(providers)
+
+
+class LlmSettings(Protocol):
+    """The part of `WorkerSettings` that `build_provider_from_settings` reads."""
+
+    @property
+    def ollama_base_url(self) -> str: ...
+
+    @property
+    def openai_api_key(self) -> SecretStr: ...
+
+    @property
+    def sarvam_api_key(self) -> SecretStr: ...
+
+    @property
+    def llm_openai_base_url(self) -> str: ...
+
+    @property
+    def llm_openai_api_key(self) -> SecretStr: ...
+
+
+def provider_credentials(settings: LlmSettings) -> dict[str, str]:
+    """Keyword arguments for `build_provider` from settings (keys stay out of logs: never print this)."""
+    return {
+        "openai_api_key": settings.openai_api_key.get_secret_value(),
+        "sarvam_api_key": settings.sarvam_api_key.get_secret_value(),
+        "compat_base_url": settings.llm_openai_base_url,
+        "compat_api_key": settings.llm_openai_api_key.get_secret_value(),
+    }
+
+
+def build_provider_from_settings(settings: LlmSettings, ollama_base_url: str | None = None) -> RoutingProvider:
+    return build_provider(ollama_base_url or settings.ollama_base_url, **provider_credentials(settings))
