@@ -156,3 +156,26 @@
     - Verify the bot request, `leave_call`, status payloads and webhook signatures on Zoom, Teams and Meet, with the
       lobby on and off.
     - On Docker, check the meetings container can write `run/secrets/dev-vault.json` (now a read-write mount).
+34. **Agent brain (task 1.6, ADR 0016)**: with a real LLM key, run `make eval SUITE=smoke` and the 0.9 bake-off
+    (`uv run python -m demo_agent.spikes.model_bakeoff --models <ids> --runs 3`) and check the playbook match rate and
+    speech-filter false positives on real answers. Known gaps: spelled-number parsing is English only (no lakh/crore).
+35. **Meeting briefs (task 2.6, ADR 0035)**:
+    - Reload the RabbitMQ definitions (new queue `meeting.state.postprocessing`).
+    - On live Zoom, Teams and Meet: leave the bot in the lobby past `WAITING_ROOM_TIMEOUT_MIN`, kick it once from the
+      lobby and once from the call, and check each brief's outcome.
+36. **Pilot readiness (task 3.7, ADR 0029)**:
+    - On Docker, `make up`, check Alertmanager is healthy on http://localhost:9093 and fire a synthetic alert
+      (`docs/runbooks/alert-routing.md`).
+    - Choose the pager (e.g. PagerDuty) and the status page provider; put the routing key, Slack webhook, status page
+      URL and heartbeat URL as files in `run/secrets/alertmanager/` and run the routing test.
+    - Confirm the CI `alerting` job passes; decide automatic vs manual status-page updates.
+37. **Security hardening (task 3.6, ADR 0028)**, before any cluster install of `infra/helm/demo-agent`:
+    - Install KEDA, the CSI secrets driver with the vault objects, and a NetworkPolicy-enforcing CNI; set up the image
+      registry and build the egress-proxy image; put real CIDRs into `externalServices`.
+    - Check the Chromium sandbox works under PodSecurity `restricted`.
+    - Choose a CAPTCHA provider (adapter for `ICaptchaVerifier` needed; the widget CAPTCHA UI is not built).
+    - Decide the worker workload kind (BLOCKERS B-008).
+38. **Explorer (task 3.1, ADR 0031)**:
+    - Our-app throughput test: needs the sandbox URL and a test account (see item 31).
+    - With a real model key, check the explorer prompts (`EXPLORE_USE_LLM=true`).
+    - On RabbitMQ/Docker, finish and verify the explore job hand-off.

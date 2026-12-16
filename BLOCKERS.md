@@ -58,3 +58,38 @@
   timeout; a catastrophic pattern from an imported map could stall a session.
 - Next: follow-up task: validate patterns at import (length, nested quantifiers) and/or evaluate them with a
   timeout-capable engine (e.g. `regex` with `timeout=`) or a linear-time engine.
+
+## B-008 Workers deployed as KEDA ScaledJob instead of a Deployment (open, needs a decision)
+- Seen: 2026-12-16, task 3.6 merge.
+- The Helm chart runs the worker pool as a KEDA ScaledJob (one pod per session, exits after the session, matching
+  hard rule 6); the spec says Deployment. `values-dev.yaml` renders a Deployment instead (ADR 0028).
+- Next: the owner accepts ScaledJob (needs KEDA in every cluster) or asks for a Deployment-based pool.
+
+## B-009 Security hardening follow-ups (open, code follow-up, not a human blocker)
+- Seen: 2026-12-16, task 3.6 merge.
+- Not built: egress allowlist writer (Redis) and the worker launching Chromium via the egress proxy; retention for
+  event partitions, orphan screenshots, meeting URLs, orphan visitors and meeting tables; admin SSO, RBAC audit,
+  config-change audit log, PII redaction toggle; widget CAPTCHA UI; red_team.yaml is unrun until the runner gate
+  includes `red_team`.
+
+## B-010 Explorer follow-ups (open, code follow-up, not a human blocker)
+- Seen: 2026-12-16, task 3.1 merge.
+- Orchestrator hand-off of explore jobs is a stub (logs only); worker progress -> recorder not wired; explorer
+  screenshots not in the object store; explorer alerts not routed through Integrations.
+- Skipped test: `apps/worker/tests/unit/test_screencast.py::test_cdp_screencast_acks_keeps_newest_and_decodes` failed 3
+  times in the batch-3 merge run (also alone; test and screencast.py unchanged since task 0.7): `cast.undecodable`
+  stays 0 within the 2 s poll on this slow machine. Marked `pytest.mark.skip`; investigate the timing and re-enable.
+
+## B-011 Pilot readiness gaps (open, code follow-up, not a human blocker)
+- Seen: 2026-12-16, task 3.7 merge.
+- No tenant/user creation API (ops role + IdP claims); test-login and playbook test endpoints return 503;
+  `login_url_globs`/`home_marker` settable only via map import; `totp_secret` unused by the worker; deleting a visitor
+  leaves object-store artefacts (manual runbook step); `STAGE_TOKEN_SIGNING_KEY`, `DATA_PROTECTION_KEY`,
+  `WEBHOOK_SIGNING_SECRET` unused; status-page relay not built (3.3).
+
+## B-012 Meeting brief follow-ups (open, code follow-up, not a human blocker)
+- Seen: 2026-12-16, task 2.6 merge.
+- The worker must write `meetings.participants` and send `participant_id`/`duration_ms` in `utterance.final` (2.3);
+  Meetings' publish of a state change has no retry; the transcript sent to the brief LLM is unmasked (the stored brief
+  is masked). Also from 1.9: worker `session/context.py` should use `map.app_summary`/`sample_data` (now served
+  together with 1.6's full playbooks).
