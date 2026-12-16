@@ -108,6 +108,10 @@ Platform detected from URL host: `zoom.us`/`*.zoom.us` -> zoom; `teams.microsoft
 - `POST /v1/hooks/meeting-provider`: verify signature; idempotency on provider event id (Redis set, 24 h); map events:
   `bot.joining_call`->joining, `bot.in_waiting_room`->waiting_room, `bot.in_call_recording|in_call_not_recording`->in_call,
   `bot.call_ended|bot.done`->left, `bot.fatal`->failed. Unknown events logged and ignored.
+- `PUT /internal/v1/worker/meeting/participants` (Core.Api, worker JWT only, not routed by the Gateway; ADR 0038):
+  `{ "participants": [ { "provider_participant_id", "display_name", "email"?, "is_host", "first_seen_at", "talk_time_s" } ] }`
+  (max 200), upserted into `meetings.participants` for the token's session; 204; 409 when the session is not an active
+  meeting session.
 
 ### 4.5 Leads, analytics, usage
 - `GET /v1/leads?score=&from=&to=&q=` visitors with latest brief.

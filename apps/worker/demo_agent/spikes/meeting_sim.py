@@ -89,6 +89,8 @@ SCRIPT: tuple[Step, ...] = (
     Step(3, _say("Priya", "Eva, pause for a moment.", rep=True), "pause", "command"),
     Step(3, _say("Tom", "Eva, what's the pricing?"), "silent", "paused: only commands"),
     Step(3, _say("Priya", "Eva, you can continue.", rep=True), "resume", "command"),
+    Step(3, _say("Aisha", "Eva, ek minute."), "pause", "Hindi command, Latin script (lines/hi.yaml)"),
+    Step(3, _say("Priya", "Eva, आगे बढ़ो।", rep=True), "resume", "Hindi command, Devanagari"),
     Step(4, _say("Aisha", "Eva, stop recording please."), "stop_recording", "command, chat confirmation"),
     Step(30, _say("Tom", "The weather is nice today."), "silent", "small talk"),
     Step(3, ChatPost("tom", "Tom", "@Eva can you share the docs link?"), "chat", "rule 4: chat mention"),
@@ -165,6 +167,9 @@ class _Recorder:
     async def stop_recording(self) -> None:
         await self.inner.stop_recording()
 
+    async def switch_output(self, mode: str) -> None:
+        await self.inner.switch_output(mode)
+
     async def leave(self) -> None:
         await self.inner.leave()
 
@@ -237,7 +242,9 @@ def _describe(event: TransportEvent) -> tuple[str, str]:
         return event.speaker_name, event.text
     if isinstance(event, ChatPost):
         return event.sender_name, f"(chat) {event.text}"
-    return "-", f"(bot state: {event.state.value})"
+    if isinstance(event, BotStateChange):
+        return "-", f"(bot state: {event.state.value})"
+    return "-", f"({type(event).__name__})"
 
 
 def summarize(rows: Sequence[Row], pause_during_answer_ms: float) -> dict[str, object]:

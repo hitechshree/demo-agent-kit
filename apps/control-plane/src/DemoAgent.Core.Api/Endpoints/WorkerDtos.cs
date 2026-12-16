@@ -32,3 +32,9 @@ internal sealed record WorkerPersonaInfo(
     JsonElement? DisclosureText, string? BookingLink, int MaxMinutes, JsonElement QualificationFields, JsonElement Voice);
 
 internal sealed record WorkerTenantInfo(string Name, bool RecordingEnabled);
+
+/// <summary>Body of <c>PUT /internal/v1/worker/meeting/participants</c> (ADR 0038).</summary>
+internal sealed record WorkerParticipantsUpdate(IReadOnlyList<WorkerParticipant>? Participants);
+
+internal sealed record WorkerParticipant(
+    string ProviderParticipantId, string DisplayName, string? Email, bool IsHost, DateTimeOffset FirstSeenAt, int TalkTimeS);

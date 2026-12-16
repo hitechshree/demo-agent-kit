@@ -242,6 +242,10 @@ and speak a one-sentence version after the host's first utterance or 10 s, which
 `present_slides(deck_id, slide_index)`: stage page switches to slide view (images pre-rendered from PDF at 1280x720 on upload);
 `-1` returns to the product. Agent narrates each slide from its speaker notes (if present) + slide text.
 
+### 12.5a Implementation notes (ADR 0038)
+Transport protocol and reconnect, Hindi/English command files (`meeting/lines/<lang>.yaml`), participant sync through
+Core.Api, question queue, participant-screenshare pause, 60-minute cap and leave-when-alone (30 s) are described in ADR 0038.
+
 ### 12.6 Readability
 Meeting sessions: zoom target app to max(app.zoom_percent, 125); cursor move duration x1.3; highlight label font 20 px;
 wait 400 ms after each page change before narrating the result.

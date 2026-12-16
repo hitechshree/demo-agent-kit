@@ -29,6 +29,7 @@ from demo_agent.tools import (
     handoff_to_human,
     highlight,
     hover,
+    leave_meeting,
     navigate,
     observe,
     record_qualification,
@@ -36,6 +37,9 @@ from demo_agent.tools import (
     scroll,
     search_knowledge,
     select_option,
+    send_meeting_chat,
+    set_presence,
+    switch_output,
     type_text,
     wait,
 )
@@ -53,8 +57,13 @@ HANDLERS: Mapping[str, ToolHandler] = {
     for m in (
         navigate, click, type_text, select_option, scroll, hover, highlight, wait, observe,
         run_playbook, search_knowledge, record_qualification, book_meeting, handoff_to_human, end_session,
+        send_meeting_chat, set_presence, switch_output, leave_meeting,
     )
 }  # fmt: skip
+# HOOK (task 2.4, ADR 0032/0038): `present_slides` is served by task 2.4's `tools/present_slides.PresentSlides`
+# (it owns the slide presenter and stage messages). At merge, register it here for the meeting session, e.g.
+# `HANDLERS = {**HANDLERS, "present_slides": PresentSlides(presenter)}` or wrap the loop's executor with
+# `route_present_slides`. Until then the dispatcher answers NOT_AVAILABLE_IN_CHANNEL ("not available yet").
 
 
 @lru_cache(maxsize=64)
@@ -110,7 +119,7 @@ class ToolDispatcher:
             return fail(c.ErrorCode.INVALID_ARGS, f"Unknown tool {name[:40]}.", started)
         if self._channel not in registered[1]:
             return fail(c.ErrorCode.NOT_AVAILABLE_IN_CHANNEL, f"{name} is not available here.", started)
-        if handler is None:  # a meeting tool: served by meeting mode (task 2.3)
+        if handler is None:  # a contract tool with no handler in this build
             return fail(c.ErrorCode.NOT_AVAILABLE_IN_CHANNEL, f"{name} is not available yet.", started)
         if (problem := validation_error(name, args)) is not None:
             return fail(c.ErrorCode.INVALID_ARGS, problem, started)
