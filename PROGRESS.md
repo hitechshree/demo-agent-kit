@@ -34,7 +34,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 1 | 1.4 Orchestrator | DONE (RabbitMQ tests need Docker, Redis tested on fakeredis: SKIPPED-NEEDS-HUMAN, HUMAN-TODO 21) | 11c524b | Redis warm pool + 3 s assignment, LiveKit/worker tokens, heartbeat/completion/sweeper session status bound to the assignment record; RabbitMQ.Client messaging with dead-letter queue replaces MassTransit (owner-approved); 184 unit + 127 integration tests; 85.5% coverage of new code; code + security reviews applied (13 + 13 findings); ADR 0014 |
 | 1 | 1.5 Worker production lifecycle | DONE (RabbitMQ bus and LiveKit room only against fakes: SKIPPED-NEEDS-HUMAN, HUMAN-TODO 22) | (merge) | State machine with enforced budgets, context endpoint on Core.Api with worker JWT, encrypted login cache, reset hook with address re-check, event batching + Core.Api ingest, SessionCompleted with usage/cost/artefacts (webm recording after sign-in), recovery pieces; 509 worker unit + browser tests, 7 new Core.Api tests; 96% coverage of new worker code; code (C#, Python) + security reviews applied (9 + 18 + 8 findings); ADR 0015 |
 | 1 | 1.6 Agent brain | DONE (local mode; real-model quality SKIPPED-NEEDS-HUMAN, HUMAN-TODO 34) | 9ecf725 | playbook-first routing with param validation, streaming speech with sentence speech filter (rules 8/9), history compaction + running summary, fallback models, tool registry (record_qualification, search_knowledge, handoff_to_human); worker context now carries full playbooks next to 1.9 app_summary/sample_data; worker unit 771 pass, agent/tools/providers coverage 98%; ADR 0016 |
-| 1 | 1.7 Voice production | TODO | | |
+| 1 | 1.7 Voice production | BUILT, NOT MERGED (branch phase1/task-1.7-voice-production 0cc0f13; worker unit 840 pass) | | |
 | 1 | 1.8 Knowledge ingestion | DONE (RabbitMQ/compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 32; ingesting sweeper open, BLOCKERS B-006) | 3316b2c | DemoAgent.Ingestion (url/sitemap/file crawl, pdf/docx/pptx/md parsers, chunker), hybrid knowledge search in Core.Api, worker RAG client; embeddings ollama/bge-m3 1024 dims zero-padded; UrlPolicy -> Shared.Security; ADR 0017 |
 | 1 | 1.9 Product map + playbooks | DONE (our-app sandbox map + 10 playbooks SKIPPED-NEEDS-HUMAN, HUMAN-TODO 31; ReDoS follow-up B-007) | c34dd84 | product map import/export format v1 with playbooks and login hints (migration 0003 MapImportFormat), worker loads v1 maps; fixture app only (docs/playbooks.md missing); ADR 0021 |
 | 1 | 1.10 Widget | DONE (in-room check SKIPPED-NEEDS-HUMAN, HUMAN-TODO 28; size budget decision open, HUMAN-TODO 27, BLOCKERS B-005) | 06c7763 | loader + lazy app, shadow DOM UI states, data topics; 91 unit tests + fake-room Playwright E2E; loader 2.3 KB gz, app incl. livekit-client 154.9 KB gz (spec 150, gate 160); ADR 0018 |
@@ -45,17 +45,17 @@ Last updated: 2026-12-16T12:00:00Z
 | 1 | Exit: 20 internal testers | TODO | | human |
 | 2 | 2.1 Meetings schema and service | DONE (Recall.ai real calls SKIPPED-NEEDS-HUMAN, HUMAN-TODO 33) | ddc19dc | meetings schema (renumbered to migration 0004_meetings at merge), bot service with state machine, Recall/fake transports, signed webhook + dedupe, Quartz one-shot scheduling; ADR 0024 |
 | 2 | 2.2 Stage page | DONE (Linux baselines + real render SKIPPED-NEEDS-HUMAN, HUMAN-TODO 24) | 5639b7a | persona overlay, slide mode, paused pill; 22 unit + 5 Playwright E2E on Windows; render to stage_ready 238-418 ms (harness, no livekit-client); ADR 0025 |
-| 2 | 2.3 Worker meeting mode | TODO | | |
-| 2 | 2.4 Slides | TODO | | |
-| 2 | 2.5 Entry points | TODO | | |
+| 2 | 2.3 Worker meeting mode | IN PROGRESS, PAUSED (worktree .worktrees/task-2.3; replay harness 23/23) | | |
+| 2 | 2.4 Slides | BUILT, NOT MERGED (branch phase2/task-2.4-slides 24f3019; SQL 0005_slides must be renumbered at merge) | | |
+| 2 | 2.5 Entry points | IN PROGRESS, PAUSED (worktree .worktrees/task-2.5) | | |
 | 2 | 2.6 Meeting briefs | DONE (live Zoom/Teams/Meet SKIPPED-NEEDS-HUMAN, HUMAN-TODO 35; follow-ups B-012) | e42c786 | meeting briefs with participants, talk time and questions; queue meeting.state.postprocessing; brief prompt v2; MeetingBotStateChanged carries tenant_id; ADR 0035 |
 | 2 | 2.7 Tests and evals | TODO | | |
 | 2 | Exit: 30 real meetings | TODO | | human |
 | 3 | 3.1 Explorer | DONE (our-app throughput + real model + RabbitMQ hand-off SKIPPED-NEEDS-HUMAN, HUMAN-TODO 38; follow-ups B-010) | c51f0c9 | worker explorer mode (BFS crawl, page patterns, draft map, diff, playbook replay), explore jobs API + core.jobs with RLS (renumbered to migration 0005_explore_jobs, EF 20261216100000_ExploreJobs at merge), schedule skeleton; fixture 12 pages / 9 patterns in 12.6 s (~3,426 pages/h vs 150 target), 0 guardrail blocks; ADR 0031 |
-| 3 | 3.2 Admin console onboarding and editors | TODO | | |
-| 3 | 3.3 Integrations | TODO | | |
-| 3 | 3.4 Languages | TODO | | |
-| 3 | 3.5 Usage metering and plans | TODO | | |
+| 3 | 3.2 Admin console onboarding and editors | IN PROGRESS, PAUSED (worktree .worktrees/task-3.2) | | |
+| 3 | 3.3 Integrations | IN PROGRESS, PAUSED (worktree .worktrees/task-3.3; tests committed) | | |
+| 3 | 3.4 Languages | IN PROGRESS, PAUSED (worktree .worktrees/task-3.4) | | |
+| 3 | 3.5 Usage metering and plans | IN PROGRESS, PAUSED (worktree .worktrees/task-3.5) | | |
 | 3 | 3.6 Security hardening | DONE (cluster install SKIPPED-NEEDS-HUMAN, HUMAN-TODO 37; KEDA ScaledJob decision B-008; follow-ups B-009) | 02fcec2 | Helm chart (restricted pods, NetworkPolicies, lint/template in CI), Squid egress proxy + helper, widget CAPTCHA (429 captcha_required after 3 sessions/IP-hash/tenant/hour, fake verifier), retention job (RETENTION_JOB_ENABLED=false default), STRIDE threat model, security overview, red_team.yaml (20 scenarios, unrun); ADR 0028 |
 | 3 | 3.7 Pilot readiness | DONE (Alertmanager run, pager/status-page choice SKIPPED-NEEDS-HUMAN, HUMAN-TODO 36; gaps B-011) | 72f8bc7 | Alertmanager on-call routing (page/warn/status page/heartbeat), meta-alerts, CI `alerting` job (amtool/promtool), pilot runbooks (onboarding, credentials, LOGIN_FAILED, provider outage, visitor deletion, alert routing); ADR 0029 |
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
@@ -73,6 +73,11 @@ Second Phase 1/2 merge batch (2026-12-16): 1.9 (c34dd84), 1.8 (3316b2c), 2.1 (dd
 meetings SQL was renumbered to 0004_meetings_{up,down}.sql (EF migration 20261216090000_MeetingsSchema runs after
 MapImportFormat; its designer model equals the snapshot); evals/runner uv.lock refreshed (36246a3). After the batch:
 `make lint` and `make test` pass; migration up/down tests pass on local Postgres.
+
+Paused 2026-12-16 13:50 at the user's request. All agents stopped; Postgres, fakeredis and the fixture app stopped.
+To resume: start services, merge 1.7 then 2.4 (renumber 0005_slides), then resume the worktrees in .worktrees/
+(task-2.3, 2.5, 3.2, 3.3, 3.4, 3.5, sarvam-worker, sarvam-cp, fu-hardening, fu-tenant-admin, fu-objectstore,
+fu-explorer, fu-egress, fu-audit, fu-review); several have uncommitted work. Then 2.7, 0.10 and FINAL-REPORT.md.
 
 ## Assumptions
 - A1: Repo root is `D:\AI AGENT\demo-agent-kit` (the unpacked kit). docs/spec.md was not supplied; CLAUDE.md and docs/build/* are
