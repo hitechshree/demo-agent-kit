@@ -23,6 +23,7 @@ from enum import StrEnum
 import structlog
 
 from demo_agent.providers.llm import ChatMessage, LlmError, LlmProvider, LlmResponse, ToolSpec, split_model_id
+from demo_agent.telemetry.metrics import WorkerMetrics, worker_metrics
 
 log = structlog.get_logger(__name__)
 
@@ -45,7 +46,9 @@ class CircuitBreaker:
         window_s: float = 30.0,
         cooldown_s: float = 30.0,
         clock: Clock = time.monotonic,
+        metrics: WorkerMetrics | None = None,
     ) -> None:
+        self._metrics = metrics or worker_metrics()
         self._threshold = threshold
         self._window_s = window_s
         self._cooldown_s = cooldown_s
@@ -60,6 +63,7 @@ class CircuitBreaker:
         if self._clock() >= until:
             del self._open_until[provider]
             self._failures.pop(provider, None)
+            self._metrics.circuit(provider, False)
             return False
         return True
 
@@ -71,6 +75,7 @@ class CircuitBreaker:
             recent.popleft()
         if len(recent) >= self._threshold:
             self._open_until[provider] = now + self._cooldown_s
+            self._metrics.circuit(provider, True)
             log.warning("llm.circuit_open", provider=provider)
 
     def success(self, provider: str) -> None:
@@ -86,6 +91,7 @@ class LlmGuard:
     breaker: CircuitBreaker = field(default_factory=CircuitBreaker)
     first_token_timeout_s: float = 4.0
     fallbacks: Sequence[str] = ()
+    metrics: WorkerMetrics = field(default_factory=worker_metrics)
 
     def _candidates(self, model: str) -> list[str]:
         ordered = [model, *[m for m in self.fallbacks if m != model]]
@@ -115,6 +121,7 @@ class LlmGuard:
         """Text deltas; the timeout applies to the first delta only (later ones stream at model speed)."""
         for candidate in self._candidates(model):
             stream = self.provider.stream_text(candidate, messages).__aiter__()
+            asked = time.monotonic_ns()
             try:
                 first = await asyncio.wait_for(anext(stream), self.first_token_timeout_s)
             except StopAsyncIteration:
@@ -125,6 +132,7 @@ class LlmGuard:
                 await _close(stream)
                 continue
             self.breaker.success(split_model_id(candidate)[0])
+            self.metrics.llm_first_token(candidate, (time.monotonic_ns() - asked) / 1e6)
             yield first
             async for delta in stream:
                 yield delta

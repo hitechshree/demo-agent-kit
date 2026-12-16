@@ -54,6 +54,9 @@ class WorkerSettings(BaseSettings):
     tts_provider: str = "piper"
     tts_api_key: SecretStr = SecretStr("")
     voice_pipeline: Literal["cascaded", "realtime"] = "cascaded"
+    voice_languages: str = "en,hi"
+    voice_turn_detector: Literal["model", "vad"] = "model"
+    voice_models_dir: str = ""
     max_tool_steps: int = Field(default=8, ge=1, le=20)
     action_nudge: bool = True
     playbook_match_threshold: float = Field(default=0.82, ge=0, le=1)
@@ -67,6 +70,10 @@ class WorkerSettings(BaseSettings):
     addressed_confidence_min: float = 0.7
     live_tests: bool = False
     prices_file: Path = Path("/app/config/prices.yaml")
+
+    @property
+    def voice_language_list(self) -> tuple[str, ...]:
+        return tuple(s.strip() for s in self.voice_languages.split(",") if s.strip()) or ("en",)
 
     @property
     def fallback_models(self) -> tuple[str, ...]:

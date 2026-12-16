@@ -27,6 +27,7 @@ from demo_agent.session.context import SessionContext
 from demo_agent.session.costs import DEFAULT_PRICES_FILE, PriceTable, load_prices
 from demo_agent.session.lifecycle import Worker, WorkerDeps
 from demo_agent.session.live import LiveKitRunner
+from demo_agent.session.live_factory import VoiceModels, agent_starter
 from demo_agent.session.recovery import IdleTracker
 from demo_agent.session.registry import WorkerRegistry, new_worker_id
 from demo_agent.session.storage_state import StateCipher, StorageStateCache
@@ -105,9 +106,12 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
             context.app.viewport_height,
             settings.video_fps_widget,
             idle=IdleTracker(min(settings.idle_prompt_s, limits.idle_seconds), limits.idle_seconds),
+            agent_starter=starter,
         )
 
     http = httpx.AsyncClient(follow_redirects=False)
+    voice_models = VoiceModels(settings)
+    starter = agent_starter(settings, http, voice_models)
     return Worker(
         WorkerDeps(
             bus=bus,
@@ -123,6 +127,7 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
             cache=StorageStateCache(redis, cipher) if cipher else None,
             cipher=cipher,
             prices=prices(settings),
+            warmups=(voice_models.warm,),
             record_dir=Path(tempfile.mkdtemp(prefix="demo-recording-")),
             build_sha=settings.build_sha,
             allow_private_hooks=settings.environment in DEV_ENVIRONMENTS,
