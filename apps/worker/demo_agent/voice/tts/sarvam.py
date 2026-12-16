@@ -140,6 +140,11 @@ class SarvamTtsEngine:
 
 
 def build_sarvam_tts(
-    api_key: str, *, speaker: str = "", fallback: Callable[[], TtsEngine] | None = None
+    api_key: str,
+    *,
+    speaker: str = "",
+    fallback: Callable[[], TtsEngine] | None = None,
+    base_url: str = SARVAM_BASE_URL,
 ) -> SarvamTtsEngine:
-    return SarvamTtsEngine(api_key, speaker=speaker, fallback=fallback)
+    url = f"{base_url.rstrip('/')}/text-to-speech/stream"
+    return SarvamTtsEngine(api_key, speaker=speaker, fallback=fallback, url=url)

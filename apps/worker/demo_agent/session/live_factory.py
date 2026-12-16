@@ -17,8 +17,13 @@ import structlog
 from demo_agent.config import WorkerSettings
 from demo_agent.contracts.models import SessionChannel
 from demo_agent.knowledge.rag_client import HttpRagClient
-from demo_agent.providers.embeddings import EmbeddingProvider, OllamaEmbeddings, OpenAICompatEmbeddings
-from demo_agent.providers.llm import build_provider, split_model_id
+from demo_agent.providers.embeddings import (
+    EmbeddingProvider,
+    OllamaEmbeddings,
+    OpenAICompatEmbeddings,
+    SarvamEmbeddings,
+)
+from demo_agent.providers.llm import build_provider_from_settings, split_model_id
 from demo_agent.session.brain import BrainSettings, RagKnowledge
 from demo_agent.session.live import AgentStarter, RoomDataLink, SessionSignals
 from demo_agent.session.live_agent import (
@@ -78,6 +83,14 @@ def embedder(settings: WorkerSettings, http: httpx.AsyncClient) -> EmbeddingProv
         return OpenAICompatEmbeddings(
             "https://api.openai.com/v1", model, settings.openai_api_key.get_secret_value(), http
         )
+    if provider == "sarvam" and settings.sarvam_api_key.get_secret_value():  # ADR 0036
+        return SarvamEmbeddings(
+            settings.sarvam_api_key.get_secret_value(),
+            model,
+            base_url=settings.sarvam_base_url,
+            expected_dim=settings.embedding_dim,
+            client=http,
+        )
     log.warning("embeddings.unavailable", provider=provider)  # playbooks fall back to free-form turns
     return None
 
@@ -135,7 +148,7 @@ class VoiceModels:  # pragma: no cover - loads local model files; covered by the
 def agent_starter(
     settings: WorkerSettings, http: httpx.AsyncClient, models: VoiceModels
 ) -> AgentStarter:  # pragma: no cover - production wiring (real providers and a LiveKit room)
-    llm = build_provider(settings.ollama_base_url, settings.openai_api_key.get_secret_value())
+    llm = build_provider_from_settings(settings)  # ollama, openai, sarvam and compat ids (ADR 0036)
     embed = embedder(settings, http)
     metrics = worker_metrics()
     spans = TurnSpans()

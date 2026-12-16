@@ -419,6 +419,7 @@ class OpenAICompatProvider:
         *,
         name: str = "chat completion",
         headers: dict[str, str] | None = None,
+        extra_body: dict[str, Any] | None = None,
     ) -> None:
         self._base = base_url.rstrip("/")
         if headers is not None:
@@ -426,6 +427,7 @@ class OpenAICompatProvider:
         else:
             self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._name = name
+        self._extra = dict(extra_body or {})
         self._client = client or httpx.AsyncClient(timeout=DEFAULT_TIMEOUT_S)
 
     async def complete(
@@ -437,6 +439,7 @@ class OpenAICompatProvider:
             "messages": [_openai_message(m, json_args=True) for m in messages],
             "temperature": 0.2,
             "max_tokens": MAX_OUTPUT_TOKENS,
+            **self._extra,
         }
         if tools:
             body["tools"] = _openai_tools(tools)
@@ -475,6 +478,7 @@ class OpenAICompatProvider:
             "messages": [_openai_message(m, json_args=True) for m in messages],
             "temperature": 0.2,
             "max_tokens": MAX_OUTPUT_TOKENS,
+            **self._extra,
             "stream": True,
             "stream_options": {"include_usage": True},
         }
@@ -537,6 +541,7 @@ class OpenAICompatProvider:
             "messages": [_openai_message(m, json_args=True) for m in messages],
             "temperature": 0.2,
             "max_tokens": MAX_OUTPUT_TOKENS,
+            **self._extra,
             "stream": True,
         }
         think = ThinkFilter()
@@ -624,13 +629,23 @@ class RoutingProvider:
             yield text
 
 
-SARVAM_CHAT_BASE_URL = "https://api.sarvam.ai/v2"
+SARVAM_BASE_URL = "https://api.sarvam.ai"
+SARVAM_CHAT_BASE_URL = f"{SARVAM_BASE_URL}/v2"
+# sarvam-105b reasons by default; reasoning tokens are billed, count against max_tokens and delay the first
+# spoken word. `reasoning_effort: null` turns it off (ADR 0037 from Sarvam's docs; ADR 0036).
+SARVAM_CHAT_EXTRA: dict[str, Any] = {"reasoning_effort": None}
 
 
-def sarvam_provider(api_key: str, client: httpx.AsyncClient | None = None) -> OpenAICompatProvider:
+def sarvam_provider(
+    api_key: str, client: httpx.AsyncClient | None = None, *, base_url: str = SARVAM_BASE_URL
+) -> OpenAICompatProvider:
     """Sarvam AI chat (OpenAI-compatible v2; models `sarvam-105b`, `sarvam-105b-conversations`). ADR 0036."""
     return OpenAICompatProvider(
-        SARVAM_CHAT_BASE_URL, client=client, name="sarvam", headers={"api-subscription-key": api_key}
+        f"{base_url.rstrip('/')}/v2",
+        client=client,
+        name="sarvam",
+        headers={"api-subscription-key": api_key},
+        extra_body=SARVAM_CHAT_EXTRA,
     )
 
 
@@ -639,6 +654,7 @@ def build_provider(
     openai_api_key: str = "",
     *,
     sarvam_api_key: str = "",
+    sarvam_base_url: str = SARVAM_BASE_URL,
     compat_base_url: str = "",
     compat_api_key: str = "",
 ) -> RoutingProvider:
@@ -653,7 +669,7 @@ def build_provider(
             "https://api.openai.com/v1", api_key=openai_api_key, name="openai"
         )
     if sarvam_api_key:
-        providers["sarvam"] = sarvam_provider(sarvam_api_key)
+        providers["sarvam"] = sarvam_provider(sarvam_api_key, base_url=sarvam_base_url)
     if compat_base_url:
         providers["compat"] = OpenAICompatProvider(compat_base_url, api_key=compat_api_key, name="compat")
     return RoutingProvider(providers)
@@ -672,6 +688,9 @@ class LlmSettings(Protocol):
     def sarvam_api_key(self) -> SecretStr: ...
 
     @property
+    def sarvam_base_url(self) -> str: ...
+
+    @property
     def llm_openai_base_url(self) -> str: ...
 
     @property
@@ -683,6 +702,7 @@ def provider_credentials(settings: LlmSettings) -> dict[str, str]:
     return {
         "openai_api_key": settings.openai_api_key.get_secret_value(),
         "sarvam_api_key": settings.sarvam_api_key.get_secret_value(),
+        "sarvam_base_url": settings.sarvam_base_url,
         "compat_base_url": settings.llm_openai_base_url,
         "compat_api_key": settings.llm_openai_api_key.get_secret_value(),
     }

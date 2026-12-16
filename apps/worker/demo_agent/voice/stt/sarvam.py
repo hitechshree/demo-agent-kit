@@ -218,10 +218,13 @@ class SarvamRealtimeStream:
         return "data"
 
 
-def build_sarvam_stt(api_key: str, mode: str = "rest") -> SarvamSttEngine:
-    """`mode` = `SARVAM_STT_MODE`: `rest` (default) or `realtime`."""
+def build_sarvam_stt(api_key: str, mode: str = "rest", base_url: str = SARVAM_BASE_URL) -> SarvamSttEngine:
+    """`mode` = `SARVAM_STT_MODE`: `rest` (default) or `realtime`. `base_url` = `SARVAM_BASE_URL`."""
+    base = base_url.rstrip("/")
+    url = f"{base}/speech-to-text"
     if mode == "realtime":
-        return SarvamRealtimeSttEngine(api_key)
+        ws_base = "wss://" + base.removeprefix("https://") if base.startswith("https://") else base
+        return SarvamRealtimeSttEngine(api_key, url=url, ws_url=f"{ws_base}/speech-to-text-realtime/ws")
     if mode == "rest":
-        return SarvamSttEngine(api_key)
+        return SarvamSttEngine(api_key, url=url)
     raise SarvamError(f"unknown SARVAM_STT_MODE {mode!r}", retryable=False)

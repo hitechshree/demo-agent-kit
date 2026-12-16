@@ -40,7 +40,7 @@ from demo_agent.voice.stt.sarvam import (
 )
 from demo_agent.voice.tts.base import Speech
 from demo_agent.voice.tts.fake import FakeTtsEngine
-from demo_agent.voice.tts.sarvam import SarvamTtsEngine, resample_pcm16, split_text
+from demo_agent.voice.tts.sarvam import SarvamTtsEngine, build_sarvam_tts, resample_pcm16, split_text
 
 KEY = "test-sarvam-key"
 
@@ -225,6 +225,13 @@ def test_realtime_stream_ignores_junk_and_raises_on_errors() -> None:
 def test_build_sarvam_stt_modes() -> None:
     assert type(build_sarvam_stt(KEY)) is SarvamSttEngine
     assert isinstance(build_sarvam_stt(KEY, "realtime"), SarvamRealtimeSttEngine)
+    realtime = build_sarvam_stt(KEY, "realtime", "https://mock.sarvam.test/")
+    assert isinstance(realtime, SarvamRealtimeSttEngine)
+    assert realtime._url == "https://mock.sarvam.test/speech-to-text"
+    assert realtime._ws_url == "wss://mock.sarvam.test/speech-to-text-realtime/ws"
+    assert build_sarvam_tts(KEY, base_url="https://mock.sarvam.test")._url == (
+        "https://mock.sarvam.test/text-to-speech/stream"
+    )
     with pytest.raises(SarvamError, match="SARVAM_STT_MODE"):
         build_sarvam_stt(KEY, "carrier-pigeon")
     with pytest.raises(SarvamError, match="SARVAM_API_KEY"):

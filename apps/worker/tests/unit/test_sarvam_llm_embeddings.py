@@ -96,6 +96,7 @@ async def test_sarvam_complete_sends_subscription_key_and_parses_tool_calls() ->
     assert "authorization" not in request.headers
     body = json.loads(request.content)
     assert body["model"] == "sarvam-105b" and body["tools"][0]["function"]["name"] == "navigate"
+    assert "reasoning_effort" in body and body["reasoning_effort"] is None  # reasoning off (ADR 0036/0037)
     assert out.text == "Opening it." and out.tool_calls[0].arguments == {"page": "sales"}
     assert (out.input_tokens, out.output_tokens) == (12, 4)
 
@@ -208,6 +209,7 @@ def test_provider_credentials_from_settings() -> None:
     assert provider_credentials(s) == {
         "openai_api_key": "ok",
         "sarvam_api_key": "sk",
+        "sarvam_base_url": "https://api.sarvam.ai",
         "compat_base_url": "https://compat.test/v1",
         "compat_api_key": "ck",
     }
@@ -270,7 +272,8 @@ async def test_sarvam_embeddings_pad_to_1536_keep_order_and_batch() -> None:
     assert route.call_count == 2  # 16 + 4
     request = route.calls[0].request
     assert request.headers["api-subscription-key"] == KEY
-    assert json.loads(request.content)["model"] == "embeddinggemma-2"
+    sent = json.loads(request.content)
+    assert sent["model"] == "embeddinggemma-2" and sent["input"][0] == "task: search result | query: t0"
 
 
 @respx.mock
@@ -318,3 +321,33 @@ def test_build_embeddings_selects_adapter_by_prefix() -> None:
     ):
         with pytest.raises(EmbeddingError, match=match):
             build_embeddings(settings(embedding_model=bad))
+
+
+@respx.mock
+async def test_sarvam_base_url_is_shared_by_chat_and_embeddings() -> None:
+    chat = respx.post("https://mock.sarvam.test/v2/chat/completions").mock(
+        return_value=httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+    )
+    emb = respx.post("https://mock.sarvam.test/v2/embeddings").mock(side_effect=emb_response)
+    llm = build_provider("http://o", sarvam_api_key="k", sarvam_base_url="https://mock.sarvam.test/")
+    assert (await llm.complete("sarvam/sarvam-105b", MSG)).text == "ok"
+    embedder = build_embeddings(
+        settings(
+            embedding_model="sarvam/embeddinggemma-2",
+            embedding_dim=768,
+            sarvam_api_key=SecretStr("k"),
+            sarvam_base_url="https://mock.sarvam.test",
+        )
+    )
+    assert len((await embedder.embed(["a"]))[0]) == STORED_DIMENSIONS
+    assert chat.called and emb.called
+
+
+async def test_live_factory_wires_sarvam_embeddings_and_llm() -> None:
+    from demo_agent.session import live_factory as lf
+
+    keyed = settings(embedding_model="sarvam/embeddinggemma-2", sarvam_api_key=SecretStr("k"))
+    async with httpx.AsyncClient() as http:
+        assert isinstance(lf.embedder(keyed, http), SarvamEmbeddings)
+        assert lf.embedder(settings(embedding_model="sarvam/embeddinggemma-2"), http) is None  # no key
+    assert "sarvam" in build_provider_from_settings(keyed)._providers

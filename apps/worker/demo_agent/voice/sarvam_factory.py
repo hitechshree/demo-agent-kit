@@ -13,7 +13,7 @@ from demo_agent.voice.tts.sarvam import SarvamTtsEngine, build_sarvam_tts
 
 def sarvam_stt_engine(settings: WorkerSettings | None = None) -> SarvamSttEngine:
     s = settings or WorkerSettings()
-    return build_sarvam_stt(s.sarvam_api_key.get_secret_value(), s.sarvam_stt_mode)
+    return build_sarvam_stt(s.sarvam_api_key.get_secret_value(), s.sarvam_stt_mode, s.sarvam_base_url)
 
 
 def sarvam_tts_engine(
@@ -32,5 +32,8 @@ def sarvam_tts_engine(
         return PiperEngine(voices)
 
     return build_sarvam_tts(
-        s.sarvam_api_key.get_secret_value(), speaker=s.sarvam_tts_speaker, fallback=piper_fallback
+        s.sarvam_api_key.get_secret_value(),
+        speaker=s.sarvam_tts_speaker,
+        fallback=piper_fallback,
+        base_url=s.sarvam_base_url,
     )

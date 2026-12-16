@@ -53,7 +53,7 @@ class WorkerSettings(BaseSettings):
     sarvam_api_key: SecretStr = SecretStr("")
     sarvam_stt_mode: Literal["rest", "realtime"] = "rest"
     sarvam_tts_speaker: str = ""
-    sarvam_embeddings_url: str = "https://api.sarvam.ai/v2/embeddings"
+    sarvam_base_url: str = "https://api.sarvam.ai"  # shared with the control plane (ADR 0037)
     # ADR 0036: any OpenAI-compatible endpoint as `compat/<model>` (Groq, OpenRouter, Gemini OpenAI endpoint).
     llm_openai_base_url: str = ""
     llm_openai_api_key: SecretStr = SecretStr("")

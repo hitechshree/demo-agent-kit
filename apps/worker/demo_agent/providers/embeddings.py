@@ -131,19 +131,23 @@ def pad_vector(vector: Sequence[float], size: int = STORED_DIMENSIONS) -> list[f
     return [*vector, *([0.0] * (size - len(vector)))]
 
 
-SARVAM_EMBEDDINGS_URL = "https://api.sarvam.ai/v2/embeddings"
+SARVAM_BASE_URL = "https://api.sarvam.ai"
+# EmbeddingGemma task prefixes; the API does not add them (Sarvam docs, as recorded in ADR 0037).
+QUERY_PREFIX = "task: search result | query: "
+DOCUMENT_PREFIX = "title: none | text: "
 SARVAM_BATCH = 16
 
 
 class SarvamEmbeddings:
     """Sarvam AI embeddings (`embeddinggemma-2`), ADR 0036.
 
-    ASSUMPTION (unverified, the API reference could not be read while this was built): an OpenAI-compatible
-    `POST .../embeddings` with `{model, input}` returning `{data: [{index, embedding}]}`, authenticated by the
-    `api-subscription-key` header. The URL is configurable (`SARVAM_EMBEDDINGS_URL`). Every vector is checked
-    against `expected_dim` (when given) and zero-padded to `pad_to` (1536, ADR 0017). Switching the embedding
-    model requires re-ingesting every knowledge source and re-embedding playbook intents: vectors of different
-    models are not comparable.
+    OpenAI-compatible `POST {SARVAM_BASE_URL}/v2/embeddings` (`{model, input}` -> `{data: [{index,
+    embedding}]}`, header `api-subscription-key`), 768-dimension vectors, task prefixes added by the caller:
+    the facts recorded from Sarvam's docs in ADR 0037. The worker embeds buyer utterances and playbook
+    intents, both short queries compared with each other, so both get `QUERY_PREFIX` (the control plane uses
+    `DOCUMENT_PREFIX` for knowledge chunks). Every vector is checked against `expected_dim` (when given) and
+    zero-padded to `pad_to` (1536, ADR 0017). Switching the embedding model requires re-ingesting every
+    knowledge source and re-embedding playbook intents: vectors of different models are not comparable.
     """
 
     def __init__(
@@ -151,7 +155,8 @@ class SarvamEmbeddings:
         api_key: str,
         model: str = "embeddinggemma-2",
         *,
-        url: str = SARVAM_EMBEDDINGS_URL,
+        base_url: str = SARVAM_BASE_URL,
+        prefix: str = QUERY_PREFIX,
         expected_dim: int | None = None,
         pad_to: int | None = STORED_DIMENSIONS,
         client: httpx.AsyncClient | None = None,
@@ -159,15 +164,21 @@ class SarvamEmbeddings:
         if not api_key:
             raise EmbeddingError("SARVAM_API_KEY is required for sarvam embeddings")
         self._inner = OpenAICompatEmbeddings(
-            "", model, client=client, headers={"api-subscription-key": api_key}, url=url
+            "",
+            model,
+            client=client,
+            headers={"api-subscription-key": api_key},
+            url=f"{base_url.rstrip('/')}/v2/embeddings",
         )
+        self._prefix = prefix
         self._expected = expected_dim
         self._pad_to = pad_to
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
         out: list[list[float]] = []
         for start in range(0, len(texts), SARVAM_BATCH):
-            out.extend(await self._inner.embed(texts[start : start + SARVAM_BATCH]))
+            batch = [f"{self._prefix}{t}" for t in texts[start : start + SARVAM_BATCH]]
+            out.extend(await self._inner.embed(batch))
         for vector in out:
             if self._expected is not None and len(vector) != self._expected:
                 raise EmbeddingError(
@@ -193,7 +204,7 @@ class EmbeddingSettings(Protocol):
     def sarvam_api_key(self) -> SecretStr: ...
 
     @property
-    def sarvam_embeddings_url(self) -> str: ...
+    def sarvam_base_url(self) -> str: ...
 
 
 def build_embeddings(settings: EmbeddingSettings) -> EmbeddingProvider:
@@ -214,7 +225,7 @@ def build_embeddings(settings: EmbeddingSettings) -> EmbeddingProvider:
         return SarvamEmbeddings(
             settings.sarvam_api_key.get_secret_value(),
             model,
-            url=settings.sarvam_embeddings_url,
+            base_url=settings.sarvam_base_url,
             expected_dim=settings.embedding_dim,
         )
     if provider == "fake":
