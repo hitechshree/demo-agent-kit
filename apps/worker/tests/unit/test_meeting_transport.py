@@ -1,4 +1,4 @@
-"""Task 2.3: the provider websocket client (against a fake provider server), event parsing and the echo guard."""
+"""Task 2.3: the provider websocket client (fake provider server), event parsing and the echo guard."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestServer
 
 from demo_agent.contracts.models import MeetingBotState
+from demo_agent.meeting import transport_ws
 from demo_agent.meeting.echo import ECHO_TAIL_S, EchoGuard
 from demo_agent.meeting.events import (
     AudioFrame,
@@ -26,11 +27,10 @@ from demo_agent.meeting.events import (
     is_own,
     stamped,
 )
-from demo_agent.meeting import transport_ws
 from demo_agent.meeting.fake_transport import VirtualClock
 from demo_agent.meeting.transport_ws import TransportLostError, WsMeetingTransport, parse_event
 
-TOKEN = "worker-jwt-test"  # noqa: S105 - test value
+TOKEN = "worker-jwt-test"
 
 
 def _msg(event: str, data: dict[str, Any], nested: bool = True) -> str:
@@ -69,7 +69,10 @@ def test_parse_transcript_with_word_timings() -> None:
     ("raw", "expected"),
     [
         (_msg("bot.state", {"state": "in_call"}, nested=False), BotStateChange(MeetingBotState.in_call, 1.0)),
-        (_msg("bot.status_change", {"code": "in_call_recording"}), BotStateChange(MeetingBotState.in_call, 1.0)),
+        (
+            _msg("bot.status_change", {"code": "in_call_recording"}),
+            BotStateChange(MeetingBotState.in_call, 1.0),
+        ),
         (_msg("bot.status_change", {"code": "call_ended"}), BotStateChange(MeetingBotState.left, 1.0)),
         (_msg("bot.status_change", {"code": "fatal"}), BotStateChange(MeetingBotState.failed, 1.0)),
         (
@@ -81,14 +84,22 @@ def test_parse_transcript_with_word_timings() -> None:
             _msg("participant_events.chat_message", {"participant": _p(), "data": {"text": " @Eva hi "}}),
             ChatPost("7", "Priya", "@Eva hi", 1.0),
         ),
-        (_msg("participant_events.screenshare_on", {"participant": _p()}), ScreenshareChanged("7", True, 1.0)),
-        (_msg("participant_events.screenshare_off", {"participant": _p()}), ScreenshareChanged("7", False, 1.0)),
+        (
+            _msg("participant_events.screenshare_on", {"participant": _p()}),
+            ScreenshareChanged("7", True, 1.0),
+        ),
+        (
+            _msg("participant_events.screenshare_off", {"participant": _p()}),
+            ScreenshareChanged("7", False, 1.0),
+        ),
         (
             _msg("audio_mixed_raw.data", {"buffer": base64.b64encode(b"\x01\x02").decode()}),
             AudioFrame(None, b"\x01\x02", at=1.0),
         ),
         (
-            _msg("audio_separate_raw.data", {"buffer": base64.b64encode(b"\x03").decode(), "participant": _p()}),
+            _msg(
+                "audio_separate_raw.data", {"buffer": base64.b64encode(b"\x03").decode(), "participant": _p()}
+            ),
             AudioFrame("7", b"\x03", at=1.0),
         ),
     ],
@@ -121,7 +132,9 @@ def test_parse_defaults_names_and_drops_bad_emails_and_timings() -> None:
         "transcript.data",
         {
             "participant": {"id": 1, "name": "", "email": "not-an-email"},
-            "words": [{"text": "hello", "start_timestamp": {"relative": 3}, "end_timestamp": {"relative": 2}}],
+            "words": [
+                {"text": "hello", "start_timestamp": {"relative": 3}, "end_timestamp": {"relative": 2}}
+            ],
         },
     )
     event = parse_event(raw, 1.0)

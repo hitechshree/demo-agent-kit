@@ -25,8 +25,10 @@
    built** (no key, no way to verify Recall's live payloads). Unknown or malformed messages are ignored, never raised.
 3. **Reconnect**: backoff 0.2, 0.5, 1, 2 s (04-worker.md section 14), counter reset on each successful connect,
    `TransportLostError` after 10 consecutive failures (meeting ends `worker_error`). Actions sent while disconnected
-   are queued (max 100) and flushed after reconnect; a `leave` queued while disconnected is delivered first, then the
-   transport closes. A terminal bot state (`left`, `failed`) closes it. The URL and token are never logged.
+   are queued (max 100) and flushed after reconnect. `leave` stays pending until the provider confirms with a terminal
+   bot state (`left`, `failed`), or is silent for 5 s, or the socket closes after a second `leave` (one re-send after a
+   reconnect, because a leave written into a socket the peer was closing is lost silently). Meeting mode drains, but
+   ignores, events after it has left. The URL and token are never logged.
 4. **Echo guard (12.1)**: own-id audio, transcripts and chat are dropped; utterances under the persona's name are
    dropped (mixed-audio echo); mixed audio is gated while the agent speaks plus a 250 ms tail. `WsMeetingTransport.speak`
    runs an injected `Speaker` (TTS into the LiveKit room) inside the gate. Per-participant audio of humans always passes
@@ -62,9 +64,12 @@
     will-confirm line and an `open_question` event (hard rules 8 and 9 apply to chat too). `set_presence` and slides
     publish the stage messages of ADR 0025. `switch_output` is a transport action. `leave_meeting` says the goodbye
     line (or the closing line) and leaves, ending `buyer_done`.
-12. **`present_slides` is minimal** because task 2.4 builds decks in another branch: `-1` returns the stage to the
-    product; other indexes resolve through an optional `SlideSource` (task 2.4 should provide `meeting/slides.py`
-    implementing it) and fail with `NOT_AVAILABLE_IN_CHANNEL` when none is configured.
+12. **`present_slides` is not implemented here**: task 2.4 (branch `phase2/task-2.4-slides`, ADR 0032) provides
+    `tools/present_slides.PresentSlides` and `meeting/slides.py`. This branch adds no `tools/present_slides.py` (no merge
+    conflict) and leaves a marked HOOK in `tools/dispatcher.py` next to `HANDLERS`: register `PresentSlides(presenter)`
+    for meeting sessions (or wrap the loop's executor with `route_present_slides`). Until then the dispatcher answers
+    `NOT_AVAILABLE_IN_CHANNEL`. 2.4 publishes its own `slide` stage messages; `meeting/stage.py` keeps only `persona`
+    and `presence` senders in use.
 13. **Readability (12.6)**: `meeting/readability.py` (zoom max(app, 125) %, cursor x1.3, 20 px labels, 400 ms after a
     page change). `ActionExecutor` gained keyword-only `cursor_scale`, `highlight_font_px`, `after_change_ms`
     (defaults unchanged) and `overlay.js` an optional label font size. Zoom is CSS `zoom` on the root element via an
@@ -77,4 +82,6 @@
   consumer for `meeting.command.<session_id>`, the `audio_sink` into STT, the stage publisher on the LiveKit room,
   `apply_zoom` + readability options at browser start, and `meeting_minutes` in usage.
 - Not verified live: Recall payloads, the relay, the real echo path, zoom with real target apps, Hindi STT spellings.
+- Pre-existing build break on main fixed: a duplicate `using` in `Core.Api/CoreApiSetup.cs` (CS0105 with
+  warnings as errors) from an earlier merge.
 - The replay harness (`spikes/meeting_sim.py`) now has 23 cases (two Hindi commands added).

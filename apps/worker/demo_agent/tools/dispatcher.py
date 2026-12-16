@@ -60,7 +60,8 @@ HANDLERS: Mapping[str, ToolHandler] = {
         send_meeting_chat, set_presence, switch_output, leave_meeting,
     )
 }  # fmt: skip
-# HOOK (task 2.4, ADR 0032/0038): `present_slides` is served by task 2.4's `tools/present_slides.PresentSlides`
+# HOOK (task 2.4, ADR 0032/0038): `present_slides` is served by task 2.4's
+# `tools/present_slides.PresentSlides`
 # (it owns the slide presenter and stage messages). At merge, register it here for the meeting session, e.g.
 # `HANDLERS = {**HANDLERS, "present_slides": PresentSlides(presenter)}` or wrap the loop's executor with
 # `route_present_slides`. Until then the dispatcher answers NOT_AVAILABLE_IN_CHANNEL ("not available yet").

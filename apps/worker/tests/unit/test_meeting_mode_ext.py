@@ -147,7 +147,9 @@ def test_disclosure_localised_and_persona_override() -> None:
 
 async def test_hindi_meeting_uses_hindi_lines() -> None:
     persona = MeetingPersona("Eva", "Acme", "Books", language="hi")
-    mode, transport, _, _ = build([IN_CALL, Scripted(1, utt("Priya", "Eva, ruko", rep=True))], persona=persona)
+    mode, transport, _, _ = build(
+        [IN_CALL, Scripted(1, utt("Priya", "Eva, ruko", rep=True))], persona=persona
+    )
     await mode.run()
     assert transport.chat[0].startswith("नमस्ते") and lines_mod.load("hi").replies.paused in transport.spoken
 
@@ -220,8 +222,9 @@ async def test_screenshare_pauses_narration_and_queues_questions() -> None:
 
 
 async def test_meeting_cap_says_the_time_limit_line_and_leaves() -> None:
-    mode, transport, _, clock = build(
-        [IN_CALL, Scripted(61 * 60, utt("Tom", "still here"))], limits=MeetingLimits(max_minutes=60, tick_s=None)
+    mode, transport, _, _ = build(
+        [IN_CALL, Scripted(61 * 60, utt("Tom", "still here"))],
+        limits=MeetingLimits(max_minutes=60, tick_s=None),
     )
     assert await mode.run() == EndReason.max_duration
     assert transport.spoken[-1] == EN.time_limit and transport.left
@@ -258,7 +261,8 @@ async def test_real_time_watchdog_applies_timers() -> None:
 @pytest.mark.parametrize(
     ("script_tail", "reason"),
     [
-        ([Scripted(0, ParticipantJoined(Participant("t", "T"))), Scripted(1, BotStateChange(MeetingBotState.left))],
+        ([Scripted(0, ParticipantJoined(Participant("t", "T"))),
+          Scripted(1, BotStateChange(MeetingBotState.left))],
          EndReason.removed_from_meeting),
         ([Scripted(1, BotStateChange(MeetingBotState.left))], EndReason.meeting_ended),
         ([Scripted(1, BotStateChange(MeetingBotState.failed))], EndReason.worker_error),
@@ -323,7 +327,9 @@ async def test_meeting_tools_through_the_dispatcher() -> None:
     left = await _call(d, "leave_meeting", reason="done", goodbye_line="  Bye all!  ")
     assert left.ok and transport.spoken[-1] == "Bye all!" and mode.state.end_reason is EndReason.buyer_done
     widget = ToolDispatcher(ctx, "widget")
-    assert (await _call(widget, "leave_meeting", reason="x")).error_code is c.ErrorCode.NOT_AVAILABLE_IN_CHANNEL
+    assert (
+        await _call(widget, "leave_meeting", reason="x")
+    ).error_code is c.ErrorCode.NOT_AVAILABLE_IN_CHANNEL
     no_meeting = ToolDispatcher(ToolContext(browser=NoBrowser(), emit=lambda t, p: None), "meeting")  # type: ignore[arg-type]
     for name, args in (
         ("send_meeting_chat", {"text": "x"}),
@@ -347,12 +353,16 @@ async def test_stage_failures_are_harmless() -> None:
 async def test_chat_guard_applies_claim_rules() -> None:
     sf = SpeechFilter("I'll confirm that with the team.", channel="meeting")
     sf.new_turn([])
-    vetted = vet_chat("Docs: https://d.example. It costs $49 per month. Ask me anything.", sf, "I'll confirm.")
+    vetted = vet_chat(
+        "Docs: https://d.example. It costs $49 per month. Ask me anything.", sf, "I'll confirm."
+    )
     assert vetted.text == "Docs: https://d.example. I'll confirm. Ask me anything."
     assert vetted.open_questions == ("It costs $49 per month.",)
     assert vet_chat("**hi**", None, "x").text == "hi"
     assert strip_markdown("# Title\n- item one\n\n") == "Title\nitem one"
-    mode, transport, events, _ = build([IN_CALL], services=MeetingServices(chat_guard=chat_guard(lambda: sf, "W.")))
+    mode, transport, events, _ = build(
+        [IN_CALL], services=MeetingServices(chat_guard=chat_guard(lambda: sf, "W."))
+    )
     await mode.run()
     assert (await mode.post_chat("We are SOC 2 certified.")).ok
     assert transport.chat[-1] == "W." and ("open_question", {"text": "We are SOC 2 certified."}) in events
@@ -405,7 +415,12 @@ class FakePage:
 
 async def test_readability_settings_and_zoom() -> None:
     meeting = for_channel("meeting", 110)
-    assert (meeting.zoom_percent, meeting.cursor_scale, meeting.highlight_font_px, meeting.after_change_ms) == (
+    assert (
+        meeting.zoom_percent,
+        meeting.cursor_scale,
+        meeting.highlight_font_px,
+        meeting.after_change_ms,
+    ) == (
         125,
         1.3,
         20,

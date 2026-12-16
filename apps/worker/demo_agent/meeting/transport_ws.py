@@ -181,7 +181,7 @@ class WsMeetingTransport:
                     await asyncio.sleep(self._backoff[0])
 
     async def _read(self, ws: aiohttp.ClientWebSocketResponse) -> AsyncIterator[TransportEvent]:
-        """Events until the socket ends, a terminal state arrives, or a sent `leave` gets no answer in time."""
+        """Events until the socket ends, a terminal state arrives, or a sent `leave` is not answered."""
         while True:
             timeout = LEAVE_ACK_S if self._leave_pending else None
             try:
@@ -248,6 +248,7 @@ class WsMeetingTransport:
         confirms (terminal bot state) or stays silent for `LEAVE_ACK_S`; then the transport closes."""
         self._leave_pending = True
         await self._send("leave")
+
 
 # ---------------------------------------------------------------------------------------------- parsing
 
