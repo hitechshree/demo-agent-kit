@@ -31,7 +31,7 @@
 | `OTEL_METRIC_EXPORT_INTERVAL` | `5000` | ms between metric exports (OTel standard; workers live for one session, so keep it short). Other standard `OTEL_*` variables apply too |
 | `POSTGRES_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_app;Password=...` | services only |
 | `POSTGRES_MIGRATOR_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_migrator;Password=...` | Core.Api `migrate` only (schema owner) |
-| `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator, Meetings (webhook tenant lookup, due-join/waiting-room sweeps, 24 h meeting URL deletion; ADR 0024) |
+| `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator, Meetings (webhook tenant lookup, due-join/waiting-room sweeps, 24 h meeting URL deletion; ADR 0024), Ingestion (read-only lookup of sources stuck in `ingesting`; required there; ADR 0040) |
 | `REDIS_URL` | `redis://redis:6379/0` | required by the Gateway outside local/dev/test (shared rate limits); `rediss://` for TLS |
 | `RABBITMQ_URL` | `amqp://guest:guest@rabbitmq:5672/` | |
 | `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | |
@@ -97,6 +97,8 @@
 | `EXPLORE_USE_LLM` | `true` | `MODE=explore`: page summaries and feature grouping with `LLM_FAST_MODEL` / `LLM_STRONG_MODEL`; `false` = heuristics only |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `ollama/bge-m3` / 1024 | Same value for worker, Core.Api (search) and Ingestion. `ollama/<model>` (OLLAMA_BASE_URL), `openai/<model>` (OPENAI_API_KEY) or `fake/hash` (local/dev/test only; the default there when unset). DIM is the model's native size, at most 1536 (the DB column); shorter vectors are stored zero-padded, which keeps cosine distances exact (ADR 0017). Changing the model requires re-ingesting every source |
+| `INGEST_STUCK_TIMEOUT_MINUTES` | `30` | Ingestion sweeper: a source `ingesting` for longer than this (minutes, 1-1440, must exceed the 20 min job cap) is reset to `pending` and re-enqueued. Sweeps run every min(timeout/2, 5 min) (ADR 0040) |
+| `INGEST_STUCK_MAX_RETRIES` | `3` | Ingestion sweeper: resets per source (0-20, counted since the last success or manual ingest) before a stuck source is marked `error` (ADR 0040) |
 | `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
 | `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
 | `VOICE_PIPELINE` | `cascaded` | cascaded, realtime (realtime needs a vendor key; ADR 0002) |

@@ -132,7 +132,9 @@ controlPlane:
       egressTo: []
       external: [postgres, rabbitmq, objectStore]
       proxy: true
-      env: {}
+      env:
+        INGEST_STUCK_TIMEOUT_MINUTES: "30"
+        INGEST_STUCK_MAX_RETRIES: "3"
 
 # Static front ends served by unprivileged nginx (uid 101, port 8080).
 static:

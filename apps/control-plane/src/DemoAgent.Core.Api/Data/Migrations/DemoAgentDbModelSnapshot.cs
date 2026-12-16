@@ -429,6 +429,14 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("include_globs");
 
+                    b.Property<int>("IngestRetries")
+                        .HasColumnType("integer")
+                        .HasColumnName("ingest_retries");
+
+                    b.Property<DateTimeOffset?>("IngestingSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ingesting_since");
+
                     b.Property<string>("LastError")
                         .HasColumnType("text")
                         .HasColumnName("last_error");

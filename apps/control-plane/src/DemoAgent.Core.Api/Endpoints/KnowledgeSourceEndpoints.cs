@@ -119,7 +119,8 @@ internal static class KnowledgeSourceEndpoints
         var source = await FindAsync(db, id, ct).ConfigureAwait(false);
         // Mark it pending first (atomic against a running ingestion), then enqueue; jobs are idempotent per source.
         var claimed = await db.KnowledgeSources.Where(s => s.Id == id && s.Status != "ingesting")
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "pending").SetProperty(x => x.LastError, (string?)null), ct)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "pending").SetProperty(x => x.LastError, (string?)null)
+                .SetProperty(x => x.IngestRetries, 0), ct)
             .ConfigureAwait(false);
         if (claimed == 0)
         {
@@ -133,7 +134,8 @@ internal static class KnowledgeSourceEndpoints
         catch (Exception)
         {
             await db.KnowledgeSources.Where(s => s.Id == id && s.Status == "pending")
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, source.Status), CancellationToken.None).ConfigureAwait(false);
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, source.Status)
+                    .SetProperty(x => x.IngestRetries, source.IngestRetries), CancellationToken.None).ConfigureAwait(false);
             throw;
         }
 
@@ -217,7 +219,8 @@ internal static class KnowledgeSourceEndpoints
         Id = id, TenantId = tenantId, AppId = r.AppId, Type = r.Type, Uri = r.Uri, Title = r.Title,
         IncludeGlobs = r.IncludeGlobs ?? [], ExcludeGlobs = r.ExcludeGlobs ?? [], MaxPages = r.MaxPages ?? 300,
         Status = existing?.Status ?? "pending", LastIngestedAt = existing?.LastIngestedAt, LastError = existing?.LastError,
-        ChunkCount = existing?.ChunkCount ?? 0,
+        ChunkCount = existing?.ChunkCount ?? 0, IngestingSince = existing?.IngestingSince,
+        IngestRetries = existing?.IngestRetries ?? 0,
     };
 
     private static KnowledgeSourceResponse ToResponse(KnowledgeSource s) => new(

@@ -4,6 +4,7 @@ using DemoAgent.Ingestion.Data;
 using DemoAgent.Ingestion.Fetching;
 using DemoAgent.Ingestion.Jobs;
 using DemoAgent.Ingestion.Messaging;
+using DemoAgent.Ingestion.Sweeping;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Embeddings;
 using DemoAgent.Shared.Hosting;
@@ -11,13 +12,15 @@ using DemoAgent.Shared.Messaging;
 using DemoAgent.Shared.Security;
 using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Telemetry;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace DemoAgent.Ingestion;
 
 /// <summary>
 /// Service registration of the Ingestion service (task 1.8, ADR 0017): one consumer of <c>knowledge.ingest</c>
-/// (prefetch 1, one job at a time), the crawler, parsers, chunker, embeddings and the app-role store.
+/// (prefetch 1, one job at a time), the crawler, parsers, chunker, embeddings and the app-role store, plus the sweeper
+/// for sources stuck in <c>ingesting</c> (ADR 0040), whose only cross-tenant read uses the ops role.
 /// </summary>
 public static class IngestionSetup
 {
@@ -26,6 +29,9 @@ public static class IngestionSetup
         ArgumentNullException.ThrowIfNull(configuration);
         var connection = Require(configuration, "POSTGRES_CONNECTION");
         var rabbit = Require(configuration, "RABBITMQ_URL");
+        var opsConnection = Require(configuration, "POSTGRES_OPS_CONNECTION");
+        var limits = new IngestionLimits();
+        var sweep = IngestSweepOptions.FromConfiguration(configuration, limits.JobTimeout);
         var developmentLike = DeploymentEnvironment.IsDevelopmentLike(configuration);
         if (!developmentLike && string.IsNullOrWhiteSpace(configuration["OBJECT_STORE_ENDPOINT"]))
         {
@@ -47,7 +53,7 @@ public static class IngestionSetup
         services.AddSingleton(new UrlPolicy(allowPrivate: developmentLike));
         services.AddSingleton(new FetchLimits { AllowPrivateAddresses = developmentLike });
         services.AddSingleton<IResourceFetcher, HttpResourceFetcher>();
-        services.AddSingleton(new IngestionLimits());
+        services.AddSingleton(limits);
         services.AddSingleton(new Chunker());
         services.AddSingleton<SiteCrawler>();
         services.AddSingleton<SitemapReader>();
@@ -57,6 +63,13 @@ public static class IngestionSetup
         services.AddSingleton(sp => new RabbitMqConnection(rabbit, "ingestion", sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
         services.AddHostedService(sp =>
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<IngestKnowledgeSource>>(sp, KnowledgeQueues.Ingest, (ushort)1));
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
+        services.AddSingleton<IIngestRequeue, RabbitMqIngestRequeue>();
+        services.AddSingleton<IStuckSourceFinder>(_ => new NpgsqlStuckSourceFinder(NpgsqlDataSource.Create(opsConnection)));
+        services.AddSingleton(sweep);
+        services.AddSingleton<IngestSweeper>();
+        services.AddHostedService<IngestSweeperService>();
         services.AddDemoAgentHealth()
             .AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: [ServiceHosting.ReadyTag])
             .AddCheck<PostgresHealthCheck>("postgres", tags: [ServiceHosting.ReadyTag]);

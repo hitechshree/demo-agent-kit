@@ -67,6 +67,24 @@ public sealed class MigrationTests(PostgresFixture db) : IClassFixture<PostgresF
     }
 
     [Fact]
+    public async Task Ingest_sweeper_migration_goes_down_and_up()
+    {
+        const string ColumnsSql = """
+            SELECT count(*) FROM information_schema.columns WHERE table_schema = 'knowledge' AND table_name = 'sources'
+              AND column_name IN ('ingesting_since', 'ingest_retries')
+            """;
+        const string IndexSql = "SELECT count(*) FROM pg_indexes WHERE indexname = 'sources_ingesting_since'";
+        await using var migrator = db.CreateDb(Roles.Migrator, tenant: null);
+        var target = migrator.GetService<IMigrator>();
+        await target.MigrateAsync();
+        Assert.Equal((2L, 1L), (await db.ScalarAsync<long>(ColumnsSql), await db.ScalarAsync<long>(IndexSql)));
+        await target.MigrateAsync("20261216100000_ExploreJobs");
+        Assert.Equal((0L, 0L), (await db.ScalarAsync<long>(ColumnsSql), await db.ScalarAsync<long>(IndexSql)));
+        await target.MigrateAsync();
+        Assert.Equal((2L, 1L), (await db.ScalarAsync<long>(ColumnsSql), await db.ScalarAsync<long>(IndexSql)));
+    }
+
+    [Fact]
     public async Task A_failing_command_returns_exit_code_1_and_logs_no_connection_details()
     {
         const string secret = "s3cret-pw";

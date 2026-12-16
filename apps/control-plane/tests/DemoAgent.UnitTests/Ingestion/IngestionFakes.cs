@@ -92,6 +92,12 @@ internal sealed class FakeStore(SourceRecord? source) : IKnowledgeStore
         return Task.CompletedTask;
     }
 
+    public Task<StuckOutcome> ResetStuckAsync(Guid tenantId, Guid sourceId, DateTimeOffset stuckBefore, int maxRetries,
+        string error, CancellationToken ct) => throw new NotSupportedException("The job never sweeps.");
+
+    public Task RestoreStuckAsync(Guid tenantId, Guid sourceId, DateTimeOffset stuckSince, CancellationToken ct) =>
+        throw new NotSupportedException("The job never sweeps.");
+
     /// <summary>Lets the same source be ingested again (as Core.Api's ingest endpoint does).</summary>
     public void Requeue() => Status = "pending";
 }

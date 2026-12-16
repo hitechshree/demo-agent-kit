@@ -16,7 +16,7 @@ internal sealed class NpgsqlKnowledgeStore(NpgsqlDataSource dataSource) : IKnowl
         InTenantAsync(tenantId, async (connection, tx) =>
         {
             await using var command = new NpgsqlCommand("""
-                UPDATE knowledge.sources SET status = 'ingesting', last_error = NULL
+                UPDATE knowledge.sources SET status = 'ingesting', last_error = NULL, ingesting_since = now()
                 WHERE id = @id AND status IN ('pending', 'ingesting')
                 RETURNING id, tenant_id, type, uri, title, include_globs, exclude_globs, max_pages
                 """, connection, tx);
@@ -78,7 +78,7 @@ internal sealed class NpgsqlKnowledgeStore(NpgsqlDataSource dataSource) : IKnowl
 
             await using var update = new NpgsqlCommand("""
                 UPDATE knowledge.sources
-                SET status = 'ready', last_error = NULL, last_ingested_at = now(),
+                SET status = 'ready', last_error = NULL, last_ingested_at = now(), ingesting_since = NULL, ingest_retries = 0,
                     chunk_count = (SELECT count(*) FROM knowledge.chunks WHERE source_id = @id)
                 WHERE id = @id
                 RETURNING chunk_count
@@ -91,9 +91,50 @@ internal sealed class NpgsqlKnowledgeStore(NpgsqlDataSource dataSource) : IKnowl
         InTenantAsync<object?>(tenantId, async (connection, tx) =>
         {
             await using var command = new NpgsqlCommand(
-                "UPDATE knowledge.sources SET status = 'error', last_error = @error WHERE id = @id", connection, tx);
+                "UPDATE knowledge.sources SET status = 'error', last_error = @error, ingesting_since = NULL WHERE id = @id",
+                connection, tx);
             command.Parameters.AddWithValue("id", sourceId);
             command.Parameters.AddWithValue("error", error.Length > MaxErrorLength ? error[..MaxErrorLength] : error);
+            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return null;
+        }, ct);
+
+    public Task<StuckOutcome> ResetStuckAsync(Guid tenantId, Guid sourceId, DateTimeOffset stuckBefore, int maxRetries,
+        string error, CancellationToken ct) =>
+        InTenantAsync(tenantId, async (connection, tx) =>
+        {
+            // Conditional on the row still being stuck: a run that (re)claimed it meanwhile has a newer ingesting_since.
+            await using var command = new NpgsqlCommand("""
+                UPDATE knowledge.sources SET
+                  status = CASE WHEN ingest_retries >= @max THEN 'error' ELSE 'pending' END,
+                  last_error = CASE WHEN ingest_retries >= @max THEN @error ELSE NULL END,
+                  ingest_retries = CASE WHEN ingest_retries >= @max THEN ingest_retries ELSE ingest_retries + 1 END,
+                  ingesting_since = NULL
+                WHERE id = @id AND status = 'ingesting' AND (ingesting_since IS NULL OR ingesting_since <= @before)
+                RETURNING status
+                """, connection, tx);
+            command.Parameters.AddWithValue("id", sourceId);
+            command.Parameters.AddWithValue("before", stuckBefore);
+            command.Parameters.AddWithValue("max", maxRetries);
+            command.Parameters.AddWithValue("error", error.Length > MaxErrorLength ? error[..MaxErrorLength] : error);
+            return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) switch
+            {
+                "pending" => StuckOutcome.Requeued,
+                "error" => StuckOutcome.Failed,
+                _ => StuckOutcome.Skipped,
+            };
+        }, ct);
+
+    public Task RestoreStuckAsync(Guid tenantId, Guid sourceId, DateTimeOffset stuckSince, CancellationToken ct) =>
+        InTenantAsync<object?>(tenantId, async (connection, tx) =>
+        {
+            await using var command = new NpgsqlCommand("""
+                UPDATE knowledge.sources
+                SET status = 'ingesting', ingesting_since = @since, ingest_retries = greatest(ingest_retries - 1, 0)
+                WHERE id = @id AND status = 'pending'
+                """, connection, tx);
+            command.Parameters.AddWithValue("id", sourceId);
+            command.Parameters.AddWithValue("since", stuckSince);
             await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             return null;
         }, ct);
