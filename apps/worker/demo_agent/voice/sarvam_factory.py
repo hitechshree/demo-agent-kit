@@ -26,7 +26,9 @@ def sarvam_tts_engine(
         from demo_agent.voice.pipeline import PIPER_VOICES
         from demo_agent.voice.tts.piper import PiperEngine
 
-        voices = {lang: models_root / "piper" / PIPER_VOICES[lang] for lang in languages if lang in PIPER_VOICES}
+        voices = {
+            lang: models_root / "piper" / PIPER_VOICES[lang] for lang in languages if lang in PIPER_VOICES
+        }
         return PiperEngine(voices)
 
     return build_sarvam_tts(

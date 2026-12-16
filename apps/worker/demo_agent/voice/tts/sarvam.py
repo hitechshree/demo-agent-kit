@@ -134,7 +134,8 @@ class SarvamTtsEngine:
             engine = self._fallback
         speech = engine.synthesize(text, language)
         return Speech(
-            pcm16=resample_pcm16(speech.pcm16, speech.sample_rate, self.sample_rate), sample_rate=self.sample_rate
+            pcm16=resample_pcm16(speech.pcm16, speech.sample_rate, self.sample_rate),
+            sample_rate=self.sample_rate,
         )
 
 

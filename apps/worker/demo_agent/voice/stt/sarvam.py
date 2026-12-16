@@ -130,7 +130,11 @@ class SarvamRealtimeSttEngine(SarvamSttEngine):
 
     def open_stream(self, language: str | None) -> SarvamRealtimeStream:
         query = urlencode(
-            {"model": self._model, "language-code": to_sarvam_language(language), "sample_rate": STT_SAMPLE_RATE}
+            {
+                "model": self._model,
+                "language-code": to_sarvam_language(language),
+                "sample_rate": STT_SAMPLE_RATE,
+            }
         )
         try:
             conn = self._connect(f"{self._ws_url}?{query}", dict(self._headers))
@@ -175,7 +179,9 @@ class SarvamRealtimeStream:
         text = " ".join(self._segments).strip()
         language = self._detected or self._language
         self._segments, self._detected = [], ""
-        return Transcript(text=text, language=language, duration_ms=(time.monotonic_ns() - started) // 1_000_000)
+        return Transcript(
+            text=text, language=language, duration_ms=(time.monotonic_ns() - started) // 1_000_000
+        )
 
     def close(self) -> None:
         self._conn.close()

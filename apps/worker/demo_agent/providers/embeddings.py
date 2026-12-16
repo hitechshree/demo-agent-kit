@@ -200,7 +200,9 @@ def build_embeddings(settings: EmbeddingSettings) -> EmbeddingProvider:
     """`EMBEDDING_MODEL` = `ollama/<m>`, `openai/<m>`, `sarvam/<m>` or `fake/<anything>`."""
     provider, sep, model = settings.embedding_model.partition("/")
     if not sep or not model:
-        raise EmbeddingError(f"EMBEDDING_MODEL must look like provider/model, got {settings.embedding_model!r}")
+        raise EmbeddingError(
+            f"EMBEDDING_MODEL must look like provider/model, got {settings.embedding_model!r}"
+        )
     if provider == "ollama":
         return OllamaEmbeddings(settings.ollama_base_url, model)
     if provider == "openai":

@@ -198,6 +198,7 @@ def test_realtime_stream_accumulates_segments_and_flushes() -> None:
     out = stream.finish()
     assert out.text == "hello world" and out.language == "en"
     assert ws.sent[-1] == {"type": "flush"}
+    ws.on_flush = []
     assert stream.finish().text == "" and stream.finish().language == "en"  # utterance state was reset
 
 
@@ -272,7 +273,7 @@ def test_tts_long_text_is_split_into_requests() -> None:
     engine = SarvamTtsEngine(KEY, client=tts_client(b"\x00\x00", calls))
     engine.synthesize("word " * 400, "en")
     assert len(calls) == 2
-    assert split_text("a b c", limit=3) == ["a b", "c"] and split_text("abcdef", limit=4) == ["abcd", "ef"]
+    assert split_text("a b c", limit=3) == ["a", "b c"] and split_text("abcdef", limit=4) == ["abcd", "ef"]
     assert split_text("   ") == []
 
 

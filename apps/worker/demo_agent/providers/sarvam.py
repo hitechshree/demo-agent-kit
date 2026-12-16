@@ -48,7 +48,7 @@ def auth_headers(api_key: str) -> dict[str, str]:
 
 
 def error_for(what: str, exc: Exception) -> SarvamError:
-    """402 -> quota error; 429, 408 and 5xx -> retryable; other 4xx -> not retryable; transport -> retryable."""
+    """402 -> quota error; 429, 408, 5xx and transport errors -> retryable; other 4xx -> not retryable."""
     if isinstance(exc, httpx.HTTPStatusError):
         status = exc.response.status_code
         if status == 402:

@@ -31,8 +31,8 @@ from pathlib import Path
 from typing import Any
 
 from demo_agent.agent import prompts
-from demo_agent.meeting.addressed import CLASSIFIER_TIMEOUT_S, MIN_CONFIDENCE, parse_classifier_reply
 from demo_agent.config import WorkerSettings
+from demo_agent.meeting.addressed import CLASSIFIER_TIMEOUT_S, MIN_CONFIDENCE, parse_classifier_reply
 from demo_agent.providers.llm import (
     ChatMessage,
     LlmError,

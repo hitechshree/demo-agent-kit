@@ -78,7 +78,10 @@ async def test_sarvam_complete_sends_subscription_key_and_parses_tool_calls() ->
                         "message": {
                             "content": "Opening it.",
                             "tool_calls": [
-                                {"id": "c1", "function": {"name": "navigate", "arguments": '{"page": "sales"}'}}
+                                {
+                                    "id": "c1",
+                                    "function": {"name": "navigate", "arguments": '{"page": "sales"}'},
+                                }
                             ],
                         }
                     }
@@ -105,8 +108,16 @@ async def test_sarvam_stream_yields_text_then_tool_calls() -> None:
             content=sse(
                 {"choices": [{"delta": {"content": "Sure, "}}]},
                 {"choices": [{"delta": {"content": "opening."}}]},
-                {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "t", "function": {"name": "navigate"}}]}}]},
-                {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": '{"page":"x"}'}}]}}]},
+                {
+                    "choices": [
+                        {"delta": {"tool_calls": [{"index": 0, "id": "t", "function": {"name": "navigate"}}]}}
+                    ]
+                },
+                {
+                    "choices": [
+                        {"delta": {"tool_calls": [{"index": 0, "function": {"arguments": '{"page":"x"}'}}]}}
+                    ]
+                },
                 {"choices": [], "usage": {"prompt_tokens": 3, "completion_tokens": 2}},
             ),
         )
@@ -173,7 +184,9 @@ async def test_compat_prefix_uses_configured_base_url_and_bearer_key() -> None:
     route = respx.post("https://openrouter.test/api/v1/chat/completions").mock(
         return_value=httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
     )
-    provider = build_provider("http://o", compat_base_url="https://openrouter.test/api/v1/", compat_api_key="g")
+    provider = build_provider(
+        "http://o", compat_base_url="https://openrouter.test/api/v1/", compat_api_key="g"
+    )
     out = await provider.complete("compat/meta-llama/llama-3.3-70b", MSG)
     request = route.calls.last.request
     assert out.text == "ok" and request.headers["authorization"] == "Bearer g"
@@ -240,7 +253,10 @@ EMB_URL = "https://api.sarvam.ai/v2/embeddings"
 def emb_response(request: httpx.Request, dims: int = 768) -> httpx.Response:
     texts = json.loads(request.content)["input"]
     return httpx.Response(
-        200, json={"data": [{"index": i, "embedding": [float(i + 1)] * dims} for i in reversed(range(len(texts)))]}
+        200,
+        json={
+            "data": [{"index": i, "embedding": [float(i + 1)] * dims} for i in reversed(range(len(texts)))]
+        },
     )
 
 
@@ -290,7 +306,9 @@ def test_build_embeddings_selects_adapter_by_prefix() -> None:
         settings(embedding_model="sarvam/embeddinggemma-2", embedding_dim=768, sarvam_api_key=SecretStr("k"))
     )
     assert isinstance(sarvam, SarvamEmbeddings)
-    openai = build_embeddings(settings(embedding_model="openai/text-embedding-3-small", openai_api_key=SecretStr("k")))
+    openai = build_embeddings(
+        settings(embedding_model="openai/text-embedding-3-small", openai_api_key=SecretStr("k"))
+    )
     assert isinstance(openai, OpenAICompatEmbeddings)
     for bad, match in (
         ("nomodel", "provider/model"),

@@ -643,7 +643,7 @@ def build_provider(
     compat_api_key: str = "",
 ) -> RoutingProvider:
     """Keyless by default; vendor adapters are registered only when their key is present (constraint C2).
-    `compat/<model>` is registered when `compat_base_url` is set (its key is optional: some servers need none)."""
+    `compat/<model>` is registered when `compat_base_url` is set (its key is optional)."""
     providers: dict[str, LlmProvider] = {
         "ollama": OllamaProvider(ollama_base_url),
         "openai-compat": OpenAICompatProvider(f"{ollama_base_url.rstrip('/')}/v1"),
@@ -688,5 +688,7 @@ def provider_credentials(settings: LlmSettings) -> dict[str, str]:
     }
 
 
-def build_provider_from_settings(settings: LlmSettings, ollama_base_url: str | None = None) -> RoutingProvider:
+def build_provider_from_settings(
+    settings: LlmSettings, ollama_base_url: str | None = None
+) -> RoutingProvider:
     return build_provider(ollama_base_url or settings.ollama_base_url, **provider_credentials(settings))

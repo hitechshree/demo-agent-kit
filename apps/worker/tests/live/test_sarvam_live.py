@@ -17,7 +17,9 @@ from demo_agent.voice.tts.sarvam import SarvamTtsEngine
 KEY = os.environ.get("SARVAM_API_KEY", "")
 pytestmark = [
     pytest.mark.live,
-    pytest.mark.skipif(os.environ.get("LIVE_TESTS") != "1" or not KEY, reason="needs LIVE_TESTS=1 and SARVAM_API_KEY"),
+    pytest.mark.skipif(
+        os.environ.get("LIVE_TESTS") != "1" or not KEY, reason="needs LIVE_TESTS=1 and SARVAM_API_KEY"
+    ),
 ]
 MODEL = os.environ.get("SARVAM_LIVE_MODEL", "sarvam/sarvam-105b")
 TOOL = ToolSpec(
