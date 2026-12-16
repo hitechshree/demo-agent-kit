@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from demo_agent.agent.playbooks import Playbook
 from demo_agent.knowledge.map_client import (
@@ -109,6 +109,12 @@ class MapInfo(_Model):
     playbooks: tuple[PlaybookInfo, ...] = ()
 
 
+class QualificationFieldInfo(_Model):
+    key: str
+    question: str
+    required: bool = False
+
+
 class PersonaInfo(_Model):
     id: UUID
     name: str
@@ -119,6 +125,27 @@ class PersonaInfo(_Model):
     greeting: str | None = None
     booking_link: str | None = None
     max_minutes: int = 30
+    qualification_fields: tuple[QualificationFieldInfo, ...] = ()
+    voice: dict[str, Any] | None = None
+
+    @field_validator("qualification_fields", mode="before")
+    @classmethod
+    def _valid_fields(cls, value: Any) -> tuple[QualificationFieldInfo, ...]:
+        """Tenant-authored JSON: malformed entries are skipped instead of failing the whole session."""
+        if not isinstance(value, list | tuple):
+            return ()
+        fields: list[QualificationFieldInfo] = []
+        for item in value:
+            try:
+                fields.append(QualificationFieldInfo.model_validate(item))
+            except ValidationError:
+                continue
+        return tuple(fields)
+
+    @field_validator("voice", mode="before")
+    @classmethod
+    def _valid_voice(cls, value: Any) -> dict[str, Any] | None:
+        return value if isinstance(value, dict) else None
 
 
 class TenantInfo(_Model):

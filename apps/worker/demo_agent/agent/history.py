@@ -111,6 +111,13 @@ class History:
         self._turns = [*self._turns, turn][-limit:]
         self._total += 1
 
+    def amend_last_reply(self, assistant_text: str) -> None:
+        """Replace the latest turn's reply (the buyer cut it off after the loop had finished)."""
+        if self._turns:
+            last = self._turns[-1]
+            fixed = HistoryTurn(last.user_text, _safe(assistant_text.strip()), last.actions)
+            self._turns = [*self._turns[:-1], fixed]
+
     def messages(self) -> list[ChatMessage]:
         summary = [ChatMessage(role="user", content=SUMMARY_PREFIX + self._summary)] if self._summary else []
         budget = self._budget - sum(len(m.content) for m in summary)
