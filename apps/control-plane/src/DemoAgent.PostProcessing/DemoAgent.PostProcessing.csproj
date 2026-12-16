@@ -11,6 +11,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Prompts\brief\v1.md" LogicalName="DemoAgent.PostProcessing.Prompts.brief.v1.md" />
     <EmbeddedResource Include="Prompts\brief\v2.md" LogicalName="DemoAgent.PostProcessing.Prompts.brief.v2.md" />
+    <EmbeddedResource Include="Prompts\brief\v3.md" LogicalName="DemoAgent.PostProcessing.Prompts.brief.v3.md" />
+    <EmbeddedResource Include="Prompts\brief\v4.md" LogicalName="DemoAgent.PostProcessing.Prompts.brief.v4.md" />
     <EmbeddedResource Include="Delivery\Templates\brief-email.html" LogicalName="DemoAgent.PostProcessing.Delivery.Templates.brief-email.html" />
     <InternalsVisibleTo Include="DemoAgent.UnitTests" />
     <InternalsVisibleTo Include="DemoAgent.IntegrationTests" />

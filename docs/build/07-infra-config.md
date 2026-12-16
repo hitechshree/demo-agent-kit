@@ -48,7 +48,9 @@
 | `OIDC_AUTHORITY` / `OIDC_AUDIENCE` | fake-idp | |
 | `WIDGET_RATE_LIMIT_PER_HOUR` | 10 | anonymous `POST /v1/sessions` per client address; Core.Api enforces it per instance, the Gateway (task 1.3) across instances |
 | `ADMIN_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: authenticated `/v1` calls per tenant and user (sliding window in Redis) |
-| `WEBHOOK_RATE_LIMIT_PER_SECOND` | 100 | Gateway: inbound `/v1/hooks/<provider>` calls per provider |
+| `WEBHOOK_RATE_LIMIT_PER_SECOND` | 100 | Gateway: inbound `/v1/hooks/<provider>` calls per provider; charged only for calls carrying the provider's signature headers (or providers without a header scheme), ADR 0046 |
+| `WEBHOOK_CLIENT_RATE_LIMIT_PER_SECOND` | 50 | Gateway: webhook calls per client address (IPv6 grouped by /64) per provider, checked before the provider bucket |
+| `WEBHOOK_UNSIGNED_RATE_LIMIT_PER_SECOND` | 5 | Gateway: webhook calls per provider (all addresses together) that lack the provider's signature headers; they never use the provider bucket |
 | `WEBHOOK_PROVIDERS` | `meeting-provider,hubspot,salesforce,slack,google,microsoft` | providers with their own webhook bucket; any other name shares one `other` bucket |
 | `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
 | `VISITOR_CONCURRENT_SESSIONS` | 3 | Core.Api: open sessions per visitor email |
@@ -80,6 +82,7 @@
 | `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief emails (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
 | `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief emails |
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
+| `BRIEF_MASK_TRANSCRIPT` | true | PostProcessing masks emails and phone numbers, written or spoken ("jane at acme dot com", "nine eight seven ..."), in the transcript sent to the brief model (ADR 0046) |
 | `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, or `openai/` with `OPENAI_API_KEY`) |
 | `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`); https required outside local/dev/test |
 | `SLACK_WEBHOOK_HOSTS` | `hooks.slack.com` | comma list of hosts a tenant's Slack incoming-webhook URL (secret `webhook_url`) may point to |

@@ -10,8 +10,10 @@ using DemoAgent.Shared.Security;
 namespace DemoAgent.PostProcessing.Briefs;
 
 /// <summary>
-/// The prompt variables of 05-prompts.md section 4. Personal data is minimised: the visitor's email is masked
-/// and only tool names, qualification answers, bookings, hand-offs and open questions are listed from the events.
+/// The prompt variables of 05-prompts.md section 4. Personal data is minimised: the visitor's email is masked, the
+/// transcript is masked for emails and phone numbers unless <see cref="BriefRequest.MaskTranscriptPii"/> is off, and
+/// only tool names, qualification answers, bookings, hand-offs and open questions are listed from the events. Text that
+/// people said, typed or chose cannot open or close the prompt's <c>untrusted_*</c> tags (ADR 0046).
 /// </summary>
 public static class BriefInputs
 {
@@ -26,17 +28,28 @@ public static class BriefInputs
         {
             ["fields_json"] = FieldsJson(request.Session.QualificationFields),
             ["visitor_json"] = VisitorJson(request.Session),
-            ["events_compact"] = EventsCompact(request.Session.Events),
-            ["transcript_text"] = request.Turns.Count == 0 ? "(no speech)" : TranscriptCleaner.ToText(request.Turns, MaxTranscriptChars),
+            ["events_compact"] = UntrustedText.Neutralize(EventsCompact(request.Session.Events)),
+            ["transcript_text"] = UntrustedText.Neutralize(TranscriptText(request)),
             ["brief_schema_json"] = schemaJson,
         };
         if (request.Meeting is { } meeting)
         {
             variables["meeting_json"] = MeetingJson(meeting);
-            variables["participants_json"] = ParticipantsJson(meeting.Participants);
+            variables["participants_json"] = UntrustedText.Neutralize(ParticipantsJson(meeting.Participants));
         }
 
         return variables;
+    }
+
+    private static string TranscriptText(BriefRequest request)
+    {
+        if (request.Turns.Count == 0)
+        {
+            return "(no speech)";
+        }
+
+        var text = TranscriptCleaner.ToText(request.Turns, MaxTranscriptChars);
+        return request.MaskTranscriptPii ? PiiMask.Text(text) : text;
     }
 
     /// <summary>Platform, outcome and time in the call (prompt v2).</summary>

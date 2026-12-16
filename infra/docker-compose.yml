@@ -250,6 +250,7 @@ services:
       SMTP_FROM: ${SMTP_FROM:-Demo Agent <briefs@demoagent.local>}
       BRIEF_SETTLE_SECONDS: ${BRIEF_SETTLE_SECONDS:-5}
       BRIEF_LLM_TIMEOUT_SECONDS: ${BRIEF_LLM_TIMEOUT_SECONDS:-60}
+      BRIEF_MASK_TRANSCRIPT: ${BRIEF_MASK_TRANSCRIPT:-true}
       ADMIN_CONSOLE_URL: ${ADMIN_CONSOLE_URL:-http://localhost:4200}
       SLACK_WEBHOOK_HOSTS: ${SLACK_WEBHOOK_HOSTS:-hooks.slack.com}
     depends_on:

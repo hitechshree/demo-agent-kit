@@ -23,7 +23,7 @@ public sealed partial class BriefService(TranscriptSource transcripts, BriefGene
         var (utterances, interruptions) = await transcripts.LoadAsync(session, ct).ConfigureAwait(false);
         var turns = TranscriptCleaner.Clean(utterances, interruptions, new SpeakerLabels(session.PersonaName, session.Visitor?.Name));
         var request = new BriefRequest(session, turns, KnownQualification(completed, session.Events), OpenQuestions(completed, session.Events),
-            session.IsMeeting ? Meeting(session, utterances, completed.EndReason) : null);
+            session.IsMeeting ? Meeting(session, utterances, completed.EndReason) : null, options.Value.BriefMaskTranscript);
         var draft = await generator.GenerateAsync(request, ct).ConfigureAwait(false);
         var briefId = Guid.CreateVersion7();
 
