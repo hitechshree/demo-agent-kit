@@ -82,7 +82,7 @@
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
 | `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call attempt; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, `openai/` with `OPENAI_API_KEY`, or `sarvam/<model>` such as `sarvam/sarvam-105b` on Sarvam V2 chat with `SARVAM_API_KEY`, reasoning off, for briefs in Indian languages; ADR 0037) |
 | `BRIEF_LLM_MAX_RETRIES` | 2 | Polly retries (0-5) of a transient brief model failure (connection, timeout, 408/429/5xx); 402 (credits exhausted) and other 4xx are not retried and the facts-only fallback brief is stored |
-| `SARVAM_API_KEY` | empty | Sarvam AI key (ADR 0037), used by Ingestion/Core.Api (`EMBEDDING_MODEL=sarvam/...`, `DOC_PARSER_PROVIDER=sarvam`) and PostProcessing (`LLM_STRONG_MODEL=sarvam/...`); read from the environment only, never logged |
+| `SARVAM_API_KEY` | empty | Sarvam AI key (ADR 0037, ADR 0036), used by the worker (`sarvam/<model>` LLM ids, `STT_PROVIDER`/`TTS_PROVIDER=sarvam`, `EMBEDDING_MODEL=sarvam/...`), Ingestion/Core.Api (`EMBEDDING_MODEL=sarvam/...`, `DOC_PARSER_PROVIDER=sarvam`) and PostProcessing (`LLM_STRONG_MODEL=sarvam/...`); read from the environment only, never logged |
 | `SARVAM_BASE_URL` | `https://api.sarvam.ai` | https only (http allowed for a loopback mock) |
 | `SARVAM_MAX_RETRIES` | 3 | Polly retries (0-10) of transient Sarvam embedding and Document AI failures; 402 is never retried |
 | `DOC_PARSER_PROVIDER` | `local` | Ingestion: `local` (in-process parsers only; image uploads fail with a clear error) or `sarvam`: images (png, jpg, tiff) always, and PDFs whose local text looks like a scan or is mostly non-Latin, go to Sarvam Document AI (₹0.50/page); its Markdown feeds the usual chunker. Other formats stay local |
@@ -109,9 +109,12 @@
 | `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json`, `report.json`, `progress.jsonl` and screenshots go |
 | `EXPLORE_USE_LLM` | `true` | `MODE=explore`: page summaries and feature grouping with `LLM_FAST_MODEL` / `LLM_STRONG_MODEL`; `false` = heuristics only |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
+| `SARVAM_STT_MODE` | `rest` | `rest` (one Saaras request per VAD segment) or `realtime` (WebSocket streaming) |
+| `SARVAM_TTS_SPEAKER` | (empty) | Bulbul voice name; empty = Sarvam's default |
+| `LLM_OPENAI_BASE_URL` / `LLM_OPENAI_API_KEY` | (empty) | any OpenAI-compatible endpoint, used by LLM ids `compat/<model>` (Groq, OpenRouter, Gemini OpenAI endpoint); key optional |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `ollama/bge-m3` / 1024 | Same value for worker, Core.Api (search) and Ingestion. `ollama/<model>` (OLLAMA_BASE_URL), `openai/<model>` (OPENAI_API_KEY), `sarvam/embeddinggemma-2` (SARVAM_API_KEY, `EMBEDDING_DIM=768`, ADR 0037) or `fake/hash` (local/dev/test only; the default there when unset). DIM is the model's native size, at most 1536 (the DB column); shorter vectors are stored zero-padded, which keeps cosine distances exact (ADR 0017). Changing the model requires re-ingesting every source |
-| `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
-| `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
+| `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | `faster_whisper`, `vosk`, `fake`, `sarvam` (ADR 0036) |
+| `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | `piper`, `kokoro`, `fake`, `sarvam` (ADR 0036) |
 | `VOICE_PIPELINE` | `cascaded` | cascaded, realtime (realtime needs a vendor key; ADR 0002) |
 | `VOICE_LANGUAGES` | `en,hi` | Comma list; first is the default reply language. Supported locally: en, hi |
 | `VOICE_PREEMPTIVE` | 1 | Start the LLM before end of turn is confirmed (LiveKit preemptive generation) |

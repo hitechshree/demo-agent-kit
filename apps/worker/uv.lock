@@ -609,6 +609,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "redis" },
     { name = "structlog" },
+    { name = "websockets" },
 ]
 
 [package.optional-dependencies]
@@ -662,6 +663,7 @@ requires-dist = [
     { name = "redis", specifier = "==8.2.1" },
     { name = "structlog", specifier = ">=26.1.0" },
     { name = "vosk", marker = "extra == 'local-voice'", specifier = "==0.3.45" },
+    { name = "websockets", specifier = "==17.4" },
 ]
 provides-extras = ["local-voice"]
 
