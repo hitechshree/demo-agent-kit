@@ -139,6 +139,14 @@ class LiveKitRunner:  # pragma: no cover - needs a LiveKit server; covered by th
             with contextlib.suppress(Exception):
                 await self._room.local_participant.publish_data(text.encode("utf-8"), topic="captions")
 
+    async def publish(self, topic: str, payload: bytes) -> None:
+        """Reliable data message to the room (e.g. `stage` slide commands, ADR 0032); raises if not joined."""
+        from livekit import rtc
+
+        if not isinstance(self._room, rtc.Room):
+            raise RuntimeError("not connected to the room")
+        await self._room.local_participant.publish_data(payload, reliable=True, topic=topic)
+
     async def leave(self) -> None:
         from livekit import rtc
 

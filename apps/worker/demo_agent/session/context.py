@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from demo_agent.knowledge.map_client import (
     ElementRule,
@@ -89,6 +89,14 @@ class MapInfo(_Model):
     playbooks: tuple[PlaybookInfo, ...] = ()
 
 
+class MeetingSlidesOption(_Model):
+    """Persona option "start meetings with slides N..M" (ADR 0032): 1-based and inclusive."""
+
+    deck_id: UUID
+    from_slide: int = Field(ge=1)
+    to_slide: int = Field(ge=1)
+
+
 class PersonaInfo(_Model):
     id: UUID
     name: str
@@ -99,6 +107,7 @@ class PersonaInfo(_Model):
     greeting: str | None = None
     booking_link: str | None = None
     max_minutes: int = 30
+    meeting_slides: MeetingSlidesOption | None = None
 
 
 class TenantInfo(_Model):

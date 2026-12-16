@@ -4,6 +4,7 @@ using DemoAgent.Ingestion.Data;
 using DemoAgent.Ingestion.Fetching;
 using DemoAgent.Ingestion.Jobs;
 using DemoAgent.Ingestion.Messaging;
+using DemoAgent.Ingestion.Slides;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Embeddings;
 using DemoAgent.Shared.Hosting;
@@ -54,13 +55,29 @@ public static class IngestionSetup
         services.AddSingleton<DocumentCollector>();
         services.AddScoped<IngestionJob>();
         services.AddScoped<IMessageHandler<IngestKnowledgeSource>, IngestKnowledgeSourceHandler>();
+        AddSlides(services, configuration);
         services.AddSingleton(sp => new RabbitMqConnection(rabbit, "ingestion", sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
         services.AddHostedService(sp =>
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<IngestKnowledgeSource>>(sp, KnowledgeQueues.Ingest, (ushort)1));
+        services.AddHostedService(sp =>
+            ActivatorUtilities.CreateInstance<RabbitMqConsumer<RenderDeck>>(sp, KnowledgeQueues.RenderDeck, (ushort)1));
         services.AddDemoAgentHealth()
             .AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: [ServiceHosting.ReadyTag])
             .AddCheck<PostgresHealthCheck>("postgres", tags: [ServiceHosting.ReadyTag]);
         return services;
+    }
+
+    /// <summary>Slide decks (ADR 0032): LibreOffice for PPTX (<c>SOFFICE_PATH</c>), PDFium for rendering.</summary>
+    private static void AddSlides(IServiceCollection services, IConfiguration configuration)
+    {
+        var soffice = configuration["SOFFICE_PATH"] is { Length: > 0 } path ? path : "soffice";
+        services.AddSingleton(new SlideLimits());
+        services.AddSingleton<IDocumentConverter>(sp => ActivatorUtilities.CreateInstance<SofficeDocumentConverter>(sp, soffice));
+        services.AddSingleton<ISlideRenderer, PdfiumSlideRenderer>();
+        services.AddSingleton<SlideTextExtractor>();
+        services.AddSingleton<IDeckStore, NpgsqlDeckStore>();
+        services.AddScoped<DeckRenderJob>();
+        services.AddScoped<IMessageHandler<RenderDeck>, RenderDeckHandler>();
     }
 
     private static string Require(IConfiguration configuration, string name) =>
