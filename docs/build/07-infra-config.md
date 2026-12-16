@@ -82,6 +82,8 @@
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
 | `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, or `openai/` with `OPENAI_API_KEY`) |
 | `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`); https required outside local/dev/test |
+| `OIDC_ORIGIN` | `http://localhost:8081` | admin-console container: IdP origin allowed in the CSP `connect-src`/`form-action` (must match the OIDC authority; ADR 0045) |
+| `CSP_MEDIA_ORIGINS` | (empty) | admin-console container: space-separated origins of signed recording URLs for the CSP `media-src` (ADR 0045) |
 | `SLACK_WEBHOOK_HOSTS` | `hooks.slack.com` | comma list of hosts a tenant's Slack incoming-webhook URL (secret `webhook_url`) may point to |
 | `IP_HASH_SALT_ROTATION` | `daily` | |
 ### Worker
