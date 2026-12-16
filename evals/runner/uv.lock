@@ -540,6 +540,7 @@ version = "0.1.0"
 source = { editable = "../../apps/worker" }
 dependencies = [
     { name = "aio-pika" },
+    { name = "aiohttp" },
     { name = "cryptography" },
     { name = "httpx" },
     { name = "jinja2" },
@@ -566,6 +567,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aio-pika", specifier = "==10.2.6" },
+    { name = "aiohttp", specifier = "==3.14.5" },
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "faster-whisper", marker = "extra == 'local-voice'", specifier = "==1.2.1" },
     { name = "httpx", specifier = ">=0.29.0" },
