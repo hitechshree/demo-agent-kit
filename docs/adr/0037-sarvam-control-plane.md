@@ -62,8 +62,8 @@ on OpenAI-compatible `POST /v2/embeddings`, 768-dimension unit vectors, task pre
      otherwise the source gets a safe `last_error`.
 5. **Cost caps** (₹0.50 per page): `SARVAM_DOC_MAX_PAGES_PER_FILE` (100) and `SARVAM_DOC_MONTHLY_PAGE_CAP` (1000
    pages per tenant per UTC calendar month; 0 disables). Usage is the new column `core.usage_monthly.doc_parse_pages`
-   (migration `20261216120000_DocParseUsage`, SQL 0005; the table already has RLS and app-role grants; Core.Api does
-   not map the column). Pages are reserved before sending with one conditional upsert (concurrent jobs cannot pass
+   (migration `20261216120000_DocParseUsage`, SQL 0005; the table already has RLS and app-role grants; Core.Api maps
+   it read-only as `UsageMonthly.DocParsePages` so the EF model matches the schema). Pages are reserved before sending with one conditional upsert (concurrent jobs cannot pass
    the cap together); when Sarvam reports more billed pages than reserved, the difference is added. Reserved pages are
    not returned when a job fails (Sarvam may bill partial work). Images count as 1 page when reserving (a multi-page
    TIFF is corrected from Sarvam's reported count afterwards).

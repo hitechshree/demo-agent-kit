@@ -5,9 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace DemoAgent.Core.Api.Data.Migrations;
 
 /// <summary>
-/// <c>core.usage_monthly.doc_parse_pages</c> (ADR 0037), written by DemoAgent.Ingestion's Sarvam document parser. DDL
-/// in Data/Migrations/Sql/0005_doc_parse_usage_*.sql. The Core.Api model does not map the column (it has a default),
-/// so the target model is unchanged.
+/// <c>core.usage_monthly.doc_parse_pages</c> (ADR 0037), written by DemoAgent.Ingestion's Sarvam document parser
+/// (mapped read-only as <c>UsageMonthly.DocParsePages</c>). DDL in Data/Migrations/Sql/0005_doc_parse_usage_*.sql.
 /// </summary>
 public partial class DocParseUsage : Migration
 {
