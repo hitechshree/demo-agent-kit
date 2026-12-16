@@ -22,7 +22,7 @@ namespace DemoAgent.Shared.Contracts
     public partial record AssignSession
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public AssignSession(System.Guid @appId, SessionChannel @channel, System.Guid? @correlationId, string @credentialRef, System.Collections.Generic.IReadOnlyDictionary<string, bool>? @featureFlags, string? @languageHint, Limits @limits, Livekit @livekit, System.Guid @mapVersionId, Meeting? @meeting, System.Guid @messageId, ModelRouting @modelRouting, System.Guid @personaId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid @sessionId, System.Guid @tenantId, Visitor @visitor, string? @workerToken)
+        public AssignSession(System.Guid @appId, SessionChannel @channel, System.Guid? @correlationId, string @credentialRef, string? @egressProxyToken, System.Collections.Generic.IReadOnlyDictionary<string, bool>? @featureFlags, string? @languageHint, Limits @limits, Livekit @livekit, System.Guid @mapVersionId, Meeting? @meeting, System.Guid @messageId, ModelRouting @modelRouting, System.Guid @personaId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid @sessionId, System.Guid @tenantId, Visitor @visitor, string? @workerToken)
         {
             this.MessageId = @messageId;
             this.CorrelationId = @correlationId;
@@ -41,6 +41,7 @@ namespace DemoAgent.Shared.Contracts
             this.Limits = @limits;
             this.CredentialRef = @credentialRef;
             this.WorkerToken = @workerToken;
+            this.EgressProxyToken = @egressProxyToken;
             this.ModelRouting = @modelRouting;
             this.FeatureFlags = @featureFlags;
         }
@@ -119,6 +120,14 @@ namespace DemoAgent.Shared.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("worker_token")]
         [System.ComponentModel.DataAnnotations.StringLength(4096)]
         public string? WorkerToken { get; }
+
+        /// <summary>
+        /// Random per-session password for the egress proxy (ADR 0044): the worker's browser authenticates as &lt;session_id&gt;:&lt;token&gt;; Redis holds only its SHA-256. Absent when the Orchestrator did not grant egress.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("egress_proxy_token")]
+        [System.ComponentModel.DataAnnotations.StringLength(128, MinimumLength = 32)]
+        [System.ComponentModel.DataAnnotations.RegularExpression(@"^[A-Za-z0-9_-]+$")]
+        public string? EgressProxyToken { get; }
 
         [System.Text.Json.Serialization.JsonPropertyName("model_routing")]
         [System.ComponentModel.DataAnnotations.Required]

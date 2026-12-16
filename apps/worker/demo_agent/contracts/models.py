@@ -823,6 +823,15 @@ class AssignSession(BaseModel):
             max_length=4096,
         ),
     ] = None
+    egress_proxy_token: Annotated[
+        str | None,
+        Field(
+            description="Random per-session password for the egress proxy (ADR 0044): the worker's browser authenticates as <session_id>:<token>; Redis holds only its SHA-256. Absent when the Orchestrator did not grant egress.",
+            max_length=128,
+            min_length=32,
+            pattern="^[A-Za-z0-9_-]+$",
+        ),
+    ] = None
     model_routing: Annotated[ModelRouting, Field(title="ModelRouting")]
     feature_flags: dict[str, bool] | None = None
 

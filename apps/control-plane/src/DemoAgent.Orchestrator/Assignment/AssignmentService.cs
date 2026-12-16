@@ -1,5 +1,6 @@
 using DemoAgent.Orchestrator.Pool;
 using DemoAgent.Orchestrator.Tokens;
+using DemoAgent.Shared.Egress;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using Microsoft.Extensions.Options;
@@ -13,9 +14,13 @@ namespace DemoAgent.Orchestrator.Assignment;
 /// polled until the timeout, then the answer is null (Core.Api answers 503 no_capacity). A worker is never put back in
 /// the ready set by the Orchestrator: after an unconfirmed publish it may hold the session, so it is left to re-add
 /// itself with its next ready heartbeat (ADR 0014), and a worker never gets two sessions (hard rule 6).
+/// Before any worker is taken, the session is granted egress (ADR 0044): a random proxy token goes into
+/// <c>AssignSession</c>, its hash and the app's allowlist into Redis; the grant is revoked when no worker got the
+/// session and dropped with the assignment when the session ends.
 /// </summary>
 public sealed partial class AssignmentService(IWorkerPool pool, IMessagePublisher publisher, TokenMinter tokens,
-    IOptions<OrchestratorOptions> options, OrchestratorMetrics metrics, TimeProvider clock, ILogger<AssignmentService> logger)
+    IEgressAllowlistStore egress, IOptions<OrchestratorOptions> options, OrchestratorMetrics metrics, TimeProvider clock,
+    ILogger<AssignmentService> logger)
 {
     public const int SchemaVersion = 1;
     public static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(100);
@@ -32,6 +37,54 @@ public sealed partial class AssignmentService(IWorkerPool pool, IMessagePublishe
     {
         ArgumentNullException.ThrowIfNull(request);
         var started = clock.GetTimestamp();
+        string? proxyToken;
+        try
+        {
+            proxyToken = await GrantEgressAsync(request, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is StackExchange.Redis.RedisException or TimeoutException)
+        {
+            // Without the grant the browser could not reach the target app: fail now, not at login.
+            LogGrantFailed(request.SessionId, ex.GetType().Name);
+            metrics.RecordAssignWait(clock.GetElapsedTime(started), "failed");
+            return null;
+        }
+
+        var result = await AssignWorkerAsync(request, proxyToken, started, ct).ConfigureAwait(false);
+        if (result is null && proxyToken is not null)
+        {
+            await RevokeQuietlyAsync(request.SessionId).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    private async Task<string?> GrantEgressAsync(AssignRequest request, CancellationToken ct)
+    {
+        if (request.UrlAllowlist is not { Count: > 0 } allowlist)
+        {
+            return null;
+        }
+
+        var token = EgressKeys.NewProxyToken();
+        await egress.GrantSessionAsync(request.SessionId, request.AppId, allowlist, token, request.MaxMinutes, ct).ConfigureAwait(false);
+        return token;
+    }
+
+    private async Task RevokeQuietlyAsync(Guid sessionId)
+    {
+        try
+        {
+            await egress.RevokeSessionAsync(sessionId, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is StackExchange.Redis.RedisException or TimeoutException)
+        {
+            LogRevokeFailed(sessionId, ex.GetType().Name); // the grant's TTL removes it
+        }
+    }
+
+    private async Task<AssignResult?> AssignWorkerAsync(AssignRequest request, string? proxyToken, long started, CancellationToken ct)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMilliseconds(options.Value.AssignTimeoutMs));
         try
@@ -45,7 +98,7 @@ public sealed partial class AssignmentService(IWorkerPool pool, IMessagePublishe
                     continue;
                 }
 
-                switch (await SendAsync(request, workerId).ConfigureAwait(false))
+                switch (await SendAsync(request, workerId, proxyToken).ConfigureAwait(false))
                 {
                     case SendOutcome.Sent:
                         metrics.RecordAssignWait(clock.GetElapsedTime(started), "assigned");
@@ -77,12 +130,12 @@ public sealed partial class AssignmentService(IWorkerPool pool, IMessagePublishe
     }
 
     /// <summary>Sends AssignSession to a taken worker. Not tied to the caller's token: once taken, the worker is either sent the session or dropped.</summary>
-    private async Task<SendOutcome> SendAsync(AssignRequest request, string workerId)
+    private async Task<SendOutcome> SendAsync(AssignRequest request, string workerId, string? proxyToken)
     {
         using var publish = new CancellationTokenSource(PublishTimeout);
         try
         {
-            if (!await publisher.PublishAsync(string.Empty, QueueFor(workerId), Build(request, workerId), mandatory: true, MessageExpiry,
+            if (!await publisher.PublishAsync(string.Empty, QueueFor(workerId), Build(request, workerId, proxyToken), mandatory: true, MessageExpiry,
                     publish.Token).ConfigureAwait(false))
             {
                 return SendOutcome.NoQueue;
@@ -110,7 +163,7 @@ public sealed partial class AssignmentService(IWorkerPool pool, IMessagePublishe
         return SendOutcome.Sent;
     }
 
-    public AssignSession Build(AssignRequest request, string workerId)
+    public AssignSession Build(AssignRequest request, string workerId, string? egressProxyToken = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var o = options.Value;
@@ -121,6 +174,7 @@ public sealed partial class AssignmentService(IWorkerPool pool, IMessagePublishe
                 ?? throw new ArgumentException("Unknown channel.", nameof(request)),
             correlationId: request.SessionId,
             credentialRef: request.CredentialRef,
+            egressProxyToken: egressProxyToken,
             featureFlags: request.FeatureFlags,
             languageHint: request.Language,
             limits: new Limits(idleSeconds: o.SessionIdleSeconds, maxMinutes: request.MaxMinutes),
@@ -138,6 +192,12 @@ public sealed partial class AssignmentService(IWorkerPool pool, IMessagePublishe
             visitor: new Visitor(visitor.Company, null, visitor.Email, visitor.Name, visitor.VisitorId ?? Guid.Empty),
             workerToken: tokens.WorkerToken(request.SessionId, request.TenantId, workerId, request.MaxMinutes));
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Granting egress to session {SessionId} failed ({Error})")]
+    private partial void LogGrantFailed(Guid sessionId, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Revoking the egress grant of session {SessionId} failed ({Error})")]
+    private partial void LogRevokeFailed(Guid sessionId, string error);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Session {SessionId} assigned to worker {WorkerId}")]
     private partial void LogAssigned(Guid sessionId, string workerId);

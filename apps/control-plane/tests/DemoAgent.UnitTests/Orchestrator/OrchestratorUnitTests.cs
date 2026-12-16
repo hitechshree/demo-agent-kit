@@ -2,6 +2,7 @@ extern alias orchestrator;
 
 using System.Diagnostics.Metrics;
 using DemoAgent.Shared.Contracts;
+using DemoAgent.Shared.Egress;
 using DemoAgent.Shared.Messaging;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,7 @@ public sealed class OrchestratorUnitTests : IDisposable
     private readonly FakePool _pool = new();
     private readonly FakePublisher _publisher = new();
     private readonly FakeSessionStore _sessions = new();
+    private readonly FakeEgressStore _egress = new();
 
     public void Dispose() => _services.Dispose();
 
@@ -43,7 +45,7 @@ public sealed class OrchestratorUnitTests : IDisposable
     private static TokenMinter Minter(TimeProvider? clock = null) => new(LiveKitKey, LiveKitSecret, WorkerKey, clock ?? TimeProvider.System);
 
     private AssignmentService Service(OrchestratorMetrics metrics, int timeoutMs = 300) =>
-        new(_pool, _publisher, Minter(), MsOptions.Create(Options(timeoutMs)), metrics, TimeProvider.System,
+        new(_pool, _publisher, Minter(), _egress, MsOptions.Create(Options(timeoutMs)), metrics, TimeProvider.System,
             NullLogger<AssignmentService>.Instance);
 
     private static AssignRequest Request(Guid? visitor = null) => new(Guid.CreateVersion7(), Guid.CreateVersion7(), "in",
@@ -83,6 +85,99 @@ public sealed class OrchestratorUnitTests : IDisposable
         Assert.Contains("\"channel\":\"widget\"", json, StringComparison.Ordinal);
         Assert.Contains("\"schema_version\":1", json, StringComparison.Ordinal);
         Assert.Equal("assigned", collector.LastMeasurement?.Tags["outcome"]);
+    }
+
+    [Fact]
+    public async Task Grants_egress_before_sending_and_passes_the_token_to_the_worker()
+    {
+        using var metrics = Metrics();
+        _pool.Ready.Enqueue("w-1");
+        var request = Request() with { UrlAllowlist = ["https://app.acme.test/**"] };
+
+        Assert.NotNull(await Service(metrics).AssignAsync(request, default));
+
+        var message = Assert.IsType<AssignSession>(Assert.Single(_publisher.Sent).Message);
+        Assert.NotNull(message.EgressProxyToken);
+        Assert.Matches("^[A-Za-z0-9_-]{43}$", message.EgressProxyToken);
+        var grant = _egress.Sessions[request.SessionId];
+        Assert.Equal(request.AppId, grant.AppId);
+        Assert.Equal(["https://app.acme.test/**"], grant.Allowlist);
+        Assert.Equal(EgressKeys.TokenSha256(message.EgressProxyToken), grant.TokenSha256);
+        Assert.Equal(30, grant.MaxMinutes);
+        Assert.DoesNotContain(message.EgressProxyToken, grant.TokenSha256, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_an_allowlist_no_egress_is_granted()
+    {
+        using var metrics = Metrics();
+        _pool.Ready.Enqueue("w-1");
+        Assert.NotNull(await Service(metrics).AssignAsync(Request(), default));
+        Assert.Null(Assert.IsType<AssignSession>(Assert.Single(_publisher.Sent).Message).EgressProxyToken);
+        Assert.Empty(_egress.Sessions);
+    }
+
+    [Fact]
+    public async Task No_capacity_revokes_the_egress_grant()
+    {
+        using var metrics = Metrics();
+        var request = Request() with { UrlAllowlist = ["https://app.acme.test/**"] };
+        Assert.Null(await Service(metrics, timeoutMs: 150).AssignAsync(request, default));
+        Assert.Equal([request.SessionId], _egress.Revoked);
+        Assert.Empty(_egress.Sessions);
+    }
+
+    [Fact]
+    public async Task A_failed_revoke_is_left_to_the_ttl()
+    {
+        using var metrics = Metrics();
+        _egress.FailRevoke = true;
+        var request = Request() with { UrlAllowlist = ["https://app.acme.test/**"] };
+        Assert.Null(await Service(metrics, timeoutMs: 150).AssignAsync(request, default));
+        Assert.Single(_egress.Sessions);
+    }
+
+    [Fact]
+    public async Task A_failed_grant_answers_no_capacity_without_taking_a_worker()
+    {
+        using var metrics = Metrics();
+        _pool.Ready.Enqueue("w-1");
+        _egress.Fail = true;
+        var request = Request() with { UrlAllowlist = ["https://app.acme.test/**"] };
+        Assert.Null(await Service(metrics).AssignAsync(request, default));
+        Assert.Empty(_publisher.Sent);
+        Assert.Equal(["w-1"], _pool.Ready);
+    }
+
+    [Fact]
+    public void Allowlist_limits_are_checked_before_a_worker_is_taken()
+    {
+        Assert.Null(AssignRequestRules.Problem(Request() with { UrlAllowlist = ["https://a.test/**"] }, "in"));
+        Assert.NotNull(AssignRequestRules.Problem(Request() with { UrlAllowlist = [" "] }, "in"));
+        Assert.NotNull(AssignRequestRules.Problem(Request() with { UrlAllowlist = [new string('a', 501)] }, "in"));
+        Assert.NotNull(AssignRequestRules.Problem(
+            Request() with { UrlAllowlist = Enumerable.Repeat("https://a.test/**", 51).ToArray() }, "in"));
+    }
+
+    [Fact]
+    public void Proxy_tokens_are_random_and_hashed_as_lower_hex()
+    {
+        var a = EgressKeys.NewProxyToken();
+        Assert.NotEqual(a, EgressKeys.NewProxyToken());
+        Assert.Equal("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", EgressKeys.TokenSha256("test"));
+        Assert.Equal("egress:session:" + Guid.Empty.ToString("D"), EgressKeys.SessionKey(Guid.Empty));
+        Assert.Equal("egress:app:" + Guid.Empty.ToString("D"), EgressKeys.AppKey(Guid.Empty));
+        Assert.Equal(TimeSpan.FromMinutes(40), EgressKeys.SessionTtl(30));
+        Assert.Equal(TimeSpan.FromMinutes(11), EgressKeys.SessionTtl(0));
+    }
+
+    [Fact]
+    public async Task The_no_redis_store_does_nothing()
+    {
+        var store = new NoEgressAllowlistStore();
+        await store.GrantSessionAsync(Guid.Empty, Guid.Empty, [], "t", 1, default);
+        await store.RevokeSessionAsync(Guid.Empty, default);
+        await store.PublishAppAsync(Guid.Empty, [], default);
     }
 
     [Fact]

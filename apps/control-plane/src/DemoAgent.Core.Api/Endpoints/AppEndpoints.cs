@@ -98,7 +98,7 @@ internal static class AppEndpoints
         Results.Ok(await ToResponseAsync(await FindAppAsync(db, id, ct).ConfigureAwait(false), secrets, ct).ConfigureAwait(false));
 
     private static async Task<IResult> CreateAsync(AppRequest body, DemoAgentDb db, ITenantContext tenant,
-        ISecretStore secrets, CancellationToken ct)
+        ISecretStore secrets, AppEgressSync egress, CancellationToken ct)
     {
         var tenantId = tenant.Require();
         var id = Guid.CreateVersion7();
@@ -110,16 +110,18 @@ internal static class AppEndpoints
         });
         db.TargetApps.Add(app);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        await egress.PublishAsync(app, ct).ConfigureAwait(false);
         return Results.Created($"/v1/apps/{id}", await ToResponseAsync(app, secrets, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> UpdateAsync(Guid id, AppRequest body, DemoAgentDb db, ISecretStore secrets,
-        CancellationToken ct)
+        AppEgressSync egress, CancellationToken ct)
     {
         var existing = await FindAppAsync(db, id, ct, tracked: true).ConfigureAwait(false);
         var updated = ToEntity(body, existing);
         db.Entry(existing).CurrentValues.SetValues(updated);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        await egress.PublishAsync(updated, ct).ConfigureAwait(false);
         return Results.Ok(await ToResponseAsync(updated, secrets, ct).ConfigureAwait(false));
     }
 

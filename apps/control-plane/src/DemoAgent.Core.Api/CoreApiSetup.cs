@@ -15,12 +15,13 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Core.Api.Messaging;
 using DemoAgent.Core.Api.Knowledge;
 using DemoAgent.Shared.Embeddings;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Core.Api.Seed;
 using DemoAgent.Core.Api.Services;
+using DemoAgent.Shared.Egress;
 using DemoAgent.Shared.Hosting;
+using DemoAgent.Shared.Redis;
 using DemoAgent.Shared.Secrets;
 using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Telemetry;
@@ -51,6 +52,7 @@ public static class CoreApiSetup
         services.AddSingleton(_ => new IpHasher(configuration["IP_HASH_KEY"]));
         services.AddSingleton<UnavailableServices>();
         AddWorkerAssigner(services, configuration);
+        AddEgressAllowlist(services, configuration);
         AddExploreJobs(services, configuration);
         services.AddSingleton<ISessionControl>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IAgentJobs>(sp => sp.GetRequiredService<UnavailableServices>());
@@ -184,6 +186,30 @@ public static class CoreApiSetup
     }
 
     public const string SessionEventsQueue = "session.events";
+
+    /// <summary>
+    /// Egress allowlist writer (ADR 0044): app allowlists go to Redis (REDIS_URL, required outside local/dev/test) so
+    /// the egress proxy applies edits to live sessions. Without REDIS_URL in local/dev/test nothing is written.
+    /// </summary>
+    private static void AddEgressAllowlist(IServiceCollection services, IConfiguration configuration)
+    {
+        var url = configuration["REDIS_URL"];
+        services.AddSingleton<AppEgressSync>();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            if (!DeploymentEnvironment.IsDevelopmentLike(configuration))
+            {
+                throw new InvalidOperationException("REDIS_URL is required outside local, dev and test (egress allowlists).");
+            }
+
+            services.AddSingleton<IEgressAllowlistStore, NoEgressAllowlistStore>();
+            return;
+        }
+
+        var options = RedisUrl.Parse(url);
+        services.AddSingleton<IEgressAllowlistStore>(_ =>
+            new RedisEgressAllowlistStore(StackExchange.Redis.ConnectionMultiplexer.Connect(options)));
+    }
 
     /// <summary>
     /// Explorer jobs (ADR 0031): the dispatcher is a documented stub until the Orchestrator has an explore-worker pool;
