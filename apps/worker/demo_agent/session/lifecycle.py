@@ -28,6 +28,7 @@ import structlog
 from playwright.async_api import Page
 
 from demo_agent.agent import prompts
+from demo_agent.browser.egress import EgressProxyError, ProxyCredentials, session_proxy
 from demo_agent.browser.guardrails import Guardrails
 from demo_agent.browser.login import LoginFailedError, sign_in
 from demo_agent.contracts.models import (
@@ -89,6 +90,7 @@ class SessionRuntime(Protocol):
         host: Any = None,
         storage_state: dict[str, Any] | None = None,
         record_dir: Path | None = None,
+        proxy: ProxyCredentials | None = None,
     ) -> Page: ...
 
     async def restart_context(self, storage_state: dict[str, Any] | None = None) -> Page: ...
@@ -149,6 +151,8 @@ class WorkerDeps:
     record_dir: Path | None = None
     build_sha: str = "dev"
     allow_private_hooks: bool = False
+    egress_proxy_url: str = ""
+    egress_proxy_required: bool = False
     closers: Sequence[Callable[[], Awaitable[None]]] = ()
 
 
@@ -346,7 +350,16 @@ class Worker:
         )
         runtime = self._d.runtime_factory(product_map, guard, self._on_browser_event)
         self._runtime = runtime
-        await runtime.start(headless=self._d.headless, host=self._d.host)
+        try:
+            proxy = session_proxy(
+                self._d.egress_proxy_url,
+                required=self._d.egress_proxy_required,
+                session_id=str(a.session_id),
+                token=a.egress_proxy_token,
+            )
+        except EgressProxyError as exc:
+            raise SessionFailedError(exc.code, str(exc)) from None
+        await runtime.start(headless=self._d.headless, host=self._d.host, proxy=proxy)
         version = self._d.cipher.credential_version(a.credential_ref, credential) if self._d.cipher else ""
         try:
             await sign_in(runtime, product_map, credential, self._d.cache, a.app_id, version)

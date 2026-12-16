@@ -32,6 +32,10 @@ class WorkerSettings(BaseSettings):
     object_store_secret: SecretStr = SecretStr("")
     object_store_path: Path = Path("/data/objects")
     build_sha: str = "dev"
+    # Egress (ADR 0044): the browser's proxy (required outside local/dev/test) and the private-address guard
+    # (None = on outside local/dev/test).
+    egress_proxy_url: str = ""
+    browser_block_private_networks: bool | None = None
 
     worker_id: str = ""
     mode: Literal["session", "explore"] = "session"
@@ -70,6 +74,12 @@ class WorkerSettings(BaseSettings):
     addressed_confidence_min: float = 0.7
     live_tests: bool = False
     prices_file: Path = Path("/app/config/prices.yaml")
+
+    @property
+    def block_private_networks(self) -> bool:
+        if self.browser_block_private_networks is not None:
+            return self.browser_block_private_networks
+        return self.environment not in ("local", "dev", "test")
 
     @property
     def fallback_models(self) -> tuple[str, ...]:

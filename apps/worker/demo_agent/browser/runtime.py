@@ -2,13 +2,14 @@
 
 Enforces hard rule 3 at the network layer too: main-frame navigations outside the allowlist are aborted,
 forbidden request rules get a local 403, new tabs outside the allowlist are closed, downloads are cancelled.
+Egress (ADR 0044): with a proxy, Chromium leaves only through the egress proxy as this session; requests to
+private addresses are refused here as a second layer; Chromium never inherits the worker's environment.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,12 +23,14 @@ from playwright.async_api import (
     Download,
     Page,
     Playwright,
+    ProxySettings,
     Request,
     Route,
     async_playwright,
 )
 from playwright.async_api import Error as PlaywrightError
 
+from demo_agent.browser.egress import PrivateAddressGuard, ProxyCredentials, browser_env
 from demo_agent.browser.guardrails import Guardrails, never_press_matches
 from demo_agent.browser.waits import NetworkTracker
 from demo_agent.knowledge.map_client import ProductMap
@@ -66,8 +69,11 @@ class ChromiumHost:
     at exit.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, proxy_server: str | None = None) -> None:
+        """`proxy_server`: EGRESS_PROXY_URL. Chromium needs a browser-level proxy for per-context proxies; the
+        session context then authenticates with its own credentials (`BrowserRuntime.start(proxy=...)`)."""
         self._pw: Playwright | None = None
+        self._proxy_server = proxy_server or None
         self.browser: Browser | None = None
 
     @property
@@ -77,7 +83,12 @@ class ChromiumHost:
     async def start(self, headless: bool = True) -> Browser:
         try:
             self._pw = await async_playwright().start()
-            self.browser = await self._pw.chromium.launch(headless=headless, args=list(LAUNCH_ARGS))
+            self.browser = await self._pw.chromium.launch(
+                headless=headless,
+                args=list(LAUNCH_ARGS),
+                env=browser_env(),
+                proxy={"server": self._proxy_server} if self._proxy_server else None,
+            )
             # Warm the browser process with a throwaway context, as the spec's "create empty context".
             warm = await self.browser.new_context()
             await warm.close()
@@ -100,10 +111,20 @@ class ChromiumHost:
 
 
 class BrowserRuntime:
-    def __init__(self, product_map: ProductMap, guardrails: Guardrails, on_event: EventSink) -> None:
+    def __init__(
+        self,
+        product_map: ProductMap,
+        guardrails: Guardrails,
+        on_event: EventSink,
+        *,
+        private_guard: PrivateAddressGuard | None = None,
+    ) -> None:
+        """`private_guard`: refuse requests to private addresses (on outside local/dev/test, ADR 0044)."""
         self._map = product_map
         self._guardrails = guardrails
         self._emit = on_event
+        self._private_guard = private_guard
+        self._proxy: ProxyCredentials | None = None
         self._pw: Playwright | None = None
         self._browser: Browser | None = None
         self._context: BrowserContext | None = None
@@ -128,19 +149,25 @@ class BrowserRuntime:
         host: ChromiumHost | None = None,
         storage_state: dict[str, Any] | None = None,
         record_dir: Path | None = None,
+        proxy: ProxyCredentials | None = None,
     ) -> Page:
         """`display`: an X display (Xvfb) to run Chromium headed on, for the x11grab source (ADR 0003).
 
         `host`: an already launched Chromium (the worker's warm browser), which this runtime does not close.
         `storage_state`: a cached login to restore. `record_dir`: record the session video there (webm).
+        `proxy`: the session's egress proxy credentials (every context of this runtime uses them).
         """
         self._record_dir = record_dir
+        self._proxy = proxy
+        launch_proxy: ProxySettings | None = {"server": proxy.server} if proxy is not None else None
         if host is not None and host.browser is not None:
             self._browser = host.browser
             self._owns_browser = False
         elif display is None:
             self._pw = await async_playwright().start()
-            self._browser = await self._pw.chromium.launch(headless=headless, args=list(LAUNCH_ARGS))
+            self._browser = await self._pw.chromium.launch(
+                headless=headless, args=list(LAUNCH_ARGS), env=browser_env(), proxy=launch_proxy
+            )
         else:
             from demo_agent.browser.screencast import xvfb_launch_args
 
@@ -149,7 +176,8 @@ class BrowserRuntime:
             self._browser = await self._pw.chromium.launch(
                 headless=False,
                 args=[*LAUNCH_ARGS, *xvfb_launch_args(*size)],
-                env={**os.environ, "DISPLAY": display},
+                env=browser_env({"DISPLAY": display}),
+                proxy=launch_proxy,
             )
         await self._new_context(storage_state)
         return self.page
@@ -164,6 +192,7 @@ class BrowserRuntime:
             storage_state=storage_state,  # type: ignore[arg-type]
             record_video_dir=self._record_dir,
             record_video_size=size if self._record_dir is not None else None,
+            proxy=self._proxy.playwright() if self._proxy is not None else None,
         )
         await self._context.add_init_script(OVERLAY_JS)
         await self._context.route("**/*", self._route)
@@ -234,6 +263,9 @@ class BrowserRuntime:
             self._blocked(decision.rule_id or "request", "request", f"{request.method} {request.url}")
             await route.fulfill(status=403, body="Blocked by demo guardrails")
             return
+        if self._private_guard is not None and await self._private_guard.blocks(request.url):
+            await self._refuse_private(route, request)
+            return
         if request.is_navigation_request() and request.frame.parent_frame is None:
             nav = self._guardrails.check_url(request.url)
             if not nav.allowed:
@@ -246,6 +278,15 @@ class BrowserRuntime:
             await self._continue_unless_attachment(route, request)
             return
         await route.continue_()
+
+    async def _refuse_private(self, route: Route, request: Request) -> None:
+        """A host resolving to a private/loopback/link-local/ULA address (SSRF into cluster or metadata)."""
+        self._blocked("private_address", "url", request.url)
+        if request.is_navigation_request() and request.frame.parent_frame is None:
+            self.effects.blocked_navigation = request.url
+            await route.fulfill(status=204)
+            return
+        await route.fulfill(status=403, body="Blocked by demo guardrails")
 
     async def _continue_unless_attachment(self, route: Route, request: Request) -> None:
         """Downloads are cancelled (hard rule 3). Chromium never raises a download event when downloads are

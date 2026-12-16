@@ -78,8 +78,9 @@ class FakeRuntime:
         host: Any = None,
         storage_state: dict[str, Any] | None = None,
         record_dir: Path | None = None,
+        proxy: Any = None,
     ) -> Any:
-        self.started_with = {"host": host, "record_dir": record_dir}
+        self.started_with = {"host": host, "record_dir": record_dir, "proxy": proxy}
         self.on_event("guardrail.blocked", {"rule_id": "r1", "password": "x"})
         self.on_event("not.an.event", {})
         return self.page
