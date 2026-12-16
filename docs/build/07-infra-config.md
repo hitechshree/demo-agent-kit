@@ -75,7 +75,18 @@
 | `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief emails (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
 | `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief emails |
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
-| `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, or `openai/` with `OPENAI_API_KEY`) |
+| `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call attempt; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, `openai/` with `OPENAI_API_KEY`, or `sarvam/<model>` such as `sarvam/sarvam-105b` on Sarvam V2 chat with `SARVAM_API_KEY`, reasoning off, for briefs in Indian languages; ADR 0037) |
+| `BRIEF_LLM_MAX_RETRIES` | 2 | Polly retries (0-5) of a transient brief model failure (connection, timeout, 408/429/5xx); 402 (credits exhausted) and other 4xx are not retried and the facts-only fallback brief is stored |
+| `SARVAM_API_KEY` | empty | Sarvam AI key (ADR 0037), used by Ingestion/Core.Api (`EMBEDDING_MODEL=sarvam/...`, `DOC_PARSER_PROVIDER=sarvam`) and PostProcessing (`LLM_STRONG_MODEL=sarvam/...`); read from the environment only, never logged |
+| `SARVAM_BASE_URL` | `https://api.sarvam.ai` | https only (http allowed for a loopback mock) |
+| `SARVAM_MAX_RETRIES` | 3 | Polly retries (0-10) of transient Sarvam embedding and Document AI failures; 402 is never retried |
+| `DOC_PARSER_PROVIDER` | `local` | Ingestion: `local` (in-process parsers only; image uploads fail with a clear error) or `sarvam`: images (png, jpg, tiff) always, and PDFs whose local text looks like a scan or is mostly non-Latin, go to Sarvam Document AI (₹0.50/page); its Markdown feeds the usual chunker. Other formats stay local |
+| `DOC_PARSER_MIN_CHARS_PER_PAGE` | 100 | PDFs with fewer locally extracted characters per page are treated as scans |
+| `DOC_PARSER_NON_LATIN_PERCENT` | 30 | PDFs whose local text has at least this share of non-Latin letters go to Sarvam (Indic PDF fonts often extract garbled) |
+| `SARVAM_DOC_LANGUAGE` | empty | BCP-47 code sent to Sarvam (`hi-IN`, `ta-IN`, `en-IN`, ...); empty = from the PDF text's dominant script, images use Sarvam's Indic default |
+| `SARVAM_DOC_TIMEOUT_SECONDS` | 600 | longest wait (30-3600) for one parse job; status is polled from 2 s growing to 15 s |
+| `SARVAM_DOC_MAX_PAGES_PER_FILE` | 100 | files with more pages are not sent (the local text is kept when there is any); PDFs are sent in 20-page jobs |
+| `SARVAM_DOC_MONTHLY_PAGE_CAP` | 1000 | pages each tenant may send to Sarvam per calendar month (UTC), counted in `core.usage_monthly.doc_parse_pages`; 0 disables Sarvam parsing |
 | `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`); https required outside local/dev/test |
 | `SLACK_WEBHOOK_HOSTS` | `hooks.slack.com` | comma list of hosts a tenant's Slack incoming-webhook URL (secret `webhook_url`) may point to |
 | `IP_HASH_SALT_ROTATION` | `daily` | |
@@ -88,7 +99,7 @@
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
 | `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
-| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `ollama/bge-m3` / 1024 | Same value for worker, Core.Api (search) and Ingestion. `ollama/<model>` (OLLAMA_BASE_URL), `openai/<model>` (OPENAI_API_KEY) or `fake/hash` (local/dev/test only; the default there when unset). DIM is the model's native size, at most 1536 (the DB column); shorter vectors are stored zero-padded, which keeps cosine distances exact (ADR 0017). Changing the model requires re-ingesting every source |
+| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `ollama/bge-m3` / 1024 | Same value for worker, Core.Api (search) and Ingestion. `ollama/<model>` (OLLAMA_BASE_URL), `openai/<model>` (OPENAI_API_KEY), `sarvam/embeddinggemma-2` (SARVAM_API_KEY, `EMBEDDING_DIM=768`, ADR 0037) or `fake/hash` (local/dev/test only; the default there when unset). DIM is the model's native size, at most 1536 (the DB column); shorter vectors are stored zero-padded, which keeps cosine distances exact (ADR 0017). Changing the model requires re-ingesting every source |
 | `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
 | `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
 | `VOICE_PIPELINE` | `cascaded` | cascaded, realtime (realtime needs a vendor key; ADR 0002) |
