@@ -5,7 +5,7 @@ import type { WidgetController } from './controller.ts';
 import { focusables, h, initials, languageName, trapTab } from './dom.ts';
 import { formatTimer, type Phase, type ViewState } from './state.ts';
 
-type Layout = 'none' | 'intro' | 'connecting' | 'live' | 'ended' | 'error';
+type Layout = 'none' | 'intro' | 'connecting' | 'captcha' | 'live' | 'ended' | 'error';
 
 function layoutOf(phase: Phase): Layout {
   if (phase === 'idle') return 'none';
@@ -101,6 +101,8 @@ export class WidgetView {
         return this.intro(state);
       case 'connecting':
         return [this.top('Live demo'), h('div', { class: 'body' }, this.connecting())];
+      case 'captcha':
+        return [this.top('Quick check'), h('div', { class: 'body' }, this.captcha(state))];
       case 'live':
         return this.liveLayout(state);
       case 'ended':
@@ -165,6 +167,23 @@ export class WidgetView {
       { class: 'center', role: 'status', 'aria-live': 'polite' },
       h('div', { class: 'spinner', 'aria-hidden': 'true' }),
       h('p', {}, `Opening ${this.config.product}...`),
+    );
+  }
+
+  /** CAPTCHA step (ADR 0045): the provider renders into `.captcha`; a solved check retries the start. */
+  private captcha(state: ViewState): HTMLElement {
+    const box = h('div', { class: 'captcha' });
+    const cancel = h('button', { type: 'button' }, 'Cancel');
+    cancel.addEventListener('click', () => this.actions.close());
+    queueMicrotask(() => void this.actions.mountCaptcha(box));
+    return h(
+      'div',
+      { class: 'center', role: 'group', 'aria-label': 'Security check' },
+      h('h2', {}, 'One quick check'),
+      h('p', {}, 'Several demos were started from your network recently. Please confirm you are a person to continue.'),
+      state.captchaRetry ? h('p', { role: 'alert' }, 'That check did not go through. Please try again.') : null,
+      box,
+      h('div', { class: 'row' }, cancel),
     );
   }
 

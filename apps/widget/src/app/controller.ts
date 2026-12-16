@@ -3,6 +3,7 @@
 import { cleanPrefill, type Prefill, type WidgetConfig } from '../shared/config.ts';
 import type { WidgetEventName } from '../shared/events.ts';
 import { ApiError, type SessionApi } from './api.ts';
+import type { CaptchaChallenge, CaptchaHandle, CaptchaRender } from './captcha.ts';
 import {
   addCaption,
   encodeChat,
@@ -35,6 +36,8 @@ export interface ControllerDeps {
   readonly visitorId: () => string;
   readonly pageUrl: () => string;
   readonly onChange: (state: ViewState) => void;
+  /** Loads the CAPTCHA renderer for a provider (a lazy chunk); null when the widget cannot show it. */
+  readonly loadCaptcha?: (provider: string) => Promise<CaptchaRender | null>;
 }
 
 const ERROR_TEXT: Record<string, string> = {
@@ -42,6 +45,7 @@ const ERROR_TEXT: Record<string, string> = {
   rate_limited: 'Too many demos were started from here. Please try again a little later.',
   rejected: 'This demo is not available on this page right now.',
   timeout: 'The demo took too long to open.',
+  captcha: 'The security check could not be completed. Please try again later.',
   default: 'Something went wrong while opening the demo.',
 };
 
@@ -56,6 +60,7 @@ export class WidgetController {
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private giveUpTimer: ReturnType<typeof setTimeout> | undefined;
   private clock: ReturnType<typeof setInterval> | undefined;
+  private captchaHandle: CaptchaHandle | null = null;
 
   private readonly deps: ControllerDeps;
 
@@ -85,6 +90,7 @@ export class WidgetController {
   }
 
   close(): void {
+    this.removeCaptcha();
     if (isLive(this.state.phase) || this.state.phase === 'connecting') this.finish('closed', '');
     this.update({ phase: 'idle', confirmingEnd: false });
   }
@@ -102,8 +108,9 @@ export class WidgetController {
     void this.start(this.state.mode);
   }
 
-  async start(mode: StartMode): Promise<void> {
+  async start(mode: StartMode, captchaToken?: string): Promise<void> {
     if (this.state.phase === 'connecting' || isLive(this.state.phase)) return;
+    this.removeCaptcha();
     const attempt = ++this.attempt;
     this.abort = new AbortController();
     // Ask for the mic inside the click that started the demo, in parallel with the session request.
@@ -112,7 +119,12 @@ export class WidgetController {
     this.connectTimer = setTimeout(() => this.fail(attempt, 'timeout'), CONNECT_TIMEOUT_MS);
     try {
       const session = await this.deps.api(
-        { language: this.state.language, prefill: this.prefill, pageUrl: this.deps.pageUrl() },
+        {
+          language: this.state.language,
+          prefill: this.prefill,
+          pageUrl: this.deps.pageUrl(),
+          ...(captchaToken ? { captchaToken } : {}),
+        },
         this.abort.signal,
       );
       if (attempt !== this.attempt) return;
@@ -131,8 +143,63 @@ export class WidgetController {
       await this.attachMic(mode, await micRequest);
     } catch (error) {
       (await micRequest)?.stop();
-      this.fail(attempt, error instanceof ApiError ? error.kind : 'default');
+      if (error instanceof ApiError && error.challenge && error.challenge.provider !== 'none') {
+        this.askCaptcha(attempt, error.challenge, captchaToken !== undefined);
+        return;
+      }
+      this.fail(attempt, error instanceof ApiError ? (error.kind === 'captcha_required' ? 'rate_limited' : error.kind) : 'default');
     }
+  }
+
+  /**
+   * Called by the view with the captcha container once the captcha step is shown: loads the provider chunk and its
+   * script, renders the challenge, and retries the start with the token.
+   */
+  async mountCaptcha(container: HTMLElement): Promise<void> {
+    const challenge = this.state.captcha;
+    if (this.state.phase !== 'captcha' || challenge === null) return;
+    const attempt = this.attempt;
+    const failed = (): void => {
+      if (attempt === this.attempt && this.state.phase === 'captcha') this.captchaFailed();
+    };
+    try {
+      const render = await (this.deps.loadCaptcha?.(challenge.provider) ?? Promise.resolve(null));
+      if (attempt !== this.attempt || this.state.phase !== 'captcha') return;
+      if (render === null) {
+        failed();
+        return;
+      }
+      const handle = await render(container, challenge.siteKey, {
+        onToken: (token) => {
+          if (attempt === this.attempt && this.state.phase === 'captcha') void this.start(this.state.mode, token);
+        },
+        onError: failed,
+      });
+      if (attempt !== this.attempt || this.state.phase !== 'captcha') handle.remove();
+      else this.captchaHandle = handle;
+    } catch {
+      failed();
+    }
+  }
+
+  private askCaptcha(attempt: number, challenge: CaptchaChallenge, retried: boolean): void {
+    if (attempt !== this.attempt || this.state.phase !== 'connecting') return;
+    this.attempt += 1;
+    this.abort?.abort();
+    this.teardown();
+    this.update({ phase: 'captcha', captcha: challenge, captchaRetry: retried });
+    this.deps.emit('error', { code: 'captcha_required' });
+  }
+
+  private captchaFailed(): void {
+    this.removeCaptcha();
+    this.update({ phase: 'error', captcha: null, errorMessage: ERROR_TEXT['captcha'] ?? '' });
+    this.deps.emit('error', { code: 'captcha_failed' });
+  }
+
+  private removeCaptcha(): void {
+    this.captchaHandle?.remove();
+    this.captchaHandle = null;
   }
 
   async sendChat(text: string): Promise<void> {

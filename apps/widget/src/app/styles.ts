@@ -26,6 +26,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
   outline-offset:2px; }
 .icon { min-width:40px; padding:6px 10px; }
 .body { flex:1; display:flex; min-height:0; }
+.captcha { min-height:70px; display:flex; justify-content:center; align-items:center; }
 .center { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px;
   padding:24px; text-align:center; }
 .avatar { width:72px; height:72px; border-radius:50%; background:var(--da-accent); color:var(--da-accent-fg);
