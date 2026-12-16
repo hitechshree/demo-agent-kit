@@ -1,4 +1,5 @@
 import { JsonObject, JsonValue, Persona, PersonaRequest, QualificationField } from '../../core/api/api.models';
+import { SupportedLanguage, findLanguage, isSafeVoiceId } from './languages';
 
 /** Editable persona fields; languages as a comma-separated string. Voice and disclosure are kept as they are. */
 export interface PersonaForm {
@@ -80,6 +81,10 @@ export function personaFormErrors(form: PersonaForm): Record<string, string> {
   if (form.displayTitle.trim() === '' || form.displayTitle.length > 120) errors['displayTitle'] = 'Title is required (max 120).';
   if (languages.length === 0 || languages.some((l) => !LANGUAGE.test(l))) errors['languages'] = 'Use codes like en, hi, pt-BR.';
   if (!languages.includes(form.defaultLanguage)) errors['defaultLanguage'] = 'Must be one of the languages.';
+  const voices = voicesOf(form.voice);
+  if (Object.entries(voices).some(([lang, id]) => !languages.includes(lang) || !isSafeVoiceId(id))) {
+    errors['voices'] = 'Voice ids use letters, digits, _ . : - (one per persona language).';
+  }
   if (!(TONES as readonly string[]).includes(form.tone)) errors['tone'] = 'Pick a tone.';
   if (form.greeting.length > 500) errors['greeting'] = 'Max 500 characters.';
   if (form.bookingLink !== '' && !/^https?:\/\/\S+$/.test(form.bookingLink)) errors['bookingLink'] = 'Must be an http(s) URL.';
@@ -96,7 +101,7 @@ export function toPersonaRequest(form: PersonaForm): PersonaRequest {
     name: form.name.trim(),
     display_title: form.displayTitle.trim(),
     avatar_ref: form.avatarRef,
-    voice: form.voice,
+    voice: prunedVoice(form.voice, splitLanguages(form.languages)),
     languages: splitLanguages(form.languages),
     default_language: form.defaultLanguage,
     tone: form.tone,
@@ -111,4 +116,50 @@ export function toPersonaRequest(form: PersonaForm): PersonaRequest {
     booking_link: form.bookingLink === '' ? null : form.bookingLink,
     max_minutes: form.maxMinutes,
   };
+}
+
+/** Per-language TTS voices (`voice.voices`, ADR 0039). Non-string entries are ignored. */
+export function voicesOf(voice: JsonObject): Record<string, string> {
+  const raw = voice['voices'];
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string'));
+}
+
+/** New voice object with the voice for `language` set, or removed when `voiceId` is blank. */
+export function withLanguageVoice(voice: JsonObject, language: string, voiceId: string): JsonObject {
+  const others = Object.entries(voicesOf(voice)).filter(([l]) => l !== language);
+  const id = voiceId.trim();
+  return { ...voice, voices: Object.fromEntries(id === '' ? others : [...others, [language, id]]) };
+}
+
+/** Drops voices for languages the persona no longer has, so the saved object passes server validation. */
+function prunedVoice(voice: JsonObject, languages: string[]): JsonObject {
+  if (!('voices' in voice)) return voice;
+  const voices = Object.fromEntries(Object.entries(voicesOf(voice)).filter(([l]) => languages.includes(l)));
+  return { ...voice, voices };
+}
+
+export interface LanguageVoiceRow {
+  code: string;
+  name: string;
+  voiceId: string;
+  /** Placeholder: the local default voice, or a hint that a cloud voice is needed. */
+  hint: string;
+}
+
+export function languageVoiceRows(form: PersonaForm): LanguageVoiceRow[] {
+  const voices = voicesOf(form.voice);
+  return splitLanguages(form.languages).map((code) => {
+    const lang: SupportedLanguage | undefined = findLanguage(code);
+    return {
+      code,
+      name: lang?.name ?? code,
+      voiceId: voices[code] ?? '',
+      hint: lang === undefined
+        ? 'not one of the 26 supported languages; replies fall back to English lines'
+        : lang.localVoice
+          ? `default ${lang.localVoice}`
+          : 'needs a cloud TTS voice id',
+    };
+  });
 }
