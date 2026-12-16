@@ -467,6 +467,43 @@ class MeetingMode:
         if self._may_speak():
             await self._say(text)
 
+    @property
+    def may_speak(self) -> bool:
+        return self._may_speak()
+
+    @property
+    def free_to_present(self) -> bool:
+        """Nothing else wants the floor: may speak, no answer running or waiting, nobody sharing."""
+        return (
+            self._may_speak()
+            and not self.answering
+            and len(self.queue) == 0
+            and self.state.screenshare_by is None
+        )
+
+    async def speak_turn(self, work: Callable[[], Awaitable[object]]) -> bool:
+        """Agent-initiated talk (opening slides) run as the current answer, so pause, leave, a participant's
+        screenshare or a new question cancel it exactly like an answer (hard rule 10). Returns False when it
+        did not run to the end."""
+        if not self.free_to_present:
+            return False
+        self._current = None
+
+        async def run() -> None:
+            await work()
+
+        task = asyncio.ensure_future(run())
+        self._answer_task = task
+        task.add_done_callback(_log_task_failure)
+        task.add_done_callback(self._after_answer)
+        await asyncio.gather(task, return_exceptions=True)
+        return not task.cancelled() and task.exception() is None
+
+    async def end(self, reason: EndReason = EndReason.meeting_ended) -> None:
+        """The session ends for a reason outside the meeting (lifecycle limit, SIGTERM): leave without a line
+        (the lifecycle already spoke its closing line through `speak`)."""
+        await self._end(reason, None)
+
     async def _stage(self, message: StageMessage) -> None:
         if self._svc.stage is None:
             return

@@ -245,6 +245,8 @@ and speak a one-sentence version after the host's first utterance or 10 s, which
 ### 12.5a Implementation notes (ADR 0038)
 Transport protocol and reconnect, Hindi/English command files (`meeting/lines/<lang>.yaml`), participant sync through
 Core.Api, question queue, participant-screenshare pause, 60-minute cap and leave-when-alone (30 s) are described in ADR 0038.
+Session wiring: `session/meeting_runner.py` runs meeting mode for `channel = meeting`; addressed questions become
+conversation turns, room audio never starts a turn, `present_slides` and opening slides use task 2.4's presenter (ADR 0038, 14-21).
 
 ### 12.6 Readability
 Meeting sessions: zoom target app to max(app.zoom_percent, 125); cursor move duration x1.3; highlight label font 20 px;

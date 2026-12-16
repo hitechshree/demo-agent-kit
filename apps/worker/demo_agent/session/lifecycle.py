@@ -36,12 +36,14 @@ from demo_agent.contracts.models import (
     AssignSession,
     EndReason,
     EventActor,
+    SessionChannel,
     SessionCompleted,
     SessionEventType,
     WorkerHeartbeat,
     WorkerState,
 )
 from demo_agent.knowledge.map_client import ProductMap
+from demo_agent.meeting import readability
 from demo_agent.providers.object_store import ObjectStore
 from demo_agent.providers.secrets import SecretNotFoundError, SecretStore
 from demo_agent.session.artefacts import ArtefactRefs, upload_artefacts
@@ -384,7 +386,19 @@ class Worker:
     ) -> AgentSetup:
         """The live agent's browser, events and usage; re-login reads the credential again (hard rule 4)."""
         assert self._events is not None
-        executor = ActionExecutor(cast(BrowserRuntime, runtime), guard, product_map, self._on_browser_event)
+        meeting = a.channel is SessionChannel.meeting
+        look = readability.for_channel(a.channel.value, context.app.zoom_percent)
+        executor = ActionExecutor(
+            cast(BrowserRuntime, runtime),
+            guard,
+            product_map,
+            self._on_browser_event,
+            cursor_scale=look.cursor_scale,
+            highlight_font_px=look.highlight_font_px if meeting else None,
+            after_change_ms=look.after_change_ms,
+        )
+        if meeting:  # 04-worker.md 12.6 readability; widget and link sessions keep the app's own zoom
+            await readability.apply_zoom(runtime.page, look.zoom_percent)
 
         async def login_expired() -> bool:
             return await needs_login(runtime.page, product_map)

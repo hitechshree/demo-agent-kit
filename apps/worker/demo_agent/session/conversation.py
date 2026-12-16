@@ -59,6 +59,7 @@ END_REASONS = {
     "error": EndReason.worker_error,
 }
 ABUSE_REASONS = frozenset({"abuse", "off_topic"})
+MEETING_CHANNEL = "meeting"
 
 
 class Playback(Protocol):
@@ -264,6 +265,8 @@ class Conversation:
 
     def on_user_turn(self, text: str, language: str | None = None) -> None:
         """End of a buyer voice turn (called from the voice pipeline; never blocks it)."""
+        if self._cfg.channel == MEETING_CHANNEL:
+            return  # meeting speech arrives from the provider transport and meeting mode decides (ADR 0038)
         self._spawn(self.submit(text, language or self._marks.language, voice=True))
 
     def on_audio_started(self, filler: bool) -> None:
@@ -314,7 +317,29 @@ class Conversation:
 
     # ------------------------------------------------------------------ turns
 
-    async def submit(self, text: str, language: str | None, *, voice: bool) -> None:
+    async def answer(self, text: str, language: str | None = None) -> None:
+        """Meeting mode (ADR 0038): one addressed question as a voice turn; returns when the reply has played.
+
+        Meeting mode already recorded the participant's `utterance.final` (with `participant_id`), so this
+        turn does not record it again. Cancelling the caller (pause, leave, screenshare, a newer question)
+        cuts the turn's speech at once (hard rule 10)."""
+        await self.submit(text, language, voice=True, record=False)
+        turn = self._turn
+        if turn is None or turn.task is None:
+            return
+        try:
+            await asyncio.shield(turn.task)
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            if current is not None and not current.cancelling():
+                return  # the turn was replaced by another one; this caller was not cancelled
+            self._cut(turn)
+            if not turn.task.done():
+                turn.task.cancel()
+                await asyncio.gather(turn.task, return_exceptions=True)
+            raise
+
+    async def submit(self, text: str, language: str | None, *, voice: bool, record: bool = True) -> None:
         text = text.strip()
         if not text or self.closed or self._brain is None:
             return
@@ -338,7 +363,8 @@ class Conversation:
             self._last_typed = not voice
             self._events.turn_id = timeline.turn_id
             actor = EventActor.visitor
-            self._events.emit("utterance.final", {"text": text, "language": self.language}, actor=actor)
+            if record:
+                self._events.emit("utterance.final", {"text": text, "language": self.language}, actor=actor)
             if self._fillers is not None:
                 self._fillers.picker.new_turn()
             turn.task = asyncio.ensure_future(self._run(turn))

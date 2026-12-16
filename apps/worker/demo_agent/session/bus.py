@@ -4,22 +4,31 @@ Topology (ADR 0014, infra/rabbitmq/definitions.json): `worker.<id>` is declared 
 auto-delete,
 on the default exchange; heartbeats go to exchange `demo.sessions` with routing key `worker.heartbeat`, event
 batches with `session.events`, SessionCompleted with `session.completed`. Publishes are confirmed and
-persistent.
+persistent. Meeting sessions also bind an exclusive auto-delete queue to `meeting.command.<session_id>`
+for the control plane's `MeetingCommand` (ADR 0038).
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Protocol
+from uuid import UUID
 
 import aio_pika
 import structlog
 from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
 from pydantic import BaseModel, ValidationError
 
-from demo_agent.contracts.models import AssignSession, SessionCompleted, SessionEventBatch, WorkerHeartbeat
+from demo_agent.contracts.models import (
+    AssignSession,
+    MeetingCommand,
+    SessionCompleted,
+    SessionEventBatch,
+    WorkerHeartbeat,
+)
 
 log = structlog.get_logger(__name__)
 PUBLISH_TIMEOUT_S = 5.0
@@ -29,6 +38,8 @@ HEARTBEAT_KEY = "worker.heartbeat"
 EVENTS_KEY = "session.events"
 COMPLETED_KEY = "session.completed"
 MAX_ASSIGN_BYTES = 64 * 1024
+MEETING_COMMAND_KEY = "meeting.command.{session_id}"
+MAX_COMMAND_BYTES = 4 * 1024
 
 
 class Bus(Protocol):
@@ -51,6 +62,16 @@ def parse_assignment(body: bytes) -> AssignSession | None:
         return None
     try:
         return AssignSession.model_validate_json(body)
+    except ValidationError:
+        return None
+
+
+def parse_meeting_command(body: bytes) -> MeetingCommand | None:
+    """A valid MeetingCommand or None (oversized or malformed: dropped)."""
+    if len(body) > MAX_COMMAND_BYTES:
+        return None
+    try:
+        return MeetingCommand.model_validate_json(body)
     except ValidationError:
         return None
 
@@ -140,6 +161,33 @@ class RabbitBus:  # pragma: no cover - needs a broker; covered by the Docker int
             with contextlib.suppress(Exception):
                 await self._queue.cancel(self._consumer_tag)
             self._consumer_tag = None
+
+    async def listen_for_meeting_commands(
+        self, session_id: UUID, handler: Callable[[MeetingCommand], Awaitable[None]]
+    ) -> Callable[[], Awaitable[None]]:
+        """`MeetingCommand`s for this session; returns the unsubscribe call (session/meeting_runner.py)."""
+        assert self._channel is not None and self._exchange is not None
+        queue = await self._channel.declare_queue(exclusive=True, auto_delete=True)
+        await queue.bind(self._exchange, MEETING_COMMAND_KEY.format(session_id=session_id))
+
+        async def on_message(message: AbstractIncomingMessage) -> None:
+            await message.ack()  # commands are only useful now (30 s TTL); never redelivered
+            command = parse_meeting_command(message.body)
+            if command is None:
+                log.warning("meeting.command_rejected", session_id=str(session_id))
+                return
+            try:
+                await handler(command)
+            except Exception as exc:
+                log.error("meeting.command_failed", session_id=str(session_id), reason=type(exc).__name__)
+
+        tag = await queue.consume(on_message)
+
+        async def unsubscribe() -> None:
+            with contextlib.suppress(Exception):
+                await queue.cancel(tag)
+
+        return unsubscribe
 
     async def _publish(self, key: str, message: BaseModel) -> None:
         assert self._exchange is not None

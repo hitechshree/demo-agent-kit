@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -34,7 +34,7 @@ from demo_agent.session.costs import UsageMeter
 from demo_agent.session.recovery import IdleTracker, TtsHealth, reconnect
 from demo_agent.telemetry.metrics import WorkerMetrics
 from demo_agent.telemetry.turn_timing import TurnSpans
-from demo_agent.tools.base import KnowledgeSearch
+from demo_agent.tools.base import KnowledgeSearch, MeetingControls, ToolHandler
 from demo_agent.voice.language import base_language
 from demo_agent.voice.livekit_voice import VoiceListener
 
@@ -70,6 +70,10 @@ class AgentSetup:
     relogin: Callable[[], Awaitable[None]] = _no_relogin
     browser_crashed: Callable[[], bool] = _never_crashed
     recover_browser: Callable[[Say], Awaitable[None]] | None = None
+    # Meeting sessions (session/meeting_runner.py, ADR 0038): the meeting tools' controls and session-bound
+    # tool handlers (`present_slides`).
+    meeting: MeetingControls | None = None
+    extra_tools: Mapping[str, ToolHandler] = field(default_factory=dict)
 
 
 class StartableVoice(VoiceOutput, Protocol):
@@ -215,6 +219,8 @@ async def start_live_agent(
         spans=providers.spans,
         language=language,
         max_minutes=setup.assignment.limits.max_minutes,
+        meeting=setup.meeting,
+        extra_tools=setup.extra_tools,
     )
     conversation.attach(brain)
     voice: StartableVoice | None = None

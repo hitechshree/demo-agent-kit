@@ -60,11 +60,9 @@ HANDLERS: Mapping[str, ToolHandler] = {
         send_meeting_chat, set_presence, switch_output, leave_meeting,
     )
 }  # fmt: skip
-# HOOK (task 2.4, ADR 0032/0038): `present_slides` is served by task 2.4's
-# `tools/present_slides.PresentSlides`
-# (it owns the slide presenter and stage messages). At merge, register it here for the meeting session, e.g.
-# `HANDLERS = {**HANDLERS, "present_slides": PresentSlides(presenter)}` or wrap the loop's executor with
-# `route_present_slides`. Until then the dispatcher answers NOT_AVAILABLE_IN_CHANNEL ("not available yet").
+# Session-bound handlers are passed per dispatcher (`extra_handlers`): meeting sessions register task 2.4's
+# `PresentSlides(presenter)` there (session/meeting_runner.py, ADR 0038), because the presenter holds that
+# session's slide state. Without it `present_slides` answers NOT_AVAILABLE_IN_CHANNEL ("not available yet").
 
 
 @lru_cache(maxsize=64)
@@ -90,8 +88,15 @@ def redact_args(args: Mapping[str, Any]) -> dict[str, Any]:
 
 
 class ToolDispatcher:
-    def __init__(self, ctx: ToolContext, channel: str, model: str = "") -> None:
+    def __init__(
+        self,
+        ctx: ToolContext,
+        channel: str,
+        model: str = "",
+        extra_handlers: Mapping[str, ToolHandler] | None = None,
+    ) -> None:
         self._ctx = ctx
+        self._handlers: Mapping[str, ToolHandler] = {**HANDLERS, **(extra_handlers or {})}
         self._channel = channel
         self.model = model
         self._recent: deque[int] = deque()
@@ -117,7 +122,7 @@ class ToolDispatcher:
 
     async def _run(self, name: str, args: dict[str, Any], started: int) -> c.ToolResult:
         registered = all_tools().get(name)
-        handler = HANDLERS.get(name)
+        handler = self._handlers.get(name)
         if registered is None:
             return fail(c.ErrorCode.INVALID_ARGS, f"Unknown tool {name[:40]}.", started)
         if self._channel not in registered[1]:
