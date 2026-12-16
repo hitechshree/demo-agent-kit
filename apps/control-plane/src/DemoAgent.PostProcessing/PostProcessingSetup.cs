@@ -19,7 +19,6 @@ public static class PostProcessingSetup
 {
     public const string CompletedQueue = "session.completed.postprocessing";
     public const string MeetingStateQueue = "meeting.state.postprocessing";
-    public const string SessionsBucket = "sessions";
     public const string SlackClient = "slack";
     public const string LlmClient = "llm";
 
@@ -36,7 +35,7 @@ public static class PostProcessingSetup
 
         services.AddSingleton(_ => NpgsqlDataSource.Create(options.AppConnection!));
         services.AddSingleton<ISessionDataStore, PostgresSessionDataStore>();
-        services.AddSingleton<IObjectStore>(_ => new FileObjectStore(Path.Combine(options.ObjectStorePath, SessionsBucket)));
+        services.AddDemoAgentObjectStores(configuration, ObjectBuckets.Sessions);
         services.AddSingleton<ISecretStore>(_ => developmentLike
             ? new FileSecretStore(options.SecretStorePath)
             : throw new InvalidOperationException(

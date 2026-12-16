@@ -27,12 +27,8 @@ public static class IngestionSetup
         var connection = Require(configuration, "POSTGRES_CONNECTION");
         var rabbit = Require(configuration, "RABBITMQ_URL");
         var developmentLike = DeploymentEnvironment.IsDevelopmentLike(configuration);
-        if (!developmentLike && string.IsNullOrWhiteSpace(configuration["OBJECT_STORE_ENDPOINT"]))
-        {
-            // Uploaded files live in the object store; the file store is a local/dev/test stand-in (ADR 0015).
-            throw new InvalidOperationException("The file object store is for local, dev and test only; configure OBJECT_STORE_ENDPOINT.");
-        }
-
+        // Uploaded files live in the object store; the file store is a local/dev/test stand-in (ADR 0015, 0042).
+        services.AddDemoAgentObjectStores(configuration, ObjectBuckets.Knowledge);
         services.AddDemoAgentTelemetry(configuration, "ingestion");
         services.AddDemoAgentEmbeddings(configuration);
         services.AddSingleton(_ =>
@@ -42,8 +38,6 @@ public static class IngestionSetup
             return builder.Build();
         });
         services.AddSingleton<IKnowledgeStore, NpgsqlKnowledgeStore>();
-        services.AddSingleton<IObjectStore>(_ => new FileObjectStore(
-            configuration["OBJECT_STORE_PATH"] is { Length: > 0 } root ? root : "run/objects"));
         services.AddSingleton(new UrlPolicy(allowPrivate: developmentLike));
         services.AddSingleton(new FetchLimits { AllowPrivateAddresses = developmentLike });
         services.AddSingleton<IResourceFetcher, HttpResourceFetcher>();
