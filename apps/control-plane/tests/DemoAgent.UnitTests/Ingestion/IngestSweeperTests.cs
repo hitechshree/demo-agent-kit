@@ -178,9 +178,17 @@ public sealed class IngestSweeperTests
             NullLogger<IngestSweeperService>.Instance);
 
         await service.SweepOnceAsync(default); // logged, not thrown
+        Assert.Equal(1, failingFinder.Calls);
         await service.StartAsync(default);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (failingFinder.Calls < 2 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
         await service.StopAsync(default);
-        Assert.True(failingFinder.Calls >= 2);
+        Assert.True(failingFinder.Calls >= 2); // the loop's first sweep ran despite the earlier failure
+        Assert.True(service.ExecuteTask!.IsCompleted);
     }
 
     private sealed class ThrowingFinder : IStuckSourceFinder

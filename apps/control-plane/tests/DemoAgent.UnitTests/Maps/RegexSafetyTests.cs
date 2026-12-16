@@ -30,7 +30,7 @@ public sealed class RegexSafetyTests
     [InlineData("(x(a+)y)*")]
     [InlineData("(a+){2,5}")]
     [InlineData("(?:a|b)+?")]
-    [InlineData("(a+)++")]
+    [InlineData("(a+)+?")]
     public void Refuses_nested_or_alternated_repetition(string pattern) =>
         Assert.Contains("exponential", RegexSafety.Problem(pattern), StringComparison.Ordinal);
 
