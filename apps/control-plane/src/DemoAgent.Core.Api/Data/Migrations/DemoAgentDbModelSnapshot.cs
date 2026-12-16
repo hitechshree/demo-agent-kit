@@ -1242,6 +1242,10 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("numeric(12,4)")
                         .HasColumnName("cost_usd");
 
+                    b.Property<int>("DocParsePages")
+                        .HasColumnType("integer")
+                        .HasColumnName("doc_parse_pages");
+
                     b.Property<decimal>("MeetingMinutes")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)")
