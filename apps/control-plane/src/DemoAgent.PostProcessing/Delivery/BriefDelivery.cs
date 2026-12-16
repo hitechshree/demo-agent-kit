@@ -1,3 +1,4 @@
+using DemoAgent.Shared.Email;
 using DemoAgent.PostProcessing.Sessions;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Secrets;

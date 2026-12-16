@@ -88,6 +88,11 @@ internal static partial class SessionCreateEndpoint
         var persona = await db.Personas.AsNoTracking().OrderBy(p => p.CreatedAt).FirstOrDefaultAsync(ct).ConfigureAwait(false)
             ?? throw NotReady("The tenant has no persona.");
         var tenantRow = await db.Tenants.AsNoTracking().SingleAsync(t => t.Id == caller.TenantId, ct).ConfigureAwait(false);
+        if (tenantRow.Status == TenantStatuses.Suspended)
+        {
+            throw ApiException.Forbidden("The tenant is suspended."); // ADR 0041
+        }
+
         await CheckQuotaAsync(db, tenantRow, ct).ConfigureAwait(false);
         if (body.Channel == "widget")
         {

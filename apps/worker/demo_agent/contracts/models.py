@@ -334,6 +334,41 @@ class ObservedElement(BaseModel):
     ] = None
 
 
+class TestJobKind(StrEnum):
+    test_login = "test_login"
+    test_playbook = "test_playbook"
+
+
+class RunTestJob(BaseModel):
+    """
+    Orchestrator -> one ready worker (its queue worker.<id>): run one short test job instead of a session, report the result to Core.Api with worker_token, then exit (ADR 0041). tenant_id comes from the admin's validated JWT in Core.Api.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message_id: Annotated[UUID, Field(description="UUIDv7")]
+    correlation_id: Annotated[UUID | None, Field(description="job_id")] = None
+    sent_at: AwareDatetime
+    schema_version: Literal[1]
+    job_id: UUID
+    tenant_id: UUID
+    app_id: UUID
+    kind: Annotated[TestJobKind, Field(title="TestJobKind")]
+    worker_token: Annotated[
+        str,
+        Field(
+            description="Short-lived worker JWT scoped to this job (claims job_id, tenant_id, scope=worker)."
+        ),
+    ]
+    spec: Annotated[
+        dict[str, Any],
+        Field(
+            description="The job spec built by Core.Api and validated by the worker: app (name, base_url, url_allowlist, login_url_globs, home_marker, viewport), credential_ref (a secret-store ref, never a credential), forbidden_rules (import format) and, for test_playbook, the playbook (import format)."
+        ),
+    ]
+
+
 class SessionChannel(StrEnum):
     """
     How a session started.
@@ -974,6 +1009,7 @@ class Contracts(BaseModel):
         RecordQualificationArgs | None, Field(alias="RecordQualificationArgs")
     ] = None
     RunPlaybookArgs_1: Annotated[RunPlaybookArgs | None, Field(alias="RunPlaybookArgs")] = None
+    RunTestJob_1: Annotated[RunTestJob | None, Field(alias="RunTestJob")] = None
     ScrollArgs_1: Annotated[ScrollArgs | None, Field(alias="ScrollArgs")] = None
     SearchKnowledgeArgs_1: Annotated[SearchKnowledgeArgs | None, Field(alias="SearchKnowledgeArgs")] = None
     SelectOptionArgs_1: Annotated[SelectOptionArgs | None, Field(alias="SelectOptionArgs")] = None

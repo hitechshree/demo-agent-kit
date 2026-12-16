@@ -15,7 +15,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Core.Api.Messaging;
 using DemoAgent.Core.Api.Knowledge;
 using DemoAgent.Shared.Embeddings;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Core.Api.Seed;
@@ -51,6 +50,7 @@ public static class CoreApiSetup
         services.AddSingleton(_ => new IpHasher(configuration["IP_HASH_KEY"]));
         services.AddSingleton<UnavailableServices>();
         AddWorkerAssigner(services, configuration);
+        AddTenantAdmin(services, configuration);
         AddExploreJobs(services, configuration);
         services.AddSingleton<ISessionControl>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IAgentJobs>(sp => sp.GetRequiredService<UnavailableServices>());
@@ -119,7 +119,10 @@ public static class CoreApiSetup
         v1.MapSessions();
         v1.MapPrivacy();
         v1.MapJobs();
+        v1.MapUsers();
+        v1.MapOpsTenants();
         app.MapWorkerEndpoints();
+        app.MapWorkerJobEndpoints();
         return app;
     }
 
@@ -215,6 +218,7 @@ public static class CoreApiSetup
             }
 
             services.AddSingleton<IWorkerAssigner>(sp => sp.GetRequiredService<UnavailableServices>());
+            services.AddSingleton<ITestJobDispatcher>(sp => sp.GetRequiredService<UnavailableServices>());
             return;
         }
 
@@ -226,7 +230,24 @@ public static class CoreApiSetup
                 http.BaseAddress = new Uri(url);
                 http.Timeout = TimeSpan.FromSeconds(10);
             })
-            .AddTypedClient<IWorkerAssigner>(http => new OrchestratorClient(http, token));
+            .AddTypedClient<IWorkerAssigner>(http => new OrchestratorClient(http, token))
+            .AddTypedClient<ITestJobDispatcher>(http => new OrchestratorClient(http, token));
+    }
+
+    /// <summary>
+    /// Ops tenant API, user administration and invitation email (ADR 0041): the shared SMTP sender (SMTP_URL empty =
+    /// email off, invitations are still created), links to ADMIN_CONSOLE_URL; test jobs (login check, playbook test).
+    /// </summary>
+    private static void AddTenantAdmin(IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<Tenants.TenantAdminStore>();
+        services.AddSingleton<DemoAgent.Shared.Email.IEmailSender>(_ => new DemoAgent.Shared.Email.SmtpEmailSender(
+            configuration["SMTP_URL"], configuration["SMTP_FROM"] is { Length: > 0 } from ? from : "Demo Agent <briefs@demoagent.local>"));
+        var console = configuration["ADMIN_CONSOLE_URL"] is { Length: > 0 } url ? url : "http://localhost:4200";
+        services.AddSingleton(sp => new Users.InvitationMailer(sp.GetRequiredService<DemoAgent.Shared.Email.IEmailSender>(), console,
+            sp.GetRequiredService<ILogger<Users.InvitationMailer>>()));
+        services.AddScoped<TestJobs>();
     }
 
     /// <summary>Dev default (local, dev, test only): private networks. Elsewhere the Gateway's CIDRs must be set.</summary>

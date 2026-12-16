@@ -79,6 +79,7 @@ public sealed class ApiFixture : IAsyncLifetime
                 services.AddSingleton<IWorkerAssigner>(Fakes);
                 services.AddSingleton<ISessionControl>(Fakes);
                 services.AddSingleton<IAgentJobs>(Fakes);
+                services.AddSingleton<ITestJobDispatcher>(Fakes);
                 services.AddSingleton<IIngestionQueue>(Fakes);
             });
         });

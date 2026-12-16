@@ -4,7 +4,7 @@ using DemoAgent.Core.Api.Services;
 namespace DemoAgent.IntegrationTests.Api;
 
 /// <summary>Fakes for the services Core.Api calls but does not own; each records its calls.</summary>
-internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue
+internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue, ITestJobDispatcher
 {
     public bool HasCapacity { get; set; } = true;
 
@@ -34,11 +34,21 @@ internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJob
         return Task.CompletedTask;
     }
 
-    public Task<LoginTestResult> TestLoginAsync(TargetApp app, CancellationToken ct) =>
-        Task.FromResult(new LoginTestResult(true, null, "Signed in."));
+    public bool Available { get; set; } = true;
 
-    public Task<PlaybookTestResult> TestPlaybookAsync(Playbook playbook, CancellationToken ct) =>
-        Task.FromResult(new PlaybookTestResult(true, null, "Playbook passed."));
+    public bool WorkerReady { get; set; } = true;
+
+    public List<TestJobRequest> TestJobs { get; } = [];
+
+    public Task<bool> DispatchAsync(TestJobRequest request, CancellationToken ct)
+    {
+        lock (TestJobs)
+        {
+            TestJobs.Add(request);
+        }
+
+        return Task.FromResult(WorkerReady);
+    }
 
     public Task<Uri> PreviewVoiceAsync(Persona persona, string text, string language, CancellationToken ct) =>
         Task.FromResult(new Uri("https://media.test/preview.wav"));
