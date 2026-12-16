@@ -34,11 +34,16 @@
 | `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator, Meetings (webhook tenant lookup, due-join/waiting-room sweeps, 24 h meeting URL deletion; ADR 0024) |
 | `REDIS_URL` | `redis://redis:6379/0` | required by the Gateway outside local/dev/test (shared rate limits); `rediss://` for TLS |
 | `RABBITMQ_URL` | `amqp://guest:guest@rabbitmq:5672/` | |
-| `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | |
+| `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | S3-compatible endpoint (http(s) URL, `https` required outside local/dev/test) and access key. Empty endpoint with `OBJECT_STORE_PROVIDER=s3` = AWS S3 regional endpoint; empty key and secret = the AWS SDK default credential chain (workload identity). In Kubernetes the key/secret come from the secret store via the CSI-synced Secret (ADR 0028), never from values |
+| `OBJECT_STORE_PROVIDER` | (empty) | `file` or `s3` for the .NET services (ADR 0042); empty = `s3` when `OBJECT_STORE_ENDPOINT` is set, else `file` (the worker's rule). `file` is refused outside local/dev/test |
+| `OBJECT_STORE_REGION` | `us-east-1` | S3 signing region |
+| `OBJECT_STORE_FORCE_PATH_STYLE` | `true` | path-style addressing (`http://host/bucket/key`), required by MinIO; `false` for virtual-hosted AWS S3 |
+| `OBJECT_STORE_SESSIONS_BUCKET` | `sessions` | bucket of worker artefacts `tenants/<tenant>/sessions/<session>/...` (PostProcessing reads, retention and visitor deletion delete) |
+| `OBJECT_STORE_KNOWLEDGE_BUCKET` | `knowledge` | bucket of uploaded knowledge documents (Core.Api writes, Ingestion reads) |
 | `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
 | `SECRET_STORE_PATH` | `/run/secrets/dev-vault.json` | for `file` kind (gitignored) |
 | `IP_HASH_KEY` | generated | HMAC-SHA256 key for `sessions.client_ip_hash`; without it no address hash is stored |
-| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root, local/dev/test only: Core.Api uploads (read by Ingestion; shared volume `objectdata` in compose), and worker artefacts when `OBJECT_STORE_ENDPOINT` is empty (PostProcessing reads `transcript.json` from `<path>/sessions/`) |
+| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root (`OBJECT_STORE_PROVIDER=file`), local/dev/test only: knowledge uploads at the root (Core.Api writes, Ingestion reads; shared volume `objectdata` in compose), session artefacts under `<path>/sessions/` (worker writes; PostProcessing reads, Core.Api retention and visitor deletion delete) |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | `LIVEKIT_URL` is the address workers use |
 | `LIVEKIT_PUBLIC_URL` | `LIVEKIT_URL` | LiveKit address returned to the visitor's browser |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | used for links and stage URLs |
@@ -54,7 +59,7 @@
 | `VISITOR_CONCURRENT_SESSIONS` | 3 | Core.Api: open sessions per visitor email |
 | `PLAN_CONCURRENT_SESSIONS` | empty | Core.Api: `plan=limit` overrides of the built-in plan limits (starter 2, growth 5, enterprise 20, internal 5); see ADR 0013 |
 | `CAPTCHA_SESSIONS_PER_HOUR` | 3 | Core.Api: widget sessions per client address hash and tenant in the last hour; from that count on, `POST /v1/sessions` needs a valid `X-Captcha-Token` or answers 429 `captcha_required`. 0 = off. Needs `IP_HASH_KEY`. Fake verifier in local/dev/test (token `fake-captcha-pass`); elsewhere every token is refused until a provider adapter exists (ADR 0028) |
-| `RETENTION_JOB_ENABLED` | `false` | Core.Api: run the retention job (sessions, briefs, events and session artefacts older than the tenant's `data_retention_days`; ADR 0028). The Helm chart sets `true` |
+| `RETENTION_JOB_ENABLED` | `false` | Core.Api: run the retention job (sessions, briefs, events and session artefacts older than the tenant's `data_retention_days`, whole session folders including screenshots, meeting rows, visitors without sessions, orphan artefact folders, meeting URLs 24 h after leaving, expired `session_events` partitions; ADR 0028, 0042). The Helm chart sets `true` |
 | `RETENTION_INTERVAL_HOURS` | 24 | Core.Api: hours between retention runs (1-168) |
 | `CORE_API_URL` / `MEETINGS_URL` / `INTEGRATIONS_URL` | `http://<service>:8080` | Gateway upstreams; workers read their session context from `CORE_API_URL` (internal, never through the Gateway) |
 | `STAGE_URL` | `http://stage:80` | Gateway upstream for `/stage` and, unless `WIDGET_ASSETS_URL` is set, `/widget` |

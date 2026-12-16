@@ -385,6 +385,13 @@ Apply the RLS template to every table above that has `tenant_id` (all except `co
 - Drop `session_events` partitions older than max retention across tenants; delete rows for tenants with shorter retention.
 - Delete `meeting_url_enc` 24 h after `left_at`.
 - Hard-delete a visitor and all their sessions on a deletion request (API in 03-api.md), within 24 h, logged in audit_log.
+- As built (ADR 0028, 0042): the job runs in Core.Api on the ops role. Per tenant it deletes expired sessions with their
+  whole object-store folder `tenants/<tenant>/sessions/<session>/` (so screenshots without a ref go too), briefs, events,
+  `meetings.meeting_bots` and `participants`; visitors without sessions last seen before the cutoff; and folders whose
+  session row no longer exists (older than 24 h). Across tenants it nulls `meeting_url_enc` 24 h after `left_at` and
+  drops `session_events` partitions through `core.drop_session_event_partitions(older_than)` (migration 0006).
+  Every deletion writes counts-only `audit_log` entries (`retention.purged`, `retention.visitors_purged`,
+  `retention.orphan_artefacts_purged`, `retention.meeting_urls_purged`).
 
 ## 5. Seed data (dev only, `make seed`)
 - Tenant `internal` (plan internal) with users owner@local.test / admin@local.test.
