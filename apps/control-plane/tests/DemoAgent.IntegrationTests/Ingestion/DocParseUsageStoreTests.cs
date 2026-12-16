@@ -18,7 +18,7 @@ public sealed class DocParseUsageStoreTests(PostgresFixture db) : IClassFixture<
         var id = Guid.CreateVersion7();
         await using var conn = new NpgsqlConnection(db.ConnectionFor(Roles.Ops));
         await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand($"INSERT INTO core.tenants (id, name, slug) VALUES ('{id}', 'T', 't-{id:N}')", conn);
+        await using var cmd = new NpgsqlCommand($"INSERT INTO core.tenants (id, name, slug) VALUES ('{id}', 'Tenant T', 't-{id.ToString("N")[..12]}')", conn);
         await cmd.ExecuteNonQueryAsync();
         return id;
     }
