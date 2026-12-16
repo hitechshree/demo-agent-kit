@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading.RateLimiting;
 using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
+using DemoAgent.Core.Api.Decks;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Endpoints;
 using DemoAgent.Core.Api.Jobs;
@@ -61,6 +62,8 @@ public static class CoreApiSetup
         services.AddKnowledgeSearchAuth(configuration);
         services.AddDemoAgentEmbeddings(configuration);
         services.AddScoped<KnowledgeSearch>();
+        services.AddSingleton(sp => SlideUrlSigner.Create(configuration["SLIDE_URL_SIGNING_KEY"],
+            DeploymentEnvironment.IsDevelopmentLike(configuration), sp.GetService<TimeProvider>() ?? TimeProvider.System));
         AddSessionEventIngest(services, configuration);
         services.AddSessionRateLimit(configuration);
         AddCaptcha(services, configuration);
@@ -114,11 +117,14 @@ public static class CoreApiSetup
         v1.MapPlaybooks();
         v1.MapKnowledgeSources();
         v1.MapKnowledgeSearch();
+        v1.MapDecks();
+        v1.MapSlideImages();
         v1.MapLinks();
         v1.MapSessions();
         v1.MapPrivacy();
         v1.MapJobs();
         app.MapWorkerEndpoints();
+        app.MapWorkerDeckEndpoints();
         return app;
     }
 
@@ -139,6 +145,7 @@ public static class CoreApiSetup
         if (string.IsNullOrWhiteSpace(url))
         {
             services.AddSingleton<IIngestionQueue>(sp => sp.GetRequiredService<UnavailableServices>());
+            services.AddSingleton<IDeckRenderQueue, UnavailableDeckRenderQueue>();
             return;
         }
 
@@ -146,6 +153,7 @@ public static class CoreApiSetup
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIngestionQueue, RabbitMqIngestionQueue>();
+        services.AddSingleton<IDeckRenderQueue, RabbitMqDeckRenderQueue>();
         services.AddScoped<IMessageHandler<SessionEventBatch>, SessionEventBatchHandler>();
         services.AddHostedService(sp =>
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionEventBatch>>(sp, SessionEventsQueue));

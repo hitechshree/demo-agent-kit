@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from demo_agent.agent.playbooks import Playbook
 from demo_agent.knowledge.map_client import (
@@ -115,6 +115,14 @@ class QualificationFieldInfo(_Model):
     required: bool = False
 
 
+class MeetingSlidesOption(_Model):
+    """Persona option "start meetings with slides N..M" (ADR 0032): 1-based and inclusive."""
+
+    deck_id: UUID
+    from_slide: int = Field(ge=1)
+    to_slide: int = Field(ge=1)
+
+
 class PersonaInfo(_Model):
     id: UUID
     name: str
@@ -127,6 +135,7 @@ class PersonaInfo(_Model):
     max_minutes: int = 30
     qualification_fields: tuple[QualificationFieldInfo, ...] = ()
     voice: dict[str, Any] | None = None
+    meeting_slides: MeetingSlidesOption | None = None
 
     @field_validator("qualification_fields", mode="before")
     @classmethod

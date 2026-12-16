@@ -7,6 +7,8 @@ export interface SlideView {
   readonly deckId: string;
   readonly index: number;
   readonly url: string;
+  readonly count: number | null;
+  readonly nextUrl: string | null;
 }
 
 export interface StageState {
@@ -50,7 +52,16 @@ function applyMessage(state: StageState, message: StageMessage): StageState {
     case 'presence':
       return { ...state, presence: message.state };
     case 'slide':
-      return { ...state, slide: { deckId: message.deckId, index: message.index, url: message.url } };
+      return {
+        ...state,
+        slide: {
+          deckId: message.deckId,
+          index: message.index,
+          url: message.url,
+          count: message.count,
+          nextUrl: message.nextUrl,
+        },
+      };
     case 'product':
       return { ...state, slide: null };
   }
@@ -77,6 +88,11 @@ export function reduce(state: StageState, event: StageEvent): StageState {
 /** Pill text in paused mode (06-frontend.md section 2). */
 export function pausedText(name: string): string {
   return `Paused - say '${name}, resume'`;
+}
+
+/** Slide counter in slide mode, "3 / 12"; empty when the deck size is unknown (ADR 0032). */
+export function slideCounterText(slide: SlideView | null): string {
+  return slide === null || slide.count === null ? '' : `${slide.index + 1} / ${slide.count}`;
 }
 
 /** Avatar letter: the first letter of the persona name. */

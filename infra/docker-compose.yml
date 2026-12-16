@@ -259,8 +259,9 @@ services:
       ollama: { condition: service_started }
   ingestion:
     <<: *cp-service
-    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Ingestion } }
-    volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects:ro]
+    # LibreOffice headless converts PPTX decks to PDF (ADR 0032); the volume is writable for rendered slide PNGs.
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Ingestion, INSTALL_LIBREOFFICE: "1" } }
+    volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects]
 
   worker:
     build: ../apps/worker

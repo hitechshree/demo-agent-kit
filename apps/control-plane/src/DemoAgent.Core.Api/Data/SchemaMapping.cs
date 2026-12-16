@@ -66,5 +66,11 @@ internal static class SchemaMapping
             e.ToTable("chunks", Knowledge);
             e.Property(x => x.Embedding).HasColumnType(Embedding);
         });
+        b.Entity<Deck>().ToTable("decks", Knowledge);
+        b.Entity<DeckSlide>(e =>
+        {
+            e.ToTable("deck_slides", Knowledge);
+            e.HasKey(x => new { x.DeckId, x.SlideIndex });
+        });
     }
 }

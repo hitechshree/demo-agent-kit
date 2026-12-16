@@ -84,6 +84,8 @@
 | `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`); https required outside local/dev/test |
 | `SLACK_WEBHOOK_HOSTS` | `hooks.slack.com` | comma list of hosts a tenant's Slack incoming-webhook URL (secret `webhook_url`) may point to |
 | `IP_HASH_SALT_ROTATION` | `daily` | |
+| `SLIDE_URL_SIGNING_KEY` | generated | Core.Api: HMAC-SHA256 key (at least 32 bytes) for signed, expiring `/v1/slides/...` image URLs used by the stage page (ADR 0032); required outside local/dev/test, a random per-process key otherwise |
+| `SOFFICE_PATH` | `soffice` | Ingestion: LibreOffice headless binary for PPTX -> PDF deck conversion (the Ingestion image installs it; without it only PDF decks render) |
 ### Worker
 | Var | Default | Description |
 | --- | --- | --- |
