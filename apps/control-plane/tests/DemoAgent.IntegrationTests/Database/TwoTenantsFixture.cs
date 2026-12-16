@@ -101,6 +101,7 @@ public sealed class TwoTenantsFixture : IAsyncLifetime
             Id = Guid.CreateVersion7(), TenantId = b, MapId = MapB, PageKey = "home", UrlPattern = "/", Title = "Home",
             Purpose = "p",
         });
+        context.Jobs.Add(new Job { Id = Guid.CreateVersion7(), TenantId = b, AppId = AppB, Kind = JobStatuses.KindExplore });
         context.Features.Add(new Feature { Id = Guid.CreateVersion7(), TenantId = b, MapId = MapB, Name = "F", Description = "d" });
         context.KnowledgeChunks.Add(new KnowledgeChunk
         {

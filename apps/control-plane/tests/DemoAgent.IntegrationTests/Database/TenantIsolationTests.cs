@@ -26,7 +26,7 @@ public sealed class TenantIsolationTests(TwoTenantsFixture tenants) : IClassFixt
             JOIN pg_namespace n ON n.oid = k.relnamespace AND n.nspname = c.table_schema
             WHERE table_schema IN ('core', 'knowledge', 'analytics') AND column_name = 'tenant_id'
             """))!.Split(',');
-        Assert.Equal(18, tables.Length);
+        Assert.Equal(19, tables.Length);
         await using var conn = await OpenAsAppAsync(TenantA);
         foreach (var table in tables)
         {
