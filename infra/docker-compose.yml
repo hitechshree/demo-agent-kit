@@ -229,6 +229,11 @@ services:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Core.Api } }
     volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects]   # uploads, read by ingestion (ADR 0017)
+    # User invitation emails (ADR 0041) through the same SMTP settings as PostProcessing briefs.
+    environment:
+      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+      SMTP_FROM: ${SMTP_FROM:-Demo Agent <briefs@demoagent.local>}
+      ADMIN_CONSOLE_URL: ${ADMIN_CONSOLE_URL:-http://localhost:4200}
   orchestrator:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Orchestrator } }

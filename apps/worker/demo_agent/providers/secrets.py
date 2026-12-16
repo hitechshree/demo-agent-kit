@@ -19,6 +19,7 @@ class LoginCredential:
 
     username: str
     password: str
+    totp_secret: str | None = None  # base32 RFC 6238 secret for a one-time-code step (ADR 0041)
 
     def __repr__(self) -> str:
         return "LoginCredential(username=***, password=***)"
@@ -39,7 +40,12 @@ class FileSecretStore:
         entry = json.loads(raw).get(credential_ref)
         if not isinstance(entry, dict) or not {"username", "password"} <= entry.keys():
             raise SecretNotFoundError(f"login credential not found: {credential_ref}")
-        return LoginCredential(username=str(entry["username"]), password=str(entry["password"]))
+        totp = entry.get("totp_secret")
+        return LoginCredential(
+            username=str(entry["username"]),
+            password=str(entry["password"]),
+            totp_secret=str(totp) if totp else None,
+        )
 
 
 @dataclass

@@ -51,6 +51,8 @@ CREATE TABLE core.tenants (
   recording_enabled boolean NOT NULL DEFAULT true,
   meeting_recording_enabled boolean NOT NULL DEFAULT false,
   allowed_widget_origins text[] NOT NULL DEFAULT '{}',
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),   -- migration 0006, ADR 0041
+  suspended_at timestamptz,                                                         -- set iff suspended
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -62,7 +64,10 @@ CREATE TABLE core.users (
   email citext NOT NULL,
   display_name text NOT NULL,
   role text NOT NULL CHECK (role IN ('owner','admin','editor','viewer')),
-  sso_subject text,
+  sso_subject text,          -- IdP `sub`, bound at first sign-in (GET /v1/users/me); unique per tenant when set
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('invited','active','removed')),   -- 0006, ADR 0041
+  invited_at timestamptz,
+  removed_at timestamptz,    -- soft remove: the row stays for audit and to refuse the user's tokens
   last_login_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, email)
