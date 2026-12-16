@@ -21,6 +21,9 @@ public sealed class OpsDataSource : IAsyncDisposable
     /// <summary>A command on a pooled ops connection; the caller disposes it.</summary>
     public NpgsqlCommand CreateCommand(string sql) => _dataSource.Value.CreateCommand(sql);
 
+    /// <summary>An open pooled ops connection, for statements that must share a transaction; the caller disposes it.</summary>
+    public ValueTask<NpgsqlConnection> OpenConnectionAsync(CancellationToken ct) => _dataSource.Value.OpenConnectionAsync(ct);
+
     public async ValueTask DisposeAsync()
     {
         if (_dataSource.IsValueCreated)

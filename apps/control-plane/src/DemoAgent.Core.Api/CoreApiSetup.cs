@@ -15,7 +15,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Core.Api.Messaging;
 using DemoAgent.Core.Api.Knowledge;
 using DemoAgent.Shared.Embeddings;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Core.Api.Seed;
@@ -54,8 +53,8 @@ public static class CoreApiSetup
         AddExploreJobs(services, configuration);
         services.AddSingleton<ISessionControl>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IAgentJobs>(sp => sp.GetRequiredService<UnavailableServices>());
-        services.AddSingleton<IObjectStore>(_ => new FileObjectStore(
-            configuration["OBJECT_STORE_PATH"] is { Length: > 0 } root ? root : "run/objects"));
+        // Uploads (knowledge bucket) by default; the retention job and visitor deletion use the sessions bucket.
+        services.AddDemoAgentObjectStores(configuration, ObjectBuckets.Knowledge);
         services.AddDemoAgentProblems();
         services.AddDemoAgentAuth(configuration);
         services.AddWorkerAuth(configuration);
@@ -152,13 +151,14 @@ public static class CoreApiSetup
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionEventBatch>>(sp, SessionEventsQueue));
     }
 
-    /// <summary>Retention job (ADR 0028): registered always (tests run it directly), scheduled only when enabled.</summary>
+    /// <summary>Retention job (ADR 0028, 0042; sessions bucket): registered always (tests run it directly), scheduled only when enabled.</summary>
     private static void AddRetention(IServiceCollection services, IConfiguration configuration)
     {
         var options = RetentionOptions.FromConfiguration(configuration);
         services.AddSingleton(options);
         services.AddSingleton<IRetentionStore, PostgresRetentionStore>();
-        services.AddSingleton(sp => new RetentionJob(sp.GetRequiredService<IRetentionStore>(), sp.GetRequiredService<IObjectStore>(),
+        services.AddSingleton(sp => new RetentionJob(sp.GetRequiredService<IRetentionStore>(),
+            sp.GetRequiredKeyedService<IObjectStore>(ObjectBuckets.Sessions),
             sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<ILogger<RetentionJob>>()));
         if (options.Enabled)
         {

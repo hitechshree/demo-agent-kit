@@ -8,20 +8,30 @@ namespace DemoAgent.UnitTests.Security;
 
 public sealed class RetentionJobTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 16, 2, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 12, 16, 2, 0, 0, TimeSpan.Zero);
 
-    private sealed class FixedClock : TimeProvider
+    internal sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class FakeStore(params TenantRetention[] tenants) : IRetentionStore
+    internal sealed class FakeStore(params TenantRetention[] tenants) : IRetentionStore
     {
         public Dictionary<Guid, List<(ExpiredSession Session, DateTimeOffset RequestedAt)>> Sessions { get; } = [];
 
         public List<(Guid Tenant, int Count, int Artefacts)> Deletes { get; } = [];
 
         public List<DateTimeOffset> Cutoffs { get; } = [];
+
+        public List<(Guid Tenant, int Sessions, int Artefacts)> OrphanAudits { get; } = [];
+
+        public List<DateTimeOffset> MeetingUrlCutoffs { get; } = [];
+
+        public List<DateTimeOffset> PartitionCutoffs { get; } = [];
+
+        public int OrphanVisitors { get; set; }
+
+        public int MeetingUrls { get; set; }
 
         public void Add(Guid tenant, DateTimeOffset requestedAt, params string[] refs)
         {
@@ -50,32 +60,41 @@ public sealed class RetentionJobTests
             Deletes.Add((tenantId, removed, artefacts));
             return Task.FromResult(removed);
         }
-    }
 
-    private sealed class FakeObjects(string? failOn = null) : IObjectStore
-    {
-        public List<string> Deleted { get; } = [];
-
-        public Task PutAsync(string key, Stream content, string contentType, CancellationToken ct) => Task.CompletedTask;
-
-        public Task<Stream?> GetAsync(string key, CancellationToken ct) => Task.FromResult<Stream?>(null);
-
-        public Task DeleteAsync(string key, CancellationToken ct)
+        public Task<int> DeleteOrphanVisitorsAsync(Guid tenantId, DateTimeOffset cutoff, int limit, CancellationToken ct)
         {
-            if (failOn is not null && key.Contains(failOn, StringComparison.Ordinal))
-            {
-                throw new IOException("disk");
-            }
+            var n = Math.Min(OrphanVisitors, limit);
+            OrphanVisitors -= n;
+            return Task.FromResult(n);
+        }
 
-            Deleted.Add(key);
+        public Task<IReadOnlySet<Guid>> ExistingSessionsAsync(Guid tenantId, IReadOnlyCollection<Guid> sessionIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlySet<Guid>>(
+                (Sessions.GetValueOrDefault(tenantId) ?? []).Select(s => s.Session.SessionId).Where(sessionIds.Contains).ToHashSet());
+
+        public Task AuditOrphanArtefactsAsync(Guid tenantId, int sessions, int artefacts, CancellationToken ct)
+        {
+            OrphanAudits.Add((tenantId, sessions, artefacts));
             return Task.CompletedTask;
+        }
+
+        public Task<int> PurgeMeetingUrlsAsync(DateTimeOffset leftBefore, CancellationToken ct)
+        {
+            MeetingUrlCutoffs.Add(leftBefore);
+            return Task.FromResult(MeetingUrls);
+        }
+
+        public Task<IReadOnlyList<string>> DropSessionEventPartitionsAsync(DateTimeOffset olderThan, CancellationToken ct)
+        {
+            PartitionCutoffs.Add(olderThan);
+            return Task.FromResult<IReadOnlyList<string>>(["session_events_2020_01"]);
         }
     }
 
     private static RetentionJob Job(IRetentionStore store, IObjectStore objects, FakeLogger<RetentionJob>? logger = null) =>
         new(store, objects, new FixedClock(), logger ?? new FakeLogger<RetentionJob>());
 
-    private static string Ref(Guid tenant, ExpiredSession s, string file) => $"tenants/{tenant:D}/sessions/{s.SessionId:D}/{file}";
+    private static string Ref(Guid tenant, ExpiredSession s, string file) => $"{ObjectKeys.SessionFolder(tenant, s.SessionId)}{file}";
 
     [Fact]
     public async Task Deletes_only_sessions_older_than_each_tenants_retention()
@@ -87,9 +106,9 @@ public sealed class RetentionJobTests
         store.Add(shortT, Now.AddDays(-6));
         store.Add(longT, Now.AddDays(-8));
 
-        var result = await Job(store, new FakeObjects()).RunAsync(default);
+        var result = await Job(store, new InMemoryObjectStore()).RunAsync(default);
 
-        Assert.Equal(new RetentionResult(2, 1, 0, 0), result);
+        Assert.Equal(new RetentionResult(2, 1, 0, 0, Partitions: 1), result);
         Assert.Single(store.Sessions[shortT]);
         Assert.Single(store.Sessions[longT]);
         Assert.Contains(Now.AddDays(-7), store.Cutoffs);
@@ -97,7 +116,7 @@ public sealed class RetentionJobTests
     }
 
     [Fact]
-    public async Task Deletes_own_artefacts_before_the_rows()
+    public async Task Deletes_the_whole_session_folder_including_unreferenced_screenshots_before_the_rows()
     {
         var tenant = Guid.CreateVersion7();
         var store = new FakeStore(new TenantRetention(tenant, 30));
@@ -105,15 +124,21 @@ public sealed class RetentionJobTests
         var session = store.Sessions[tenant][0].Session;
         store.Sessions[tenant][0] = (session with
         {
-            ArtefactRefs = [Ref(tenant, session, "recording.mp4"), Ref(tenant, session, "transcript.json")],
+            ArtefactRefs = [Ref(tenant, session, "recording.webm"), Ref(tenant, session, "transcript.json")],
         }, Now.AddDays(-40));
-        var objects = new FakeObjects();
+        var objects = new InMemoryObjectStore();
+        foreach (var file in new[] { "recording.webm", "transcript.json", "screens/step-1.jpg" })
+        {
+            objects.Seed(Ref(tenant, session, file), Now.AddDays(-40));
+        }
+
+        objects.Seed($"{ObjectKeys.TenantSessions(tenant)}{Guid.CreateVersion7():D}/kept.json", Now);
 
         var result = await Job(store, objects).RunAsync(default);
 
-        Assert.Equal(2, result.Artefacts);
-        Assert.Equal(2, objects.Deleted.Count);
-        Assert.Equal((tenant, 1, 2), store.Deletes.Single());
+        Assert.Equal(3, result.Artefacts);
+        Assert.Single(objects.Keys);
+        Assert.Equal((tenant, 1, 3), store.Deletes.Single());
     }
 
     [Fact]
@@ -121,13 +146,15 @@ public sealed class RetentionJobTests
     {
         var tenant = Guid.CreateVersion7();
         var store = new FakeStore(new TenantRetention(tenant, 30));
-        store.Add(tenant, Now.AddDays(-40), $"tenants/{Guid.CreateVersion7():D}/sessions/x/recording.mp4", "../../etc/passwd");
-        var objects = new FakeObjects();
+        var foreign = $"tenants/{Guid.CreateVersion7():D}/sessions/{Guid.CreateVersion7():D}/recording.mp4";
+        store.Add(tenant, Now.AddDays(-40), foreign, "../../etc/passwd");
+        var objects = new InMemoryObjectStore();
+        objects.Seed(foreign, Now.AddDays(-40));
         var logger = new FakeLogger<RetentionJob>();
 
         var result = await Job(store, objects, logger).RunAsync(default);
 
-        Assert.Empty(objects.Deleted);
+        Assert.Equal([foreign], objects.Keys);
         Assert.Equal(1, result.Sessions);
         Assert.Contains(logger.Collector.GetSnapshot(), r => r.Message.Contains("outside its folder", StringComparison.Ordinal));
     }
@@ -140,11 +167,11 @@ public sealed class RetentionJobTests
         store.Add(tenant, Now.AddDays(-50));
         store.Add(tenant, Now.AddDays(-40));
         var failing = store.Sessions[tenant][0].Session;
-        store.Sessions[tenant][0] = (failing with { ArtefactRefs = [Ref(tenant, failing, "broken.mp4")] }, Now.AddDays(-50));
+        var objects = new InMemoryObjectStore { FailOn = failing.SessionId.ToString("D") };
 
-        var result = await Job(store, new FakeObjects(failOn: "broken")).RunAsync(default);
+        var result = await Job(store, objects).RunAsync(default);
 
-        Assert.Equal(new RetentionResult(1, 1, 0, 1), result);
+        Assert.Equal(new RetentionResult(1, 1, 0, 1, Partitions: 1), result);
         Assert.Equal(failing.SessionId, Assert.Single(store.Sessions[tenant]).Session.SessionId);
     }
 
@@ -158,11 +185,38 @@ public sealed class RetentionJobTests
             store.Add(tenant, Now.AddDays(-30).AddMinutes(i));
         }
 
-        var result = await Job(store, new FakeObjects()).RunAsync(default);
+        var result = await Job(store, new InMemoryObjectStore()).RunAsync(default);
 
         Assert.Equal(RetentionJob.BatchSize + 5, result.Sessions);
         Assert.Equal(2, store.Deletes.Count);
         Assert.Empty(store.Sessions[tenant]);
+    }
+
+    [Fact]
+    public async Task Purges_orphan_visitors_meeting_urls_and_partitions_past_the_longest_retention()
+    {
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        var store = new FakeStore(new TenantRetention(a, 30), new TenantRetention(b, 400)) { OrphanVisitors = 3, MeetingUrls = 2 };
+
+        var result = await Job(store, new InMemoryObjectStore()).RunAsync(default);
+
+        Assert.Equal(3, result.Visitors);
+        Assert.Equal(2, result.MeetingUrls);
+        Assert.Equal(1, result.Partitions);
+        Assert.Equal([Now - RetentionJob.MeetingUrlRetention], store.MeetingUrlCutoffs);
+        Assert.Equal([Now.AddDays(-400)], store.PartitionCutoffs);
+    }
+
+    [Fact]
+    public async Task Without_tenants_no_partition_is_dropped()
+    {
+        var store = new FakeStore();
+
+        var result = await Job(store, new InMemoryObjectStore()).RunAsync(default);
+
+        Assert.Equal(0, result.Partitions);
+        Assert.Empty(store.PartitionCutoffs);
     }
 
     [Theory]
@@ -202,6 +256,7 @@ public sealed class RetentionJobTests
         Assert.Throws<InvalidOperationException>(() =>
             RetentionOptions.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(values).Build()));
     }
+
     private sealed class ThrowingStore : IRetentionStore
     {
         public int Calls { get; private set; }
@@ -217,12 +272,26 @@ public sealed class RetentionJobTests
 
         public Task<int> DeleteSessionsAsync(Guid tenantId, IReadOnlyList<Guid> sessionIds, int artefacts, CancellationToken ct) =>
             throw new NotSupportedException();
+
+        public Task<int> DeleteOrphanVisitorsAsync(Guid tenantId, DateTimeOffset cutoff, int limit, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlySet<Guid>> ExistingSessionsAsync(Guid tenantId, IReadOnlyCollection<Guid> sessionIds, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task AuditOrphanArtefactsAsync(Guid tenantId, int sessions, int artefacts, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<int> PurgeMeetingUrlsAsync(DateTimeOffset leftBefore, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<string>> DropSessionEventPartitionsAsync(DateTimeOffset olderThan, CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 
     private static async Task RunServiceAsync(IRetentionStore store, Func<bool> done, FakeLogger<RetentionService> logger)
     {
         var services = new ServiceCollection()
-            .AddSingleton(Job(store, new FakeObjects()))
+            .AddSingleton(Job(store, new InMemoryObjectStore()))
             .BuildServiceProvider();
         using var service = new RetentionService(services, new RetentionOptions(true, TimeSpan.FromHours(1)), logger,
             TimeSpan.FromMilliseconds(20));
@@ -242,7 +311,7 @@ public sealed class RetentionJobTests
         var tenant = Guid.CreateVersion7();
         var store = new FakeStore(new TenantRetention(tenant, 7));
         store.Add(tenant, Now.AddDays(-30));
-        await RunServiceAsync(store, () => store.Deletes.Count > 0, new FakeLogger<RetentionService>());
+        await RunServiceAsync(store, () => store.PartitionCutoffs.Count > 0, new FakeLogger<RetentionService>());
         Assert.Single(store.Deletes);
     }
 
