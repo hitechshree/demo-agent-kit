@@ -7,6 +7,7 @@ map version, forbidden rules, persona and tenant flags. No credential is ever in
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -14,6 +15,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from demo_agent.agent.playbooks import Playbook
+from demo_agent.browser.safe_regex import compile_rule_regex
 from demo_agent.knowledge.map_client import (
     ElementRule,
     Feature,
@@ -134,7 +136,7 @@ class SessionContext(_Model):
     tenant: TenantInfo
 
     def product_map(self) -> ProductMap:
-        """The browser/guardrail view of the map. Malformed rule patterns are skipped, never loosened."""
+        """The browser/guardrail view of the map; InvalidRulesError if any forbidden rule is malformed."""
         return ProductMap(
             app_name=self.app.name,
             base_url=self.app.base_url,
@@ -161,25 +163,70 @@ class SessionContext(_Model):
         )
 
 
+# Pattern keys per rule kind (allowed, required), as Core.Api validates them (ADR 0021, ADR 0040).
+_RULE_SHAPES: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+    "element": (frozenset({"role", "name_regex", "testid"}), frozenset()),
+    "url": (frozenset({"glob"}), frozenset({"glob"})),
+    "request": (frozenset({"method", "url_glob"}), frozenset({"method", "url_glob"})),
+}
+
+
+@dataclass(frozen=True)
+class RuleProblem:
+    """A forbidden rule the worker cannot enforce exactly as written."""
+
+    rule_id: str
+    kind: str
+    problem: str
+
+
+class InvalidRulesError(ValueError):
+    """Some forbidden rules cannot be parsed. The session must not start (fail closed, ADR 0040)."""
+
+    def __init__(self, problems: tuple[RuleProblem, ...]) -> None:
+        super().__init__(f"{len(problems)} forbidden rule(s) invalid")
+        self.problems = problems
+
+
+def _rule_problem(rule: RuleInfo) -> str | None:
+    shape = _RULE_SHAPES.get(rule.kind)
+    if shape is None:
+        return "unknown rule kind"
+    allowed, required = shape
+    keys = set(rule.pattern)
+    if not keys or not keys <= allowed or not required <= keys:
+        return "pattern does not fit its kind"
+    if any(not isinstance(v, str) or not v for v in rule.pattern.values()):
+        return "pattern values must be non-empty strings"
+    if "name_regex" in keys and compile_rule_regex(rule.pattern["name_regex"]) is None:
+        return "name_regex does not compile"
+    return None
+
+
 def _rules(rules: tuple[RuleInfo, ...]) -> ForbiddenRules:
+    """All rules or none: one rule that cannot be enforced as written raises InvalidRulesError."""
+    problems = tuple(
+        RuleProblem(str(rule.id), rule.kind[:40], problem)
+        for rule in rules
+        if (problem := _rule_problem(rule)) is not None
+    )
+    if problems:
+        raise InvalidRulesError(problems)
     elements: list[ElementRule] = []
     urls: list[UrlRule] = []
     requests: list[RequestRule] = []
     for rule in rules:
         p, rid = rule.pattern, str(rule.id)
-        try:
-            if rule.kind == "element":
-                elements.append(
-                    ElementRule(
-                        id=rid, role=p.get("role"), name_regex=p.get("name_regex"), testid=p.get("testid")
-                    )
+        if rule.kind == "element":
+            elements.append(
+                ElementRule(
+                    id=rid, role=p.get("role"), name_regex=p.get("name_regex"), testid=p.get("testid")
                 )
-            elif rule.kind == "url":
-                urls.append(UrlRule(id=rid, glob=p["glob"]))
-            elif rule.kind == "request":
-                requests.append(RequestRule(id=rid, method=p["method"], url_glob=p["url_glob"]))
-        except (KeyError, ValidationError):
-            continue
+            )
+        elif rule.kind == "url":
+            urls.append(UrlRule(id=rid, glob=p["glob"]))
+        else:
+            requests.append(RequestRule(id=rid, method=p["method"], url_glob=p["url_glob"]))
     return ForbiddenRules(elements=tuple(elements), urls=tuple(urls), requests=tuple(requests))
 
 

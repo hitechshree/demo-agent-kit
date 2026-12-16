@@ -1109,84 +1109,89 @@ namespace DemoAgent.Shared.Contracts
         Guardrail_blocked = 6,
 
 
+        [System.Runtime.Serialization.EnumMember(Value = @"guardrail.config_invalid")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("guardrail.config_invalid")]
+        Guardrail_config_invalid = 7,
+
+
         [System.Runtime.Serialization.EnumMember(Value = @"playbook.started")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("playbook.started")]
-        Playbook_started = 7,
+        Playbook_started = 8,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"playbook.step")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("playbook.step")]
-        Playbook_step = 8,
+        Playbook_step = 9,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"playbook.finished")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("playbook.finished")]
-        Playbook_finished = 9,
+        Playbook_finished = 10,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"knowledge.retrieved")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("knowledge.retrieved")]
-        Knowledge_retrieved = 10,
+        Knowledge_retrieved = 11,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"qualification.recorded")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("qualification.recorded")]
-        Qualification_recorded = 11,
+        Qualification_recorded = 12,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"speech.filtered")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("speech.filtered")]
-        Speech_filtered = 12,
+        Speech_filtered = 13,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"open_question")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("open_question")]
-        Open_question = 13,
+        Open_question = 14,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"language.switched")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("language.switched")]
-        Language_switched = 14,
+        Language_switched = 15,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"meeting.addressed_check")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("meeting.addressed_check")]
-        Meeting_addressed_check = 15,
+        Meeting_addressed_check = 16,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"meeting.command")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("meeting.command")]
-        Meeting_command = 16,
+        Meeting_command = 17,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"lead.captured")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("lead.captured")]
-        Lead_captured = 17,
+        Lead_captured = 18,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"booking.offered")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("booking.offered")]
-        Booking_offered = 18,
+        Booking_offered = 19,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"booking.made")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("booking.made")]
-        Booking_made = 19,
+        Booking_made = 20,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"handoff.requested")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("handoff.requested")]
-        Handoff_requested = 20,
+        Handoff_requested = 21,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"error")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("error")]
-        Error = 21,
+        Error = 22,
 
 
         [System.Runtime.Serialization.EnumMember(Value = @"session.ended")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("session.ended")]
-        Session_ended = 22,
+        Session_ended = 23,
 
 
     }

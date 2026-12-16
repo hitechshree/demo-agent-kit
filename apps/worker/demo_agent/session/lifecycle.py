@@ -44,7 +44,7 @@ from demo_agent.providers.object_store import ObjectStore
 from demo_agent.providers.secrets import SecretNotFoundError, SecretStore
 from demo_agent.session.artefacts import ArtefactRefs, upload_artefacts
 from demo_agent.session.bus import Bus
-from demo_agent.session.context import ContextError, SessionContext, fetch_context
+from demo_agent.session.context import ContextError, InvalidRulesError, SessionContext, fetch_context
 from demo_agent.session.costs import PriceTable, UsageMeter
 from demo_agent.session.events import EventBatcher
 from demo_agent.session.ids import uuid7
@@ -327,6 +327,7 @@ class Worker:
             or context.map.id != a.map_version_id
         ):
             raise SessionFailedError("INVALID_ASSIGNMENT", "assignment and session context disagree")
+        product_map = self._product_map(a, context)
         try:
             credential = await self._d.secrets.get_login(a.credential_ref)
         except SecretNotFoundError:
@@ -340,7 +341,6 @@ class Worker:
             )
         except ResetFailedError as exc:
             raise SessionFailedError("RESET_FAILED", str(exc)) from None
-        product_map = context.product_map()
         guard = Guardrails(
             product_map.forbidden, product_map.url_allowlist, product_map.base_url, a.channel.value
         )
@@ -363,6 +363,28 @@ class Worker:
         except Exception as exc:
             raise SessionFailedError("MEDIA_FAILED", type(exc).__name__) from None
         return context
+
+    def _product_map(self, a: AssignSession, context: SessionContext) -> ProductMap:
+        """Fail closed on forbidden rules the worker cannot enforce: the session does not start (ADR 0040)."""
+        try:
+            return context.product_map()
+        except InvalidRulesError as exc:
+            for p in exc.problems:
+                if self._events is not None:
+                    self._events.record(
+                        SessionEventType.guardrail_config_invalid,
+                        EventActor.system,
+                        {"rule_id": p.rule_id, "kind": p.kind, "problem": p.problem},
+                    )
+                log.error(
+                    "guardrail.config_invalid",
+                    session_id=str(a.session_id),
+                    tenant_id=str(a.tenant_id),
+                    rule_id=p.rule_id,
+                    kind=p.kind,
+                    problem=p.problem,
+                )
+            raise SessionFailedError("GUARDRAIL_CONFIG_INVALID", "forbidden rules invalid") from None
 
     async def _live(self, a: AssignSession, context: SessionContext, start_ms: int = 0) -> EndReason:
         assert self._runner is not None and self._events is not None

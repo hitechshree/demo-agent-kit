@@ -403,6 +403,7 @@ class SessionEventType(StrEnum):
     tool_call = "tool.call"
     tool_result = "tool.result"
     guardrail_blocked = "guardrail.blocked"
+    guardrail_config_invalid = "guardrail.config_invalid"
     playbook_started = "playbook.started"
     playbook_step = "playbook.step"
     playbook_finished = "playbook.finished"

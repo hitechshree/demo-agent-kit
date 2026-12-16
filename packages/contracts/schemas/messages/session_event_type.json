@@ -12,6 +12,7 @@
     "tool.call",
     "tool.result",
     "guardrail.blocked",
+    "guardrail.config_invalid",
     "playbook.started",
     "playbook.step",
     "playbook.finished",

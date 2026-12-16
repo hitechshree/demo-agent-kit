@@ -58,7 +58,7 @@ to the resolved strings. Documents are limited to 2 MiB.
 
 ## What an import does
 1. Validates the document against the schema, then the checks the schema cannot express (unique keys and names,
-   referenced pages exist, no selectors in steps, rule patterns fit their kind, valid `name_regex`, absolute login
+   referenced pages exist, no selectors in steps, rule patterns fit their kind, a safe `name_regex` (at most 200 characters, compiles, no backreferences, no repeated group that itself repeats or alternates such as `(a+)+` or `(a|b)*`; ADR 0040), absolute login
    globs). Any failure: `400 validation_failed`, nothing written, `errors` lists **every** problem by field path:
    ```json
    { "type": "https://errors.demoagent.dev/validation_failed", "title": "Map import is invalid", "status": 400,

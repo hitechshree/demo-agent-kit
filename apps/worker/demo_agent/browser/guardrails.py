@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from urllib.parse import unquote, urljoin, urlsplit
 
+from demo_agent.browser.safe_regex import rule_regex_search
 from demo_agent.contracts import ErrorCode
 from demo_agent.knowledge.map_client import ElementRule, ForbiddenRules
 
@@ -186,8 +187,10 @@ def _clean_name(name: str) -> str:
 def element_rule_matches(rule: ElementRule, target: ActionTarget) -> bool:
     if rule.role and rule.role.lower() != target.role.lower():
         return False
+    # Time-limited and fail closed: an invalid or too slow pattern counts as a match (ADR 0040).
     if rule.name_regex and not any(
-        re.search(rule.name_regex, _clean_name(n)) or re.search(rule.name_regex, normalize_name(n))
+        rule_regex_search(rule.name_regex, _clean_name(n), rule.id)
+        or rule_regex_search(rule.name_regex, normalize_name(n), rule.id)
         for n in target.names()
     ):
         return False

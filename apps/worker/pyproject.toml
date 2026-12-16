@@ -23,6 +23,7 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "pyyaml==6.0.5",
     "redis==8.2.1",
+    "regex==2026.12.10",
     "structlog>=26.1.0",
 ]
 
@@ -82,6 +83,7 @@ dev = [
     "ruff>=0.17.7",
     "types-jsonschema>=4.26.0.20261006",
     "types-pyyaml==6.0.12.20261206",
+    "types-regex==2026.12.8.20261209",
 ]
 
 [[tool.mypy.overrides]]

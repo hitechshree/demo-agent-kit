@@ -12,7 +12,7 @@ public sealed class RulePlaybookApiTests(ApiFixture api)
     private static readonly Guid App = DevSeeder.FixtureAppId;
 
     private static object Rule(string reason = "Never delete data") =>
-        new { kind = "element", pattern = new { role = "button", name = "Delete" }, reason };
+        new { kind = "element", pattern = new { role = "button", name_regex = "(?i)^delete$" }, reason };
 
     private static object Playbook(string pageKey = "customers.list", object? extraArgs = null) => new
     {
@@ -51,6 +51,22 @@ public sealed class RulePlaybookApiTests(ApiFixture api)
             new { kind = "vibe", pattern = new { }, reason = "" }), "kind");
         await ApiAssert.NotFound(await api.Client(R.Admin).PostJson($"/v1/apps/{api.AppB}/forbidden-rules", Rule()));
         await ApiAssert.NotFound(await api.Client(R.Admin).GetAsync(new Uri($"/v1/apps/{api.AppB}/forbidden-rules", UriKind.Relative)));
+    }
+
+    [Fact]
+    public async Task Forbidden_rule_patterns_are_checked_per_kind_and_regexes_for_redos()
+    {
+        var admin = api.Client(R.Admin);
+        var path = $"/v1/apps/{App}/forbidden-rules";
+        await ApiAssert.Invalid(await admin.PostJson(path,
+            new { kind = "element", pattern = new { role = "button", name = "Delete" }, reason = "r" }), "pattern");
+        await ApiAssert.Invalid(await admin.PostJson(path, new { kind = "url", pattern = new { url_glob = "/x" }, reason = "r" }), "pattern");
+        await ApiAssert.Invalid(await admin.PostJson(path,
+            new { kind = "request", pattern = new { method = "BREW", url_glob = "**" }, reason = "r" }), "pattern");
+        await ApiAssert.Invalid(await admin.PostJson(path,
+            new { kind = "element", pattern = new { name_regex = "^(a|aa)+$" }, reason = "r" }), "pattern");
+        await ApiAssert.Invalid(await admin.PostJson(path,
+            new { kind = "element", pattern = new { name_regex = "(unclosed" }, reason = "r" }), "pattern");
     }
 
     [Fact]

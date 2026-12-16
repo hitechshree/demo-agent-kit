@@ -389,6 +389,24 @@ async def test_missing_credential_fails(
 
 
 @respx.mock
+async def test_unparseable_forbidden_rule_fails_closed_before_any_browser_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, assignment: AssignSession
+) -> None:
+    """ADR 0040: the session never starts with a forbidden rule the worker cannot enforce."""
+    data = context_dict()
+    rule_id = "0193c6a1-0000-7000-8000-0000000000aa"
+    data["map"]["forbidden_rules"].append({"id": rule_id, "kind": "element", "pattern": {"name": "Delete"}})
+    respx.get(f"{CORE}/internal/v1/worker/session").mock(return_value=httpx.Response(200, json=data))
+    h = make(tmp_path, monkeypatch)
+    await _expect_failed_session(h, assignment, "GUARDRAIL_CONFIG_INVALID")
+    invalid = [e for e in all_events(h) if e.type is SessionEventType.guardrail_config_invalid]
+    assert [e.payload for e in invalid] == [
+        {"rule_id": rule_id, "kind": "element", "problem": "pattern does not fit its kind"}
+    ]
+    assert h.runtimes == [] and h.sign_ins == []
+
+
+@respx.mock
 async def test_reset_failure_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, assignment: AssignSession
 ) -> None:

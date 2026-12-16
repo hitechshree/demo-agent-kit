@@ -3,6 +3,7 @@ using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Data.Entities;
+using DemoAgent.Core.Api.Maps;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +22,15 @@ internal sealed class ForbiddenRuleRequestValidator : AbstractValidator<Forbidde
         RuleFor(r => r.Pattern).Must(Json.IsObject).WithMessage("pattern must be an object.");
         RuleFor(r => r.Pattern).Must(p => p.EnumerateObject().Any()).When(r => Json.IsObject(r.Pattern))
             .WithMessage("pattern must not be empty.");
+        // Same per-kind shape and name_regex checks as map import (ADR 0040): the worker must never get a rule it
+        // cannot parse or a catastrophic pattern.
+        RuleFor(r => r.Pattern).Custom((pattern, context) =>
+        {
+            if (MapImportRules.PatternProblem(context.InstanceToValidate.Kind, pattern) is { } problem)
+            {
+                context.AddFailure(problem);
+            }
+        }).When(r => Kinds.Contains(r.Kind) && Json.IsObject(r.Pattern) && r.Pattern.EnumerateObject().Any());
         RuleFor(r => r.Reason).NotEmpty().MaximumLength(500);
     }
 }

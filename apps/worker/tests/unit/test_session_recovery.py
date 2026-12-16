@@ -6,6 +6,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import httpx
@@ -17,7 +18,13 @@ from demo_agent.providers.llm import ChatMessage, FakeLlmProvider, LlmError, Llm
 from demo_agent.providers.object_store import FakeObjectStore
 from demo_agent.session.artefacts import action_log_jsonl, transcript_json, upload_artefacts
 from demo_agent.session.bus import FakeBus
-from demo_agent.session.context import ContextError, SessionContext, fetch_context
+from demo_agent.session.context import (
+    ContextError,
+    InvalidRulesError,
+    RuleProblem,
+    SessionContext,
+    fetch_context,
+)
 from demo_agent.session.costs import PriceTable, TokenPrice, UsageMeter
 from demo_agent.session.events import EventBatcher
 from demo_agent.session.live import IDLE_PROMPT_LINE, SessionSignals, watch_session
@@ -419,10 +426,37 @@ async def test_fetch_context_unreachable() -> None:
             await fetch_context(client, "http://core", "jwt")
 
 
-def test_context_ignores_unknown_rule_kinds() -> None:
+@pytest.mark.parametrize(
+    ("kind", "pattern", "problem"),
+    [
+        ("other", {"glob": "/x"}, "unknown rule kind"),
+        ("element", {}, "pattern does not fit its kind"),
+        ("element", {"role": "button", "name": "Delete"}, "pattern does not fit its kind"),
+        ("url", {"url_glob": "/x"}, "pattern does not fit its kind"),
+        ("request", {"method": "GET"}, "pattern does not fit its kind"),
+        ("element", {"role": 7}, "pattern values must be non-empty strings"),
+        ("url", {"glob": ""}, "pattern values must be non-empty strings"),
+        ("element", {"name_regex": "(unclosed"}, "name_regex does not compile"),
+    ],
+)
+def test_context_refuses_rules_it_cannot_enforce(kind: str, pattern: dict[str, Any], problem: str) -> None:
+    """Fail closed (ADR 0040): one unparseable rule means no product map, never a map without that rule."""
     data = context_dict()
-    data["map"]["forbidden_rules"] = [{"id": str(uuid4()), "kind": "other", "pattern": {}}]
-    assert SessionContext.model_validate(data).product_map().forbidden.urls == ()
+    rule_id = str(uuid4())
+    data["map"]["forbidden_rules"].append({"id": rule_id, "kind": kind, "pattern": pattern})
+    with pytest.raises(InvalidRulesError) as error:
+        SessionContext.model_validate(data).product_map()
+    assert error.value.problems == (RuleProblem(rule_id, kind, problem),)
+
+
+def test_context_keeps_every_valid_rule_kind() -> None:
+    data = context_dict()
+    data["map"]["forbidden_rules"] += [
+        {"id": str(uuid4()), "kind": "url", "pattern": {"glob": "**/billing**"}},
+        {"id": str(uuid4()), "kind": "request", "pattern": {"method": "DELETE", "url_glob": "**"}},
+    ]
+    forbidden = SessionContext.model_validate(data).product_map().forbidden
+    assert (len(forbidden.elements), len(forbidden.urls), len(forbidden.requests)) == (1, 1, 1)
 
 
 # ----- usage and cost -----

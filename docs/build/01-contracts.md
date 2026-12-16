@@ -220,6 +220,7 @@ and `POST /v1/knowledge/upload`; the tenant is the admin's JWT tenant (ADR 0017)
 | `tool.call` | agent | tool, args (redacted), model |
 | `tool.result` | system | tool, ok, error_code, page_changed, new_url |
 | `guardrail.blocked` | system | rule_id, kind, target |
+| `guardrail.config_invalid` | system | rule_id, kind, problem (a forbidden rule the worker cannot parse; the session does not start, ADR 0040) |
 | `playbook.started` / `playbook.step` / `playbook.finished` | system | playbook_id, step_index, ok |
 | `knowledge.retrieved` | system | query, chunk_ids |
 | `qualification.recorded` | agent | field, value, confidence |

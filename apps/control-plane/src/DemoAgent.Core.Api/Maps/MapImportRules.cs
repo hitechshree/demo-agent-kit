@@ -1,23 +1,29 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using DemoAgent.Core.Api.Endpoints;
 
 namespace DemoAgent.Core.Api.Maps;
 
 /// <summary>
 /// Checks the schema cannot express: unique keys and names, references to pages that exist, typed tool steps without
-/// selectors or coordinates (hard rule 1), forbidden rule patterns that fit their kind, absolute login globs.
+/// selectors or coordinates (hard rule 1), forbidden rule patterns that fit their kind (name_regex: see
+/// <see cref="RegexSafety"/>), absolute login globs.
 /// </summary>
 internal static class MapImportRules
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(100);
-
     private static readonly Dictionary<string, (string[] Allowed, string[] Required)> RuleShapes = new(StringComparer.Ordinal)
     {
         ["url"] = (["glob"], ["glob"]),
         ["element"] = (["role", "name_regex", "testid"], []),
         ["request"] = (["method", "url_glob"], ["method", "url_glob"]),
     };
+
+    /// <summary>Maximum lengths, as in product_map_import.json (name_regex is further limited by RegexSafety).</summary>
+    private static readonly Dictionary<string, int> ValueLimits = new(StringComparer.Ordinal)
+    {
+        ["glob"] = 500, ["role"] = 60, ["name_regex"] = 500, ["testid"] = 200, ["method"] = 10, ["url_glob"] = 500,
+    };
+
+    private static readonly string[] Methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "*"];
 
     public static Dictionary<string, string[]> Check(MapImportDocument doc)
     {
@@ -94,35 +100,51 @@ internal static class MapImportRules
     }
 
     /// <summary>Why a rule's pattern does not fit its kind, or null.</summary>
-    internal static string? RuleProblem(ImportForbiddenRule rule)
+    internal static string? RuleProblem(ImportForbiddenRule rule) => PatternProblem(rule.Kind, rule.Pattern);
+
+    /// <summary>
+    /// Why <paramref name="pattern"/> does not fit a rule of <paramref name="kind"/>, or null. Shared by map import and
+    /// the forbidden-rule endpoints (ADR 0040): the keys of the kind, non-empty string values within the schema's
+    /// lengths, a known method, and a safe name_regex (<see cref="RegexSafety"/>).
+    /// </summary>
+    internal static string? PatternProblem(string kind, JsonElement pattern)
     {
-        var (allowed, required) = RuleShapes[rule.Kind];
-        var names = rule.Pattern.EnumerateObject().Select(p => p.Name).ToArray();
-        if (names.Any(n => !allowed.Contains(n, StringComparer.Ordinal)) || required.Any(r => !names.Contains(r, StringComparer.Ordinal)))
+        if (!RuleShapes.TryGetValue(kind, out var shape))
         {
-            return $"A {rule.Kind} rule pattern has {string.Join(", ", required.Length > 0 ? required : allowed)}"
+            return "kind must be url, element or request.";
+        }
+
+        if (pattern.ValueKind != JsonValueKind.Object)
+        {
+            return "pattern must be an object.";
+        }
+
+        var (allowed, required) = shape;
+        var names = pattern.EnumerateObject().Select(p => p.Name).ToArray();
+        if (names.Length == 0 || names.Any(n => !allowed.Contains(n, StringComparer.Ordinal))
+            || required.Any(r => !names.Contains(r, StringComparer.Ordinal)))
+        {
+            return $"A {kind} rule pattern has {string.Join(", ", required.Length > 0 ? required : allowed)}"
                 + (required.Length > 0 ? "." : " (at least one).");
         }
 
-        if (rule.Pattern.TryGetProperty("name_regex", out var regex) && !IsValidRegex(regex.GetString() ?? string.Empty))
+        foreach (var property in pattern.EnumerateObject())
         {
-            return "name_regex is not a valid regular expression.";
+            var max = ValueLimits[property.Name];
+            if (property.Value.ValueKind != JsonValueKind.String || property.Value.GetString() is not { Length: > 0 } value
+                || value.Length > max)
+            {
+                return $"{property.Name} must be a non-empty string of at most {max} characters.";
+            }
         }
 
-        return null;
-    }
+        if (pattern.TryGetProperty("method", out var method) && !Methods.Contains(method.GetString()!, StringComparer.Ordinal))
+        {
+            return $"method must be one of {string.Join(", ", Methods)}.";
+        }
 
-    private static bool IsValidRegex(string pattern)
-    {
-        try
-        {
-            _ = new Regex(pattern, RegexOptions.None, RegexTimeout);
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
+        // Length, compile and catastrophic-backtracking shapes (ADR 0040); the worker also evaluates with a time limit.
+        return pattern.TryGetProperty("name_regex", out var regex) ? RegexSafety.Problem(regex.GetString()!) : null;
     }
 
     private static void CheckPlaybooks(IReadOnlyList<ImportPlaybook> playbooks, HashSet<string> pageKeys,
