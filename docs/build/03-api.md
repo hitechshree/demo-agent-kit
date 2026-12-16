@@ -107,6 +107,20 @@ Platform detected from URL host: `zoom.us`/`*.zoom.us` -> zoom; `teams.microsoft
 - `POST /v1/hooks/meeting-provider`: verify signature; idempotency on provider event id (Redis set, 24 h); map events:
   `bot.joining_call`->joining, `bot.in_waiting_room`->waiting_room, `bot.in_call_recording|in_call_not_recording`->in_call,
   `bot.call_ended|bot.done`->left, `bot.fatal`->failed. Unknown events logged and ignored.
+- Entry points (ADR 0034):
+  - `GET /v1/meetings/bots?limit=` (viewer): `{ "items": [bot...] }`, newest first; each bot has `source`
+    (`api|slack|calendar|widget`) and `title` (calendar event title or null). Never the meeting URL.
+  - Widget "Join my meeting instead": `POST /v1/meetings/bots` without `Authorization`, with `X-Widget-Key` and the
+    page `Origin`; body `{ "meeting_url", "app_id", "visitor_id" }`. 1 per visitor per 24 h (429 + `Retry-After`),
+    plus the Gateway's per-client daily limit. Recording is off.
+  - `GET|PUT /v1/meetings/settings` (viewer | admin): `agent_address`, `slack_team_id`, `slack_default_app_id`,
+    `slack_timezone`; the view adds `agent_address_default`, `slack_enabled`, `calendar_providers`.
+  - `POST /v1/meetings/calendar/authorize` `{ "provider": "google|outlook" }` -> `{ "authorization_url" }` (editor);
+    `POST /v1/meetings/calendar/connections` `{ "code", "state" }` (editor, from the console callback page);
+    `GET .../connections` (viewer); `PATCH .../connections/{id}` `{ "auto_join_rule", "app_id" }`,
+    `DELETE .../connections/{id}`, `POST .../connections/{id}/sync` (editor; owner or admin).
+  - `POST /v1/hooks/slack/commands`: Slack slash command `/demo-agent join <url> [at HH:MM] [app <name>]`, verified
+    with the v0 signing secret (5-minute window); ephemeral reply; status updates to the command's `response_url`.
 
 ### 4.5 Leads, analytics, usage
 - `GET /v1/leads?score=&from=&to=&q=` visitors with latest brief.

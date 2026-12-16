@@ -49,6 +49,7 @@
 | `ADMIN_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: authenticated `/v1` calls per tenant and user (sliding window in Redis) |
 | `WEBHOOK_RATE_LIMIT_PER_SECOND` | 100 | Gateway: inbound `/v1/hooks/<provider>` calls per provider |
 | `WEBHOOK_PROVIDERS` | `meeting-provider,hubspot,salesforce,slack,google,microsoft` | providers with their own webhook bucket; any other name shares one `other` bucket |
+| `WIDGET_MEETING_RATE_LIMIT_PER_DAY` | 5 | Gateway: widget "Join my meeting instead" (`POST /v1/meetings/bots` with `X-Widget-Key`) per client address per day; Meetings also allows 1 per visitor per day (ADR 0034) |
 | `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
 | `VISITOR_CONCURRENT_SESSIONS` | 3 | Core.Api: open sessions per visitor email |
 | `PLAN_CONCURRENT_SESSIONS` | empty | Core.Api: `plan=limit` overrides of the built-in plan limits (starter 2, growth 5, enterprise 20, internal 5); see ADR 0013 |
@@ -71,12 +72,16 @@
 | `RECALL_API_KEY` / `RECALL_REGION` / `RECALL_WEBHOOK_SECRET` | empty / `us-east-1` / empty | Meetings: without a key the fake transport is used (no real bot joins). Region picks `https://<region>.recall.ai`. The webhook secret is Recall's workspace verification secret (`whsec_...`); without it `/v1/hooks/meeting-provider` answers 503 (ADR 0024) |
 | `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | empty | |
 | `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET` | empty | |
-| `SLACK_SIGNING_SECRET` / `SLACK_BOT_TOKEN` | empty | `/demo-agent` command |
+| `SLACK_SIGNING_SECRET` / `SLACK_BOT_TOKEN` | empty | `/demo-agent` command: Meetings verifies `POST /v1/hooks/slack/commands` with the signing secret (v0, 5-minute window); without it the command answers 503. Status updates use the command's `response_url`, so no bot token is needed (ADR 0034) |
+| `MEETING_AGENT_EMAIL_DOMAIN` | empty | Meetings: default agent address `demo@<tenant-slug>.<domain>`; inviting it to a calendar event sends the agent. Admins can set a custom address instead |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | empty | Meetings: Google Calendar connections (scope `calendar.events.readonly`); empty -> Google is not offered |
+| `MICROSOFT_OAUTH_CLIENT_ID` / `MICROSOFT_OAUTH_CLIENT_SECRET` / `MICROSOFT_OAUTH_TENANT` | empty / empty / `common` | Meetings: Outlook connections via Microsoft Graph (`offline_access Calendars.Read`) |
+| `CALENDAR_POLL_INTERVAL_MIN` / `CALENDAR_LOOKAHEAD_HOURS` | 5 / 24 | Meetings: calendar polling interval (1-60) and how far ahead events schedule bots (1-168) |
 | `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief emails (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
 | `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief emails |
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
 | `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, or `openai/` with `OPENAI_API_KEY`) |
-| `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`); https required outside local/dev/test |
+| `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`); https required outside local/dev/test. Meetings also uses it for the calendar OAuth redirect `<url>/meetings/calendar/callback` |
 | `SLACK_WEBHOOK_HOSTS` | `hooks.slack.com` | comma list of hosts a tenant's Slack incoming-webhook URL (secret `webhook_url`) may point to |
 | `IP_HASH_SALT_ROTATION` | `daily` | |
 ### Worker

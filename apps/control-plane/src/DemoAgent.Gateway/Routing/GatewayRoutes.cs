@@ -5,7 +5,8 @@ namespace DemoAgent.Gateway.Routing;
 /// <summary>
 /// The Gateway's routes (built in code from <see cref="GatewayOptions"/>). Anonymous routes: session creation (widget
 /// key or link token, checked by Core.Api), provider webhooks (signature checked by the service), OpenAPI, the stage
-/// page and widget assets. Everything else under /v1 needs a valid admin JWT with a tenant claim.
+/// page and widget assets, the Slack slash command (signed, checked by Meetings) and the widget's meeting join (widget
+/// key, checked by Meetings; ADR 0034). Everything else under /v1 needs a valid admin JWT with a tenant claim.
 /// </summary>
 public static class GatewayRoutes
 {
@@ -23,6 +24,9 @@ public static class GatewayRoutes
         Route("sessions-create", "/v1/sessions", CoreCluster, Anonymous, order: 0, methods: ["POST"]),
         Route("openapi", "/v1/openapi.json", CoreCluster, Anonymous, order: 0, methods: ["GET"]),
         Route("hooks-meeting", "/v1/hooks/meeting-provider", MeetingsCluster, Anonymous, order: 0),
+        Route("hooks-slack-commands", "/v1/hooks/slack/commands", MeetingsCluster, Anonymous, order: 0, methods: ["POST"]),
+        Route("meetings-widget-join", "/v1/meetings/bots", MeetingsCluster, Anonymous, order: 0, methods: ["POST"],
+            header: "X-Widget-Key"),
         Route("hooks", "/v1/hooks/{**rest}", IntegrationsCluster, Anonymous, order: 10),
         Route("meetings", "/v1/meetings/{**rest}", MeetingsCluster, SignedInPolicy, order: 10),
         Route("api", "/v1/{**rest}", CoreCluster, SignedInPolicy, order: 100),
@@ -44,13 +48,18 @@ public static class GatewayRoutes
     }
 
     private static RouteConfig Route(string id, string path, string cluster, string policy, int order,
-        IReadOnlyList<string>? methods = null) => new()
+        IReadOnlyList<string>? methods = null, string? header = null) => new()
     {
         RouteId = id,
         ClusterId = cluster,
         Order = order,
         AuthorizationPolicy = policy,
-        Match = new RouteMatch { Path = path, Methods = methods },
+        Match = new RouteMatch
+        {
+            Path = path,
+            Methods = methods,
+            Headers = header is null ? null : [new RouteHeader { Name = header, Mode = HeaderMatchMode.Exists }],
+        },
     };
 
     private static ClusterConfig Cluster(string id, string address) => new()

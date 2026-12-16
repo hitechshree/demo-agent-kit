@@ -99,7 +99,7 @@ public sealed class MeetingsSchemaTests(PostgresFixture db) : IClassFixture<Post
 
         await migrator.Database.MigrateAsync();
         Assert.Equal(1L, await db.ScalarAsync<long>(schemaSql));
-        Assert.Equal(3L, await db.ScalarAsync<long>(
+        Assert.Equal(6L, await db.ScalarAsync<long>(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'meetings'"));
     }
 
