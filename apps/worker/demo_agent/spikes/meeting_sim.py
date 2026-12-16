@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import io
 import json
 import sys
 import time
@@ -286,6 +287,8 @@ async def _main(argv: list[str]) -> int:
     )
     parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     args = parser.parse_args(argv)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")  # Hindi rows on a cp1252 Windows console
     classifier: AddressedClassifier = ScriptedClassifier()
     if args.llm:
         from demo_agent.providers.llm import OllamaProvider
