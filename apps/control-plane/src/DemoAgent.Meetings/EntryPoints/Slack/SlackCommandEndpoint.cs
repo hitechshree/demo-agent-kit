@@ -69,6 +69,8 @@ public static partial class SlackCommandEndpoint
         {
             // Type only: messages could carry request data (hard rule 12).
             LogFailed(logger, ex.GetType().Name);
+            // Let Slack's retry (or the user's next try) act instead of being answered as a duplicate.
+            await dedup.ForgetAsync("slack:" + sent, CancellationToken.None).ConfigureAwait(false);
             return Reply("Sorry, something went wrong. Please try again in a minute.");
         }
     }

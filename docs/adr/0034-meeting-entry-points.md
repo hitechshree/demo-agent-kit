@@ -62,3 +62,15 @@
   names need ICU, which invariant mode turns off, so only `UTC` may validate there. Settings reject unknown zones, so
   the failure is visible, not silent. Whether the production image ships tz data is not verified.
 - The Meetings endpoints are still not in `openapi.json` (as ADR 0024).
+- Migration 0005 adds the `calendar_connections -> target_apps` foreign key `NOT VALID`: the column is new (all
+  NULL) and validating would join the forced-RLS `core.target_apps` as the migrator without `app.tenant_id`. New and
+  updated rows are still checked.
+- Known gaps from the security review (open, accepted for now):
+  - Slack workspace linking proves nothing about ownership: any tenant admin may claim a `slack_team_id` first. One
+    signing secret serves all workspaces, so the signature proves only that the request came from our Slack app.
+    Fix before production: link via Slack's OAuth install (`team.id` from `oauth.v2.access`).
+  - The per-visitor widget quota uses a client-chosen `visitor_id`; the real bound is the Gateway per-IP daily limit.
+    A per-tenant daily cap is future work. The widget body's `app_id` may name any app of the tenant.
+  - The OAuth `state` is not one-time (10-minute lifetime, bound to tenant and user); manual "sync now" has no
+    minimum interval.
+  - A failed Slack command releases its replay-dedup entry, so Slack's retry is processed.
