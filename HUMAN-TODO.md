@@ -196,7 +196,20 @@
     - Decide whether the Sarvam document page cap stays one value for all tenants (`SARVAM_DOC_MONTHLY_PAGE_CAP`,
       default 1000 pages per tenant per month, about ₹0.50 per page) or needs a per-tenant override (e.g. on
       `core.tenants`).
-    - Before sending real customer documents to Sarvam (`DOC_PARSER_PROVIDER=sarvam`), check Sarvam's data-use and
-      training policy for uploaded documents (it keeps documents for 8 days; the training policy was not confirmed).
+    - Before sending real customer data to Sarvam, check Sarvam's data retention and training-use policy (and a DPA if
+      needed). This covers uploaded documents (`DOC_PARSER_PROVIDER=sarvam`; kept 8 days, training policy not
+      confirmed) and, with the worker adapters (ADR 0036), buyer audio, transcripts, prompts with screen observations
+      and knowledge text. Until then use Sarvam only with test data, not real customer sessions.
     - Before switching embeddings to Sarvam (`EMBEDDING_MODEL=sarvam/embeddinggemma-2`), set `EMBEDDING_DIM=768` for the
       worker, Core.Api and Ingestion together and re-ingest every knowledge source.
+43. **Sarvam worker adapters (ADR 0036)**:
+    - Approve the CLAUDE.md section 4 stack-table change ("LLM access" adds Sarvam AI and any OpenAI-compatible
+      endpoint `compat/<model>`) and update the table yourself.
+    - Check the assumed STT/TTS API shapes against docs.sarvam.ai (STT REST multipart and response fields, STT
+      WebSocket query and messages, TTS stream fields and PCM16 body, `stream_options.include_usage` on chat).
+    - Run the worker live tests (uses Sarvam credits): `cd apps/worker && LIVE_TESTS=1 uv run pytest tests/live/test_sarvam_live.py`.
+    - Replace the assumed rate 1 USD = 85 INR in `apps/worker/config/prices.yaml` (sarvam-105b) with the real rate or
+      a decided billing rate; add a price for `sarvam-105b-conversations` once published.
+    - Run the 0.9 bake-off with `sarvam/sarvam-105b` (and `-conversations`) to choose the production model:
+      `uv run python -m demo_agent.spikes.model_bakeoff --models sarvam/sarvam-105b --runs 3`; data policy first
+      (item 42).
