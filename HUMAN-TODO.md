@@ -179,3 +179,16 @@
     - Our-app throughput test: needs the sandbox URL and a test account (see item 31).
     - With a real model key, check the explorer prompts (`EXPLORE_USE_LLM=true`).
     - On RabbitMQ/Docker, finish and verify the explore job hand-off.
+39. **Voice production (task 1.7, ADR 0030)**, with a dev LiveKit server and the widget on the fixture app:
+    - In-room check: captions and speech, filler on a slow answer, barge-in, chat answered spoken + as text, muted ->
+      text only, Hindi language picker, turn latency metrics in Grafana.
+    - Kill the Chromium renderer during a session: the agent says "One moment, reloading" and returns to the last page,
+      still signed in.
+40. **Slides (task 2.4, ADR 0032)**, on Docker:
+    - `docker compose build ingestion` and `up ingestion core-api gateway`; upload a PPTX and a PDF, check the deck
+      reaches `ready` and `/v1/slides/...` PNGs load through the Gateway.
+    - Set a real `SLIDE_URL_SIGNING_KEY` (at least 32 bytes) outside dev.
+    - After 2.3 is merged, check `present_slides` in a live meeting.
+41. **Ops role isolation (security review of main c51f0c9, MEDIUM 5)**: in the deployment config (Helm secrets), check
+    the ops role used for the `tenants.widget_key` lookup has its own connection string, reachable only by the
+    widget-key resolver and not shared with the app role (BLOCKERS B-014).

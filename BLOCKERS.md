@@ -93,3 +93,22 @@
   Meetings' publish of a state change has no retry; the transcript sent to the brief LLM is unmasked (the stored brief
   is masked). Also from 1.9: worker `session/context.py` should use `map.app_summary`/`sample_data` (now served
   together with 1.6's full playbooks).
+
+## B-013 Slides and voice follow-ups (open, code follow-up, not a human blocker)
+- Seen: 2026-12-16, tasks 2.4 and 1.7 merge.
+- 2.4: wire PresentSlides into meeting dispatch and open with slides at join (2.3); admin console deck upload UI not
+  built (PersonaRequest.meeting_slides is optional in the console and its persona form never sends it, so a console
+  save clears it); infra changes to review: Dockerfile `INSTALL_LIBREOFFICE` arg, compose ingestion `objectdata` volume
+  now read-write.
+- 1.7: keep the Sarvam registry entries in `session/live_factory.py` when merging the Sarvam work;
+  `test_abuse_gets_one_warning...` is slow (~10.8 s of waits against a 10 s limit) and may flake on a loaded machine.
+- Machine note: under load, admin-console unit tests with coverage hit the 5 s test timeout once (3 specs); they pass
+  on an idle machine and without coverage.
+
+## B-014 Ops role reachable only from the widget-key resolver (open, follow-up from the security review)
+- Seen: 2026-12-16, read-only security review of main c51f0c9 (MEDIUM 5).
+- The ops role used for the `tenants.widget_key` lookup must be reachable only from the widget-key resolver, with its
+  own connection string not shared with the app role.
+- Next: verify in the deployment config / Helm secrets (HUMAN-TODO.md item 41); add a test or config check if the
+  connection strings can be confused. The other review findings (MEDIUM 1-4) went to fu-egress (ADR 0044) and
+  fu-explorer (ADR 0043).
