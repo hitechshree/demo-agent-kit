@@ -437,15 +437,62 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MapRequest"
+                "$ref": "#/components/schemas/MapImportDocument"
               }
             }
           },
           "required": true
         },
         "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapImportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/apps/{appId}/maps/{version}/export": {
+      "get": {
+        "tags": [
+          "Product maps"
+        ],
+        "parameters": [
+          {
+            "name": "appId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapImportDocument"
+                }
+              }
+            }
           }
         }
       }
@@ -997,6 +1044,35 @@
         }
       }
     },
+    "/v1/knowledge/search": {
+      "post": {
+        "tags": [
+          "Knowledge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSearchResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sessions": {
       "post": {
         "tags": [
@@ -1077,6 +1153,178 @@
                 "string"
               ],
               "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/apps/{id}/explore": {
+      "post": {
+        "tags": [
+          "Target apps"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/decks": {
+      "get": {
+        "tags": [
+          "Decks"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Decks"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "$ref": "#/components/schemas/IFormFile"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "app_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/decks/{id}": {
+      "get": {
+        "tags": [
+          "Decks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Decks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/decks/{id}/render": {
+      "post": {
+        "tags": [
+          "Decks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -1601,6 +1849,34 @@
           }
         }
       },
+      "ForbiddenRuleDto": {
+        "required": [
+          "id",
+          "kind",
+          "pattern",
+          "reason",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "ForbiddenRuleRequest": {
         "required": [
           "kind",
@@ -1631,7 +1907,256 @@
         "type": "string",
         "format": "binary"
       },
+      "ImportFeature": {
+        "required": [
+          "name",
+          "page_keys"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "talking_points": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "page_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "audiences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ImportForbiddenRule": {
+        "required": [
+          "kind",
+          "pattern",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "pattern": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ImportPage": {
+        "required": [
+          "page_key",
+          "url_pattern",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "page_key": {
+            "type": "string"
+          },
+          "url_pattern": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "reach_steps": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "key_elements": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "screenshot_ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ImportPlaybook": {
+        "required": [
+          "key",
+          "intent",
+          "trigger_phrases",
+          "steps",
+          "success_check"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "trigger_phrases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "steps": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "params_schema": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "success_check": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
       "JsonElement": {},
+      "KnowledgeSearchHit": {
+        "required": [
+          "chunk_id",
+          "source_id",
+          "doc_uri",
+          "doc_title",
+          "heading_path",
+          "text",
+          "language",
+          "score"
+        ],
+        "type": "object",
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doc_uri": {
+            "type": "string"
+          },
+          "doc_title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heading_path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "text": {
+            "type": "string"
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "KnowledgeSearchRequest": {
+        "required": [
+          "query",
+          "top_k",
+          "app_id"
+        ],
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "top_k": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "app_id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "KnowledgeSearchResponse": {
+        "required": [
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSearchHit"
+            }
+          }
+        }
+      },
       "KnowledgeSourceRequest": {
         "required": [
           "app_id",
@@ -1777,6 +2302,208 @@
           }
         }
       },
+      "MapImportApp": {
+        "required": [
+          "name",
+          "base_url",
+          "url_allowlist"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "base_url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url_allowlist": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MapImportDocument": {
+        "type": "object",
+        "properties": {
+          "format_version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "app": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MapImportApp"
+              }
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "app_summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "login_url_globs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "home_marker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPage"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportFeature"
+            }
+          },
+          "forbidden_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportForbiddenRule"
+            }
+          },
+          "playbooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPlaybook"
+            }
+          },
+          "sample_data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MapImportReport": {
+        "required": [
+          "pages",
+          "features",
+          "playbooks_created",
+          "playbooks_updated",
+          "playbooks_unchanged",
+          "playbooks_unpublished",
+          "forbidden_rules_added",
+          "forbidden_rules_existing"
+        ],
+        "type": "object",
+        "properties": {
+          "pages": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "features": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "playbooks_created": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "playbooks_updated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "playbooks_unchanged": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "playbooks_unpublished": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "forbidden_rules_added": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "forbidden_rules_existing": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "MapImportResponse": {
+        "required": [
+          "map",
+          "report"
+        ],
+        "type": "object",
+        "properties": {
+          "map": {
+            "$ref": "#/components/schemas/MapResponse"
+          },
+          "report": {
+            "$ref": "#/components/schemas/MapImportReport"
+          }
+        }
+      },
       "MapPageDto": {
         "required": [
           "page_key",
@@ -1854,6 +2581,111 @@
             "items": {
               "$ref": "#/components/schemas/FeatureDto"
             }
+          }
+        }
+      },
+      "MapResponse": {
+        "required": [
+          "id",
+          "app_id",
+          "version",
+          "status",
+          "source",
+          "notes",
+          "created_at",
+          "published_at",
+          "pages",
+          "features",
+          "forbidden_rules"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "app_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MapPageDto"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeatureDto"
+            }
+          },
+          "forbidden_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForbiddenRuleDto"
+            }
+          }
+        }
+      },
+      "MeetingSlidesOption": {
+        "required": [
+          "deck_id",
+          "from_slide",
+          "to_slide"
+        ],
+        "type": "object",
+        "properties": {
+          "deck_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from_slide": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "to_slide": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -1943,6 +2775,16 @@
               "string"
             ],
             "format": "int32"
+          },
+          "meeting_slides": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MeetingSlidesOption"
+              }
+            ]
           }
         }
       },
@@ -2200,6 +3042,12 @@
     },
     {
       "name": "Sessions"
+    },
+    {
+      "name": "Jobs"
+    },
+    {
+      "name": "Decks"
     },
     {
       "name": "Links"

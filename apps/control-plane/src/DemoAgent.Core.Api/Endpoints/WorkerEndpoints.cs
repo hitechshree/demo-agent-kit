@@ -1,7 +1,8 @@
-using System.Text.Json;
 using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Data;
+using DemoAgent.Core.Api.Data.Entities;
+using DemoAgent.Core.Api.Maps;
 using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -40,23 +41,26 @@ internal static class WorkerEndpoints
             ?? throw ApiException.NotFound("Personas");
         var tenantRow = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.Id == tenantId, ct).ConfigureAwait(false)
             ?? throw ApiException.NotFound("Tenants");
-        var map = await MapAsync(db, session.MapVersionId, app.Id, ct).ConfigureAwait(false);
+        var mapRow = await db.ProductMaps.AsNoTracking().SingleOrDefaultAsync(m => m.Id == session.MapVersionId, ct)
+            .ConfigureAwait(false) ?? throw ApiException.NotFound("Map");
+        var map = await MapAsync(db, mapRow, app.Id, ct).ConfigureAwait(false);
+        var login = LoginHints.Of(mapRow, app);
         return new WorkerSessionContext(
             new WorkerSessionInfo(session.Id, session.Channel, session.Language, session.Status),
             new WorkerAppInfo(app.Id, app.Name, app.BaseUrl, app.UrlAllowlist, app.LoginMethod,
-                LoginStrings(app.LoginScript, "login_url_globs"), LoginString(app.LoginScript, "home_marker"),
+                login.LoginUrlGlobs, login.HomeMarker,
                 app.ResetMethod, app.ResetHookUrl, app.ViewportWidth, app.ViewportHeight, app.ZoomPercent),
             map,
             new WorkerPersonaInfo(persona.Id, persona.Name, persona.DisplayTitle, persona.Languages, persona.DefaultLanguage,
                 persona.Tone, persona.Greeting, persona.DisclosureText is null ? null : Json.El(persona.DisclosureText),
-                persona.BookingLink, persona.MaxMinutes, Json.El(persona.QualificationFields), Json.El(persona.Voice)),
+                persona.BookingLink, persona.MaxMinutes, Json.El(persona.QualificationFields), Json.El(persona.Voice),
+                Decks.MeetingSlidesOption.From(persona.MeetingSlides)),
             new WorkerTenantInfo(tenantRow.Name, tenantRow.RecordingEnabled));
     }
 
-    private static async Task<WorkerMapInfo> MapAsync(DemoAgentDb db, Guid mapId, Guid appId, CancellationToken ct)
+    private static async Task<WorkerMapInfo> MapAsync(DemoAgentDb db, ProductMap map, Guid appId, CancellationToken ct)
     {
-        var map = await db.ProductMaps.AsNoTracking().SingleOrDefaultAsync(m => m.Id == mapId, ct).ConfigureAwait(false)
-            ?? throw ApiException.NotFound("Map");
+        var mapId = map.Id;
         var pages = await db.MapPages.AsNoTracking().Where(p => p.MapId == mapId).OrderBy(p => p.PageKey)
             .Select(p => new WorkerPageInfo(p.PageKey, p.UrlPattern, p.Title, p.Purpose)).ToListAsync(ct).ConfigureAwait(false);
         var features = await db.Features.AsNoTracking().Where(f => f.MapId == mapId).OrderByDescending(f => f.Priority)
@@ -65,23 +69,10 @@ internal static class WorkerEndpoints
             .ToListAsync(ct).ConfigureAwait(false);
         var playbooks = await db.Playbooks.AsNoTracking().Where(p => p.AppId == appId && p.Status == "published")
             .OrderBy(p => p.Intent).ToListAsync(ct).ConfigureAwait(false);
-        return new WorkerMapInfo(map.Id, map.Version, pages,
+        return new WorkerMapInfo(map.Id, map.Version, map.AppSummary, Json.El(map.SampleData), pages,
             [.. features.Select(f => new FeatureDto(f.Name, f.Description, f.TalkingPoints, f.PageKeys, f.Audiences, f.Priority))],
             [.. rules.Select(r => new WorkerRuleInfo(r.Id, r.Kind, Json.El(r.Pattern)))],
             [.. playbooks.Select(p => new WorkerPlaybookInfo(p.Id, p.Intent, p.TriggerPhrases, Json.El(p.Steps),
                 Json.El(p.SuccessCheck), p.ParamsSchema is null ? null : Json.El(p.ParamsSchema), p.Version))]);
     }
-
-    /// <summary>Login hints kept in the app's <c>login_script</c> document until the map import format (task 1.9) has them.</summary>
-    private static string[] LoginStrings(JsonDocument? script, string property) =>
-        script?.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty(property, out var value)
-            && value.ValueKind == JsonValueKind.Array
-            ? [.. value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!)]
-            : [];
-
-    private static string LoginString(JsonDocument? script, string property) =>
-        script?.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty(property, out var value)
-            && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? string.Empty
-            : string.Empty;
 }

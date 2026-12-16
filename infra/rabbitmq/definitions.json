@@ -59,7 +59,8 @@
       "durable": true,
       "auto_delete": false,
       "arguments": {
-        "x-queue-type": "quorum"
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
       }
     },
     {
@@ -90,7 +91,37 @@
       }
     },
     {
+      "name": "meeting.state.postprocessing",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
+      }
+    },
+    {
       "name": "session.completed.orchestrator",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
+      }
+    },
+    {
+      "name": "knowledge.ingest",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
+      }
+    },
+    {
+      "name": "slides.render",
       "vhost": "/",
       "durable": true,
       "auto_delete": false,
@@ -162,6 +193,14 @@
       "source": "demo.sessions",
       "vhost": "/",
       "destination": "meeting.state",
+      "destination_type": "queue",
+      "routing_key": "meeting.state",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "meeting.state.postprocessing",
       "destination_type": "queue",
       "routing_key": "meeting.state",
       "arguments": {}

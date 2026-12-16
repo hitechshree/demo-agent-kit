@@ -430,6 +430,10 @@ class SpeechFilter:
         self._link_said = False
         self._previous = ""  # previous sentence of this turn, when it carried no violation
 
+    def set_will_confirm_line(self, line: str) -> None:
+        """The will-confirm line in the new reply language (mid-session language switch)."""
+        self._will_confirm = line
+
     # --- per-turn state ------------------------------------------------------------------------------------
     def new_turn(self, retrieved_texts: Sequence[str], buyer_asked_for_detail: bool = False) -> None:
         self._chunks = []

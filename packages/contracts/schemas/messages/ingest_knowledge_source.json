@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/ingest_knowledge_source",
+  "title": "IngestKnowledgeSource",
+  "description": "Core.Api -> Ingestion (queue knowledge.ingest): (re-)ingest one knowledge source. tenant_id comes from the admin's validated JWT.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "tenant_id",
+    "source_id"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "source_id"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  }
+}

@@ -16,7 +16,7 @@ internal sealed record WorkerAppInfo(
     string ResetMethod, string? ResetHookUrl, int ViewportWidth, int ViewportHeight, int ZoomPercent);
 
 internal sealed record WorkerMapInfo(
-    Guid Id, int Version, IReadOnlyList<WorkerPageInfo> Pages, IReadOnlyList<FeatureDto> Features,
+    Guid Id, int Version, string? AppSummary, JsonElement SampleData, IReadOnlyList<WorkerPageInfo> Pages, IReadOnlyList<FeatureDto> Features,
     IReadOnlyList<WorkerRuleInfo> ForbiddenRules, IReadOnlyList<WorkerPlaybookInfo> Playbooks);
 
 internal sealed record WorkerPageInfo(string PageKey, string UrlPattern, string Title, string Purpose);
@@ -29,6 +29,7 @@ internal sealed record WorkerPlaybookInfo(Guid Id, string Intent, IReadOnlyList<
 
 internal sealed record WorkerPersonaInfo(
     Guid Id, string Name, string DisplayTitle, string[] Languages, string DefaultLanguage, string Tone, string? Greeting,
-    JsonElement? DisclosureText, string? BookingLink, int MaxMinutes, JsonElement QualificationFields, JsonElement Voice);
+    JsonElement? DisclosureText, string? BookingLink, int MaxMinutes, JsonElement QualificationFields, JsonElement Voice,
+    Decks.MeetingSlidesOption? MeetingSlides = null);
 
 internal sealed record WorkerTenantInfo(string Name, bool RecordingEnabled);

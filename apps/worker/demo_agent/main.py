@@ -27,9 +27,11 @@ from demo_agent.session.context import SessionContext
 from demo_agent.session.costs import DEFAULT_PRICES_FILE, PriceTable, load_prices
 from demo_agent.session.lifecycle import Worker, WorkerDeps
 from demo_agent.session.live import LiveKitRunner
+from demo_agent.session.live_factory import VoiceModels, agent_starter
 from demo_agent.session.recovery import IdleTracker
 from demo_agent.session.registry import WorkerRegistry, new_worker_id
 from demo_agent.session.storage_state import StateCipher, StorageStateCache
+from demo_agent.telemetry.metrics import configure_metrics
 
 log = structlog.get_logger(__name__)
 
@@ -91,6 +93,10 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
     state_key = settings.worker_state_key.get_secret_value()
     cipher = StateCipher(state_key) if state_key else None
     worker_id = settings.worker_id or new_worker_id()
+    export = configure_metrics(worker_id, settings.region)
+
+    async def flush_metrics() -> None:
+        await asyncio.to_thread(export.shutdown)
 
     async def connect() -> None:
         await bus.connect()
@@ -105,9 +111,12 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
             context.app.viewport_height,
             settings.video_fps_widget,
             idle=IdleTracker(min(settings.idle_prompt_s, limits.idle_seconds), limits.idle_seconds),
+            agent_starter=starter,
         )
 
     http = httpx.AsyncClient(follow_redirects=False)
+    voice_models = VoiceModels(settings)
+    starter = agent_starter(settings, http, voice_models)
     return Worker(
         WorkerDeps(
             bus=bus,
@@ -123,10 +132,11 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
             cache=StorageStateCache(redis, cipher) if cipher else None,
             cipher=cipher,
             prices=prices(settings),
+            warmups=(voice_models.warm,),
             record_dir=Path(tempfile.mkdtemp(prefix="demo-recording-")),
             build_sha=settings.build_sha,
             allow_private_hooks=settings.environment in DEV_ENVIRONMENTS,
-            closers=(http.aclose, redis.aclose),
+            closers=(http.aclose, redis.aclose, flush_metrics),
         )
     )
 
@@ -145,6 +155,10 @@ async def run_worker(worker: Worker) -> int:  # pragma: no cover - process wirin
 
 def main() -> None:  # pragma: no cover - process entry
     settings = WorkerSettings()
+    if settings.mode == "explore":  # explorer job (04-worker.md section 15, ADR 0031): same image
+        from demo_agent.explore.__main__ import run_from_settings
+
+        sys.exit(run_from_settings(settings))
     sys.exit(asyncio.run(run_worker(build_worker(settings))))
 
 

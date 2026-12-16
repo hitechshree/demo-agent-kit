@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Diagnostics.Metrics;
 using System.Security.Claims;
 using System.Text.Json;
 using DemoAgent.Core.Api.Data;
@@ -10,6 +11,7 @@ using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -70,7 +72,11 @@ public sealed class WorkerApiTests(ApiFixture api)
         Assert.Equal(session, body.GetProperty("session").GetProperty("id").GetGuid());
         var app = body.GetProperty("app");
         Assert.Equal(DevSeeder.FixtureAppId, app.GetProperty("id").GetGuid());
+        // Login hints come from the pinned map version (import format, ADR 0021), not the app's login_script.
         Assert.Equal("Dashboard", app.GetProperty("home_marker").GetString());
+        Assert.Equal("http://fixture-app:4000/login**", app.GetProperty("login_url_globs")[0].GetString());
+        Assert.Equal("Globex", body.GetProperty("map").GetProperty("sample_data").GetProperty("customer").GetString());
+        Assert.False(string.IsNullOrEmpty(body.GetProperty("map").GetProperty("app_summary").GetString()));
         Assert.Equal("http_hook", app.GetProperty("reset_method").GetString());
         Assert.NotEmpty(body.GetProperty("map").GetProperty("pages").EnumerateArray());
         Assert.Equal(3, body.GetProperty("map").GetProperty("forbidden_rules").GetArrayLength());
@@ -127,8 +133,25 @@ public sealed class WorkerApiTests(ApiFixture api)
         using var scope = api.Factory.Services.CreateScope();
         var handler = new SessionEventBatchHandler(scope.ServiceProvider.GetRequiredService<DemoAgentDb>(),
             scope.ServiceProvider.GetRequiredService<TenantContext>(),
-            scope.ServiceProvider.GetRequiredService<DemoAgent.Core.Api.Data.SessionEventPartitions>(), NullLogger<SessionEventBatchHandler>.Instance);
+            scope.ServiceProvider.GetRequiredService<DemoAgent.Core.Api.Data.SessionEventPartitions>(), NullLogger<SessionEventBatchHandler>.Instance,
+            scope.ServiceProvider.GetRequiredService<SessionEventMetrics>());
         await handler.HandleAsync(batch, default);
+    }
+
+    [Fact]
+    public async Task Stored_events_feed_the_session_metrics_once()
+    {
+        var session = await NewSessionAsync("live");
+        using var sessions = new MetricCollector<long>(api.Factory.Services.GetRequiredService<IMeterFactory>(),
+            SessionEventMetrics.MeterName, "sessions_total");
+        var ended = new SessionEvent(SessionEventActor.System, Guid.CreateVersion7(), null,
+            JsonDocument.Parse("""{"end_reason": "buyer_done", "duration_s": 60}""").RootElement.Clone(), session, null,
+            DateTimeOffset.UtcNow, null, SessionEventType.Session_ended);
+        var batch = Batch(session, api.TenantA, ended);
+        await HandleAsync(batch);
+        await HandleAsync(batch); // redelivery: nothing new stored, nothing counted
+        var measurement = Assert.Single(sessions.GetMeasurementSnapshot());
+        Assert.Equal("buyer_done", measurement.Tags["end_reason"]);
     }
 
     private async Task<int> EventCountAsync(Guid session)

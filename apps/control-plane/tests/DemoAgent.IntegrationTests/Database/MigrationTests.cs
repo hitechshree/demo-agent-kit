@@ -49,6 +49,24 @@ public sealed class MigrationTests(PostgresFixture db) : IClassFixture<PostgresF
     }
 
     [Fact]
+    public async Task Map_import_format_migration_goes_down_and_up()
+    {
+        const string ColumnsSql = """
+            SELECT count(*) FROM information_schema.columns WHERE table_schema = 'core'
+              AND ((table_name = 'product_maps' AND column_name IN ('app_summary','login_url_globs','home_marker','sample_data'))
+                OR (table_name = 'playbooks' AND column_name = 'key'))
+            """;
+        await using var migrator = db.CreateDb(Roles.Migrator, tenant: null);
+        var target = migrator.GetService<IMigrator>();
+        await target.MigrateAsync();
+        Assert.Equal(5L, await db.ScalarAsync<long>(ColumnsSql));
+        await target.MigrateAsync("20261215150612_WidgetKey");
+        Assert.Equal(0L, await db.ScalarAsync<long>(ColumnsSql));
+        await target.MigrateAsync();
+        Assert.Equal(5L, await db.ScalarAsync<long>(ColumnsSql));
+    }
+
+    [Fact]
     public async Task A_failing_command_returns_exit_code_1_and_logs_no_connection_details()
     {
         const string secret = "s3cret-pw";

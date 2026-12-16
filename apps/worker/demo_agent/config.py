@@ -35,11 +35,14 @@ class WorkerSettings(BaseSettings):
 
     worker_id: str = ""
     mode: Literal["session", "explore"] = "session"
+    explore_job_file: Path = Path("/run/explore/job.json")
+    explore_out_dir: Path = Path("/data/explore")
+    explore_use_llm: bool = True
     worker_state_key: SecretStr = SecretStr("")
-    llm_fast_model: str = "ollama/qwen3:4b"
-    llm_strong_model: str = "ollama/qwen3:4b"
-    llm_classifier_model: str = "ollama/qwen3:4b"
-    llm_fallback_models: str = ""
+    llm_fast_model: str = "ollama/qwen3:4b-instruct"  # local-mode defaults: ADR 0005
+    llm_strong_model: str = "ollama/qwen3:4b-instruct"
+    llm_classifier_model: str = "ollama/qwen3:1.7b"
+    llm_fallback_models: str = "ollama/qwen3:1.7b"
     ollama_base_url: str = "http://127.0.0.1:11434"
     openai_api_key: SecretStr = SecretStr("")
     google_api_key: SecretStr = SecretStr("")
@@ -62,6 +65,9 @@ class WorkerSettings(BaseSettings):
     tts_provider: str = "piper"
     tts_api_key: SecretStr = SecretStr("")
     voice_pipeline: Literal["cascaded", "realtime"] = "cascaded"
+    voice_languages: str = "en,hi"
+    voice_turn_detector: Literal["model", "vad"] = "model"
+    voice_models_dir: str = ""
     max_tool_steps: int = Field(default=8, ge=1, le=20)
     action_nudge: bool = True
     playbook_match_threshold: float = Field(default=0.82, ge=0, le=1)
@@ -75,6 +81,10 @@ class WorkerSettings(BaseSettings):
     addressed_confidence_min: float = 0.7
     live_tests: bool = False
     prices_file: Path = Path("/app/config/prices.yaml")
+
+    @property
+    def voice_language_list(self) -> tuple[str, ...]:
+        return tuple(s.strip() for s in self.voice_languages.split(",") if s.strip()) or ("en",)
 
     @property
     def fallback_models(self) -> tuple[str, ...]:

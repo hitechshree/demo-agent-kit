@@ -1,0 +1,85 @@
+# Metrics catalogue (07-infra-config.md section 4, ADR 0022). Every metric a Grafana dashboard or a Prometheus rule
+# uses must be listed here; tests/unit/test_observability_infra.py (worker) checks dashboards, rules and the
+# emitting code against this file.
+#
+# Names are the Prometheus series names: the OTel collector exports without unit/type suffixes
+# (translation_strategy UnderscoreEscapingWithoutSuffixes), so an instrument called `tool_calls_total` is stored as
+# `tool_calls_total`, and a histogram `x_ms` as `x_ms_bucket`, `x_ms_sum`, `x_ms_count`.
+#
+# emitter: service whose meter records it (service.name = Prometheus `job` label).
+# status:  emitted = recorded by code in this repo; to_wire = the owning code still has to call the instrument
+#          (the instrument name is fixed here so the dashboards and alerts already work once it does).
+metrics:
+  # ---- Core.Api, derived from session events (session.events queue) ----
+  voice_turn_latency_ms:
+    {type: histogram, unit: ms, labels: [channel], emitter: core-api, status: emitted,
+     help: "End of buyer speech to first agent audio (turn.latency total_ms)"}
+  voice_turn_stage_ms:
+    {type: histogram, unit: ms, labels: [channel, stage], emitter: core-api, status: emitted,
+     help: "turn.latency breakdown; stage = stt (eos->stt final), llm (stt->first token), tts (first token->audio)"}
+  session_start_ms:
+    {type: histogram, unit: ms, labels: [channel], emitter: core-api, status: emitted,
+     help: "Assignment to session live, product visible (session.started latency_ms)"}
+  tool_calls_total:
+    {type: counter, labels: [tool, ok], emitter: core-api, status: emitted, help: "Tool results (tool.result)"}
+  tool_duration_ms:
+    {type: histogram, unit: ms, labels: [tool, ok], emitter: core-api, status: emitted,
+     help: "Tool run time (tool.result latency_ms; only when the worker sets it)"}
+  tool_errors_total:
+    {type: counter, labels: [code], emitter: core-api, status: emitted, help: "Failed tool results by error_code"}
+  guardrail_blocks_total:
+    {type: counter, labels: [kind], emitter: core-api, status: emitted, help: "guardrail.blocked events"}
+  playbook_runs_total:
+    {type: counter, labels: [playbook, ok], emitter: core-api, status: emitted, help: "playbook.finished events"}
+  sessions_total:
+    {type: counter, labels: [channel, end_reason], emitter: core-api, status: emitted, help: "session.ended events"}
+  session_errors_total:
+    {type: counter, labels: [code, app_id], emitter: core-api, status: emitted,
+     help: "error events by code (LOGIN_FAILED, RESET_FAILED, ...) and target app"}
+  session_minutes_total:
+    {type: counter, unit: min, labels: [tenant, channel], emitter: core-api, status: emitted,
+     help: "Session minutes (session.ended duration_s / 60)"}
+  session_cost_usd_total:
+    {type: counter, unit: usd, labels: [tenant, component], emitter: core-api, status: emitted,
+     help: "Session cost by component llm, stt, tts, meeting (session.ended cost_usd, priced from config/prices.yaml)"}
+  llm_tokens_total:
+    {type: counter, labels: [model, direction], emitter: core-api, status: emitted,
+     help: "LLM tokens per model, direction input or output (session.ended llm_tokens)"}
+
+  # ---- Orchestrator ----
+  ready_workers:
+    {type: gauge, labels: [region], emitter: orchestrator, status: emitted, help: "Warm workers waiting for a session"}
+  assign_wait_ms:
+    {type: histogram, unit: ms, labels: [outcome], emitter: orchestrator, status: emitted,
+     help: "Time to hand a session to a worker; outcome assigned, failed or timeout"}
+  worker_cpu_pct:
+    {type: histogram, unit: "%", labels: [region, state], emitter: orchestrator, status: emitted,
+     help: "Worker CPU from WorkerHeartbeat"}
+  worker_mem_mb:
+    {type: histogram, unit: MBy, labels: [region, state], emitter: orchestrator, status: emitted,
+     help: "Worker resident memory from WorkerHeartbeat"}
+
+  # ---- Worker (demo_agent/telemetry/metrics.py) ----
+  llm_first_token_ms:
+    {type: histogram, unit: ms, labels: [model], emitter: worker, status: emitted,
+     help: "LLM request to first streamed token (session/recovery.py LlmGuard.stream); agent loop calls to wire"}
+  tts_first_audio_ms:
+    {type: histogram, unit: ms, labels: [provider], emitter: worker, status: to_wire,
+     help: "TTS request to first audio frame (voice/ pipeline: WorkerMetrics.tts_first_audio)"}
+  observation_build_ms:
+    {type: histogram, unit: ms, labels: [], emitter: worker, status: to_wire,
+     help: "Observation build time (browser/observation.py: WorkerMetrics.observation_build)"}
+  provider_circuit_open:
+    {type: gauge, labels: [provider], emitter: worker, status: emitted,
+     help: "1 while a provider circuit breaker is open (session/recovery.py CircuitBreaker)"}
+
+  # ---- Owned by other services (to wire) ----
+  brief_delay_ms:
+    {type: histogram, unit: ms, labels: [], emitter: postprocessing, status: to_wire,
+     help: "Session end to brief delivered (PostProcessing, meter DemoAgent.PostProcessing)"}
+  meeting_joins_total:
+    {type: counter, labels: [outcome], emitter: meetings, status: to_wire,
+     help: "Meeting bot join attempts; outcome joined or failed (Meetings, meter DemoAgent.Meetings)"}
+
+# Labels added to every series by the exporter (service.name -> job, service.instance.id -> instance).
+common_labels: [job, instance]

@@ -20,7 +20,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from uuid import UUID
 
 import httpx
@@ -28,8 +28,10 @@ import structlog
 from playwright.async_api import Page
 
 from demo_agent.agent import prompts
+from demo_agent.browser.executor import ActionExecutor
 from demo_agent.browser.guardrails import Guardrails
-from demo_agent.browser.login import LoginFailedError, sign_in
+from demo_agent.browser.login import LoginFailedError, login, needs_login, sign_in
+from demo_agent.browser.runtime import BrowserRuntime
 from demo_agent.contracts.models import (
     AssignSession,
     EndReason,
@@ -43,12 +45,14 @@ from demo_agent.knowledge.map_client import ProductMap
 from demo_agent.providers.object_store import ObjectStore
 from demo_agent.providers.secrets import SecretNotFoundError, SecretStore
 from demo_agent.session.artefacts import ArtefactRefs, upload_artefacts
+from demo_agent.session.browser_watch import BrowserWatch
 from demo_agent.session.bus import Bus
 from demo_agent.session.context import ContextError, SessionContext, fetch_context
 from demo_agent.session.costs import PriceTable, UsageMeter
 from demo_agent.session.events import EventBatcher
 from demo_agent.session.ids import uuid7
-from demo_agent.session.live import CLOSING_LINE, SessionSignals, watch_session
+from demo_agent.session.live import CLOSING_LINE, AgentHost, SessionSignals, watch_session
+from demo_agent.session.live_agent import AgentSetup
 from demo_agent.session.recovery import IdleTracker
 from demo_agent.session.registry import WorkerRegistry
 from demo_agent.session.reset import ResetFailedError, reset_sandbox
@@ -297,8 +301,9 @@ class Worker:
             await self._fail_bounded(assignment, code, started)
             raise SessionFailedError(code, "session start failed") from None
         self.state.go(Phase.LIVE)
+        start_ms = round((time.monotonic() - started) * 1000)
         try:
-            reason = await self._live(assignment, context)
+            reason = await self._live(assignment, context, start_ms)
         except Exception as exc:  # the session still ends cleanly: artefacts, usage and SessionCompleted
             log.exception("session.live_crashed", reason=type(exc).__name__)
             reason = EndReason.worker_error
@@ -361,9 +366,53 @@ class Worker:
             await runner.join(runtime.page)
         except Exception as exc:
             raise SessionFailedError("MEDIA_FAILED", type(exc).__name__) from None
+        if isinstance(runner, AgentHost):
+            try:
+                await runner.start_agent(await self._agent_setup(a, context, product_map, guard, runtime))
+            except Exception as exc:
+                log.exception("session.agent_start_failed", reason=type(exc).__name__)
+                raise SessionFailedError("AGENT_FAILED", type(exc).__name__) from None
         return context
 
-    async def _live(self, a: AssignSession, context: SessionContext) -> EndReason:
+    async def _agent_setup(
+        self,
+        a: AssignSession,
+        context: SessionContext,
+        product_map: ProductMap,
+        guard: Guardrails,
+        runtime: SessionRuntime,
+    ) -> AgentSetup:
+        """The live agent's browser, events and usage; re-login reads the credential again (hard rule 4)."""
+        assert self._events is not None
+        executor = ActionExecutor(cast(BrowserRuntime, runtime), guard, product_map, self._on_browser_event)
+
+        async def login_expired() -> bool:
+            return await needs_login(runtime.page, product_map)
+
+        async def relogin() -> None:
+            credential = await self._d.secrets.get_login(a.credential_ref)
+            try:
+                await login(runtime.page, product_map, credential)
+            finally:
+                del credential
+            log.info("login.relogin_ok", session_id=str(a.session_id))
+
+        watch = BrowserWatch(runtime, product_map, relogin)
+        await watch.save_login()
+        return AgentSetup(
+            assignment=a,
+            context=context,
+            product_map=product_map,
+            browser=executor,
+            record=self._events.record,
+            usage=self._usage,
+            login_expired=login_expired,
+            relogin=relogin,
+            browser_crashed=watch.crashed,
+            recover_browser=watch.recover,
+        )
+
+    async def _live(self, a: AssignSession, context: SessionContext, start_ms: int = 0) -> EndReason:
         assert self._runner is not None and self._events is not None
         self._events.record(
             SessionEventType.session_started,
@@ -374,6 +423,7 @@ class Worker:
                 "map_version_id": str(a.map_version_id),
                 "prompt_version": prompts.prompt_version(),
             },
+            latency_ms=start_ms,  # assignment to live: Core.Api's session_start_ms (ADR 0022)
         )
         runner = self._runner
         grace = asyncio.create_task(self._grace_on_stop(runner.signals))
@@ -395,7 +445,7 @@ class Worker:
             if reason is not EndReason.buyer_left:
                 await _guarded("closing_line", runner.say(CLOSING_LINE), STEP_TIMEOUT_S)
             await _guarded("leave", runner.leave(), STEP_TIMEOUT_S)
-        self._events.record(SessionEventType.session_ended, EventActor.system, {"end_reason": reason.value})
+        self._record_ended(reason, started)
         await _guarded("events_close", self._events.close(), None)
         recording = None
         if self._runtime is not None:
@@ -426,8 +476,28 @@ class Worker:
         if self._runtime is not None:
             await _guarded("browser_close", self._runtime.close(), STEP_TIMEOUT_S)
             self._runtime = None
+        self._record_ended(EndReason.worker_error, started)
         await _guarded("events_close", self._events.close(), STEP_TIMEOUT_S)
         await self._complete(a, EndReason.worker_error, started, ArtefactRefs())
+
+    def _record_ended(self, reason: EndReason, started: float) -> None:
+        """`session.ended` with what Core.Api turns into session, cost and token metrics (ADR 0022)."""
+        assert self._events is not None
+        breakdown = self._usage.breakdown(self._d.prices)
+        self._events.record(
+            SessionEventType.session_ended,
+            EventActor.system,
+            {
+                "end_reason": reason.value,
+                "duration_s": round(max(0.0, time.monotonic() - started), 3),
+                "cost_usd": breakdown.components,
+                "cost_complete": breakdown.complete,
+                "llm_tokens": {
+                    model: {"input": inp, "output": out}
+                    for model, (inp, out) in self._usage.token_totals().items()
+                },
+            },
+        )
 
     async def _complete(
         self, a: AssignSession, reason: EndReason, started: float, refs: ArtefactRefs

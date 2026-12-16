@@ -274,6 +274,12 @@ async def test_happy_path_serves_one_session_and_exits_0(
     types = [e.type for e in all_events(h)]
     assert types[0] is SessionEventType.guardrail_blocked
     assert SessionEventType.session_started in types and types[-1] is SessionEventType.session_ended
+    started = next(e for e in all_events(h) if e.type is SessionEventType.session_started)
+    assert started.latency_ms is not None and started.latency_ms >= 0  # Core.Api: session_start_ms
+    ended = all_events(h)[-1].payload
+    assert ended["end_reason"] == "buyer_left" and ended["duration_s"] >= 0
+    assert ended["cost_usd"] == {"llm": 0.0, "stt": 0.0, "tts": 0.0, "meeting": 0.0}
+    assert ended["cost_complete"] is True and ended["llm_tokens"] == {}
     blocked = next(e for e in all_events(h) if e.type is SessionEventType.guardrail_blocked)
     assert blocked.payload["password"] == "[redacted]"
     assert h.runner.joined == "page" and h.runner.left and h.runner.said == []  # buyer left: no closing line
@@ -349,6 +355,8 @@ async def _expect_failed_session(h: Harness, assignment: AssignSession, code: st
     assert h.bus.completed[0].end_reason is EndReason.worker_error
     errors = [e for e in all_events(h) if e.type is SessionEventType.error]
     assert errors and errors[0].payload == {"code": code, "stage": "assigned"}
+    ended = [e for e in all_events(h) if e.type is SessionEventType.session_ended]
+    assert len(ended) == 1 and ended[0].payload["end_reason"] == "worker_error"
 
 
 async def test_assignment_without_worker_token_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -594,3 +602,52 @@ async def test_a_hanging_completion_publish_is_bounded(
     monkeypatch.setattr("demo_agent.session.lifecycle.asyncio.sleep", _instant_sleep)
     assert await run_with(h, assignment) == 0
     assert h.worker.completed is None
+
+
+class AgentRunner(FakeRunner):
+    """A runner that hosts the live agent (task 1.7)."""
+
+    def __init__(self, fail: bool = False) -> None:
+        super().__init__("leave")
+        self.setup: Any = None
+        self._fail = fail
+
+    async def start_agent(self, setup: Any) -> None:
+        if self._fail:
+            raise RuntimeError("no llm")
+        self.setup = setup
+
+
+@respx.mock
+async def test_agent_host_gets_the_setup_and_relogin_reads_the_credential_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, assignment: AssignSession
+) -> None:
+    mock_context()
+    runner = AgentRunner()
+    h = make(tmp_path, monkeypatch, runner=runner)
+    assert await run_with(h, assignment) == 0
+    setup = runner.setup
+    assert setup is not None and setup.assignment.session_id == assignment.session_id
+    assert setup.context.persona.name == "Eva"
+    logins: list[str] = []
+
+    async def fake_login(page: Any, product_map: ProductMap, credential: LoginCredential) -> None:
+        logins.append(credential.username)
+
+    async def fake_needs_login(page: Any, product_map: ProductMap) -> bool:
+        return bool(page == "page")
+
+    monkeypatch.setattr(lifecycle_module, "login", fake_login)
+    monkeypatch.setattr(lifecycle_module, "needs_login", fake_needs_login)
+    assert await setup.login_expired() is True
+    await setup.relogin()
+    assert logins == ["u"]
+
+
+@respx.mock
+async def test_agent_start_failure_fails_the_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, assignment: AssignSession
+) -> None:
+    mock_context()
+    h = make(tmp_path, monkeypatch, runner=AgentRunner(fail=True))
+    await _expect_failed_session(h, assignment, "AGENT_FAILED")

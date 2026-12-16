@@ -33,7 +33,7 @@ public sealed partial class WidgetSessionMiddleware(RequestDelegate next)
                 var headers = http.Response.Headers;
                 headers.AccessControlAllowOrigin = origin;
                 headers.AccessControlAllowMethods = "POST";
-                headers.AccessControlAllowHeaders = "content-type, x-widget-key";
+                headers.AccessControlAllowHeaders = "content-type, x-widget-key, x-captcha-token";
                 headers.AccessControlMaxAge = PreflightMaxAgeSeconds;
                 headers.Vary = HeaderNames.Origin;
             }

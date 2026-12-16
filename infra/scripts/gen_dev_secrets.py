@@ -108,7 +108,11 @@ def main() -> None:
     env_path.write_text(text, encoding="utf-8")
     vault_path = root / "run" / "secrets" / "dev-vault.json"
     vault_path.parent.mkdir(parents=True, exist_ok=True)
-    vault_path.write_text(json.dumps(build_vault(resolved), indent=2), encoding="utf-8")
+    # Keep entries written by services (e.g. the Meetings Data Protection key ring, ADR 0024): losing them would
+    # make stored meeting URLs undecryptable. Generated entries are refreshed from .env.
+    existing = json.loads(vault_path.read_text(encoding="utf-8")) if vault_path.exists() else {}
+    vault = {**(existing if isinstance(existing, dict) else {}), **build_vault(resolved)}
+    vault_path.write_text(json.dumps(vault, indent=2), encoding="utf-8")
     generated = sum(1 for line in example.splitlines() if PLACEHOLDER in line)
     print(f"Wrote {env_path.name} ({generated} generated secrets) and run/secrets/dev-vault.json")
 

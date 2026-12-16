@@ -1,0 +1,31 @@
+{
+  "name": "widget",
+  "version": "1.0.0",
+  "description": "Embeddable demo widget: small loader plus a lazy-loaded app in a closed Shadow DOM",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --mode loader && vite build --mode app",
+    "build:e2e": "vite build --mode e2e-loader && vite build --mode e2e-app",
+    "size": "npm run build && node scripts/check-size.ts dist",
+    "lint": "tsc -p tsconfig.json",
+    "test": "vitest run --coverage",
+    "e2e": "npm run build:e2e && playwright test"
+  },
+  "type": "module",
+  "dependencies": {
+    "livekit-client": "2.26.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "happy-dom": "21.0.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  }
+}

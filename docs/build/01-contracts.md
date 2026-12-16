@@ -195,8 +195,12 @@ For meetings, `meeting` = `{ "meeting_bot_id", "platform", "bot_name", "stage_ur
 `{ session_id, tenant_id, brief_id, lead_score, visitor_id, crm_targets: ["hubspot"] }`
 
 ### 3.6 Meeting messages
-- `MeetingBotStateChanged` [`meeting.state`]: `{ meeting_bot_id, session_id, from, to, at, detail }`
+- `MeetingBotStateChanged` [`meeting.state`]: `{ meeting_bot_id, tenant_id?, session_id, from, to, at, detail }` (`tenant_id` added by ADR 0035; PostProcessing's queue `meeting.state.postprocessing` writes a brief for meetings no worker ran)
 - `MeetingCommand` [`meeting.command.<session_id>`] control plane → worker: `{ command: "pause"|"resume"|"leave"|"stop_recording", by: "api"|"chat"|"voice" }`
+
+### 3.7 `IngestKnowledgeSource` [`knowledge.ingest`] Core.Api → Ingestion
+`{ tenant_id, source_id }` (+ envelope; `correlation_id` = source_id). Sent by `POST /v1/knowledge-sources/{id}/ingest`
+and `POST /v1/knowledge/upload`; the tenant is the admin's JWT tenant (ADR 0017).
 
 ---
 
@@ -210,7 +214,7 @@ For meetings, `meeting` = `{ "meeting_bot_id", "platform", "bot_name", "stage_ur
 | `type` | `actor` | `payload` keys |
 | --- | --- | --- |
 | `session.started` | system | channel, language, map_version_id, prompt_version |
-| `utterance.final` | visitor / participant / agent | text, language, speaker_name?, confidence |
+| `utterance.final` | visitor / participant / agent | text, language, speaker_name?, confidence, participant_id? (provider id, meetings), duration_ms? (ADR 0035) |
 | `utterance.interrupted` | agent | spoken_chars, total_chars |
 | `turn.latency` | system | eos_to_stt_ms, stt_to_llm_first_token_ms, llm_to_tts_first_audio_ms, total_ms |
 | `tool.call` | agent | tool, args (redacted), model |
@@ -255,3 +259,6 @@ For meetings, `meeting` = `{ "meeting_bot_id", "platform", "bot_name", "stage_ur
 }
 ```
 `lead_score` enum: `hot`, `warm`, `cold`, `disqualified`.
+Meeting sessions (ADR 0035): `buyer.participants[]` = `{ name, email_masked, is_host, talk_time_s, turns, questions[] }`
+and `meeting` = `{ platform, outcome: completed|waiting_room_timeout|removed_by_host|not_admitted|bot_failed, admitted,
+in_call_s }`, both built by code (not by the model). Widget and link briefs have neither.

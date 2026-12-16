@@ -1,0 +1,39 @@
+{{- if .Values.ingress.enabled }}
+{{- $i := .Values.ingress -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-agent
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+  {{- with $i.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ $i.className }}
+  tls:
+    - hosts: [{{ $i.host | quote }}, {{ $i.adminHost | quote }}]
+      secretName: {{ $i.tlsSecretName }}
+  rules:
+    # Everything public goes through the Gateway (JWT, rate limits, CORS); internal services have no route.
+    - host: {{ $i.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway
+                port: {name: http}
+    - host: {{ $i.adminHost | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: admin-console
+                port: {name: http}
+{{- end }}

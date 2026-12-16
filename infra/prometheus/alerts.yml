@@ -1,2 +1,70 @@
-# Alert rules from docs/build/07-infra-config.md section 4 are added in task 1.13.
-groups: []
+# Alert rules of docs/build/07-infra-config.md section 4 (task 1.13, ADR 0022). Metric names: infra/prometheus/metrics.yaml.
+# severity: page = wake someone up; warn = ticket/notification. notify_tenant_admins marks alerts that the
+# notification route (Integrations, later) must also send to the tenant's admins.
+# Routing: infra/alertmanager/alertmanager.yml (task 3.7, ADR 0029). status_component / status_impact mark
+# customer-visible degradation for the status page webhook (impact values: Statuspage component statuses).
+# runbook: the on-call runbook for the alert.
+groups:
+  - name: demoagent
+    rules:
+      - alert: VoiceLatencyHigh
+        expr: |
+          histogram_quantile(0.5, sum by (le) (rate(voice_turn_latency_ms_bucket{channel="widget"}[5m]))) > 1500
+        for: 10m
+        labels: {severity: page, status_component: live-demos, status_impact: degraded_performance}
+        annotations:
+          summary: "Widget voice turn p50 above 1.5 s for 10 minutes"
+          dashboard: demoagent-voice-latency
+          runbook: docs/runbooks/provider-outage.md
+
+      - alert: NoWarmWorkers
+        expr: max by (region) (ready_workers) == 0
+        for: 2m
+        labels: {severity: page, status_component: live-demos, status_impact: partial_outage}
+        annotations:
+          summary: "No ready workers in region {{ $labels.region }} for 2 minutes"
+          dashboard: demoagent-capacity
+          runbook: docs/runbooks/provider-outage.md
+
+      - alert: ToolErrorSpike
+        expr: |
+          sum(rate(tool_calls_total{ok="false"}[10m])) / sum(rate(tool_calls_total[10m])) > 0.10
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: "Tool error rate above 10% for 10 minutes"
+          dashboard: demoagent-agent-reliability
+          runbook: docs/runbooks/provider-outage.md
+
+      - alert: LoginFailures
+        expr: sum by (app_id) (increase(session_errors_total{code="LOGIN_FAILED"}[15m])) > 3
+        labels: {severity: warn, notify_tenant_admins: "true"}
+        annotations:
+          summary: "More than 3 LOGIN_FAILED for app {{ $labels.app_id }} in 15 minutes"
+          dashboard: demoagent-agent-reliability
+          runbook: docs/runbooks/login-failed.md
+
+      - alert: ProviderCircuitOpen
+        # The breaker re-closes after a 30 s cooldown and re-opens on the next failures, so look at the 1-minute max.
+        expr: max by (provider) (max_over_time(provider_circuit_open[1m])) == 1
+        for: 5m
+        labels: {severity: warn}
+        annotations:
+          summary: "Provider {{ $labels.provider }} circuit open for more than 5 minutes"
+          runbook: docs/runbooks/provider-outage.md
+
+      - alert: BriefDelay
+        expr: histogram_quantile(0.95, sum by (le) (rate(brief_delay_ms_bucket[30m]))) > 300000
+        for: 5m
+        labels: {severity: warn, status_component: sales-briefs, status_impact: degraded_performance}
+        annotations:
+          summary: "p95 brief delay above 5 minutes"
+          runbook: docs/runbooks/provider-outage.md
+
+      - alert: MeetingJoinFailures
+        expr: |
+          sum(increase(meeting_joins_total{outcome="failed"}[30m])) / sum(increase(meeting_joins_total[30m])) > 0.20
+        labels: {severity: warn, status_component: meeting-bot, status_impact: partial_outage}
+        annotations:
+          summary: "More than 20% of meeting joins failed in 30 minutes"
+          runbook: docs/runbooks/provider-outage.md

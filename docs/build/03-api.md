@@ -42,6 +42,7 @@ Exceeding returns `429` with `Retry-After`.
 | `quota_exceeded` | 402 | allowance reached with hard stop |
 | `no_capacity` | 503 | no warm worker within 3 s; `Retry-After: 5` |
 | `rate_limited` | 429 | |
+| `captcha_required` | 429 | widget: too many sessions from one client address in the last hour; retry with `X-Captcha-Token` (ADR 0028) |
 | `app_not_ready` | 409 | target app has no published map |
 | `internal` | 500 | |
 
@@ -80,7 +81,8 @@ can publish audio only, can subscribe) -> return. p95 latency target 400 ms.
 | GET | /v1/apps/{id}/maps/{version} | full map: pages, features, rules |
 | PUT | /v1/apps/{id}/maps/{version} | draft only; `If-Match` required |
 | POST | /v1/apps/{id}/maps/{version}/publish | admin+; validates: >= 1 page, every feature page_key exists, playbooks' page_keys exist |
-| POST | /v1/apps/{id}/maps/import | JSON file in the export format |
+| POST | /v1/apps/{id}/maps/import | editor+; JSON in the export format (docs/runbooks/product-map-format.md); creates the next draft + playbooks; adding forbidden rules needs admin+ |
+| GET | /v1/apps/{id}/maps/{version}/export | the import format, for round trips (ADR 0021) |
 | POST | /v1/apps/{id}/explore | starts explorer job -> `{ job_id }`; progress via `GET /v1/jobs/{job_id}` |
 | CRUD | /v1/apps/{id}/forbidden-rules | admin+ only; every change audit-logged |
 | CRUD | /v1/apps/{id}/playbooks | `POST .../{pid}/publish`, `POST .../{pid}/test` (runs once in a worker, returns result + recording) |
@@ -88,7 +90,7 @@ can publish audio only, can subscribe) -> return. p95 latency target 400 ms.
 ### 4.3 Personas, knowledge, links
 - CRUD `/v1/personas`; `POST /v1/personas/{id}/preview-voice` `{ "text": "...", "language": "hi" }` -> audio URL.
 - CRUD `/v1/knowledge-sources`; `POST /v1/knowledge-sources/{id}/ingest`; `POST /v1/knowledge/upload` (multipart, max 50 MB, pdf/docx/pptx/md/txt).
-- `POST /v1/knowledge/search` `{ "query": "...", "top_k": 5, "app_id": "..." }` (used by worker and the admin test console).
+- `POST /v1/knowledge/search` `{ "query": "...", "top_k": 5, "app_id": "..." }` (used by worker and the admin test console). `top_k` 1-8; admins (viewer+) may pass `app_id` (else all sources); workers (worker JWT) always search their session's app; tenant-wide sources (no app) are always included. Response `{ "results": [ { chunk_id, source_id, doc_uri, doc_title, heading_path, text, language, score } ] }` (ADR 0017).
 - `POST /v1/links` `{ app_id, prefill: {name,email,company,role,reason_contacted}, expires_in_days: 14, max_uses: 5 }` -> `{ url, token_shown_once }`.
 - `POST /v1/links/bulk` CSV upload -> CSV with URLs (for sequences). Merge-field docs for HubSpot/Outreach/Apollo in Phase 2.
 

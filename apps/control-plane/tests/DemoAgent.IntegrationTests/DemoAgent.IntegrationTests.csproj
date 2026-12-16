@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.11.1" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="Testcontainers.RabbitMq" Version="4.17.0" />
@@ -26,6 +27,19 @@
     <!-- Aliased: Core.Api and the Gateway both expose a public Program. -->
     <ProjectReference Include="..\..\src\DemoAgent.Gateway\DemoAgent.Gateway.csproj" Aliases="gateway" />
     <ProjectReference Include="..\..\src\DemoAgent.Orchestrator\DemoAgent.Orchestrator.csproj" Aliases="orchestrator" />
+    <ProjectReference Include="..\..\src\DemoAgent.PostProcessing\DemoAgent.PostProcessing.csproj" Aliases="postprocessing" />
+    <ProjectReference Include="..\..\src\DemoAgent.Ingestion\DemoAgent.Ingestion.csproj" Aliases="ingestion" />
+    <ProjectReference Include="..\..\src\DemoAgent.Meetings\DemoAgent.Meetings.csproj" Aliases="meetings" />
+  </ItemGroup>
+
+  <!-- UrlPolicy and the object store moved to DemoAgent.Shared in task 1.8 (ADR 0017). -->
+  <ItemGroup>
+    <Using Include="DemoAgent.Shared.Security" />
+    <Using Include="DemoAgent.Shared.Storage" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\data\**\*" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

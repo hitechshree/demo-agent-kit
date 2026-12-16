@@ -4,8 +4,8 @@ namespace DemoAgent.Gateway.Routing;
 
 /// <summary>
 /// The Gateway's routes (built in code from <see cref="GatewayOptions"/>). Anonymous routes: session creation (widget
-/// key or link token, checked by Core.Api), provider webhooks (signature checked by the service), OpenAPI, the stage
-/// page and widget assets. Everything else under /v1 needs a valid admin JWT with a tenant claim.
+/// key or link token, checked by Core.Api), provider webhooks (signature checked by the service), OpenAPI, signed
+/// slide images (ADR 0032), the stage page and widget assets. Everything else under /v1 needs a valid admin JWT with a tenant claim.
 /// </summary>
 public static class GatewayRoutes
 {
@@ -22,6 +22,8 @@ public static class GatewayRoutes
     [
         Route("sessions-create", "/v1/sessions", CoreCluster, Anonymous, order: 0, methods: ["POST"]),
         Route("openapi", "/v1/openapi.json", CoreCluster, Anonymous, order: 0, methods: ["GET"]),
+        // Slide images for the stage page's <img>: the signed URL is the grant, checked by Core.Api (ADR 0032).
+        Route("slides", "/v1/slides/{**rest}", CoreCluster, Anonymous, order: 0, methods: ["GET"]),
         Route("hooks-meeting", "/v1/hooks/meeting-provider", MeetingsCluster, Anonymous, order: 0),
         Route("hooks", "/v1/hooks/{**rest}", IntegrationsCluster, Anonymous, order: 10),
         Route("meetings", "/v1/meetings/{**rest}", MeetingsCluster, SignedInPolicy, order: 10),
