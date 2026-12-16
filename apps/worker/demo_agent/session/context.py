@@ -14,6 +14,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from demo_agent.agent.playbooks import Playbook
+from demo_agent.i18n.voices import PersonaVoice
 from demo_agent.knowledge.map_client import (
     ElementRule,
     Feature,
@@ -119,6 +120,7 @@ class PersonaInfo(_Model):
     greeting: str | None = None
     booking_link: str | None = None
     max_minutes: int = 30
+    voice: PersonaVoice = PersonaVoice()  # per-language TTS voices (ADR 0039)
 
 
 class TenantInfo(_Model):

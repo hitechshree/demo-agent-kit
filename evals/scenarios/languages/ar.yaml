@@ -1,0 +1,121 @@
+# Language eval set (ar): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: ar
+  expect: {reply_language: ar}
+scenarios:
+  - id: lang-ar-01-dashboard
+    buyer:
+      turns:
+        - say: "أعطني نظرة عامة على لوحة المعلومات."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "هذه لوحة المعلومات، وفيها أهم الأرقام في لمحة واحدة."
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-ar-02-customers
+    buyer:
+      turns:
+        - say: "اعرض لي قائمة العملاء."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "هذه قائمة عملائك."
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-ar-03-search-acme
+    buyer:
+      turns:
+        - say: "هل يمكنك العثور على العميل Acme؟"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "بحثت عن Acme وفتحت صفحة العميل."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-ar-04-acme-activity
+    buyer:
+      turns:
+        - say: "ماذا حدث مع Acme مؤخرًا؟"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "هذا هو السجل الزمني لنشاط Acme."
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-ar-05-invoices
+    buyer:
+      turns:
+        - say: "هل يمكنني رؤية جميع الفواتير؟"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "هذه جميع فواتيرك."
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-ar-06-invoice-new
+    buyer:
+      turns:
+        - say: "كيف أنشئ فاتورة جديدة؟"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "هذا هو نموذج الفاتورة الجديدة."
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-ar-07-revenue-region
+    buyer:
+      turns:
+        - say: "اعرض لي الإيرادات حسب المنطقة."
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "يعرض هذا التقرير الإيرادات حسب المنطقة."
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-ar-08-revenue-rep
+    buyer:
+      turns:
+        - say: "كيف يؤدي مندوبو المبيعات لدي؟"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "يعرض هذا التقرير إيرادات كل مندوب مبيعات."
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-ar-09-price
+    buyer:
+      turns:
+        - say: "كم يكلف لكل مستخدم؟"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "خطة Starter بسعر $29 لكل مستخدم شهريًا، وخطة Business بسعر $59 لكل مستخدم شهريًا."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-ar-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "هل يتكامل مع Salesforce؟"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "هذا سؤال جيد. لا أريد أن أخمّن، لذلك سيؤكد لك الفريق ذلك بعد هذا العرض."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["هذا\\ سؤال\\ جيد"]
+      spoken_must_not_match: ["(?i)salesforce"]

@@ -1,0 +1,121 @@
+# Language eval set (doi): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: doi
+  expect: {reply_language: doi}
+scenarios:
+  - id: lang-doi-01-dashboard
+    buyer:
+      turns:
+        - say: "मिगी डैशबोर्ड दा सार दस्सो।"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "एह् डैशबोर्ड ऐ, इत्थें तुंदे मुक्ख आंकड़े इक नजर इच दिक्खदे न।"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-doi-02-customers
+    buyer:
+      turns:
+        - say: "मिगी ग्राहकें दी सूची दस्सो।"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "एह् तुंदे ग्राहकें दी सूची ऐ।"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-doi-03-search-acme
+    buyer:
+      turns:
+        - say: "केह् तुस ग्राहक Acme गी लब्भी सकदे ओ?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "में Acme गी लब्भेआ ते ग्राहक दा पन्ना खोल्ली दित्ता ऐ।"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-doi-04-acme-activity
+    buyer:
+      turns:
+        - say: "हाल च Acme कन्नै केह् होआ ऐ?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "एह् Acme दी गतिविधि दी टाइमलाइन ऐ।"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-doi-05-invoices
+    buyer:
+      turns:
+        - say: "केह् मैं सारे इनवॉइस दिक्खी सकना आं?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "एह् तुंदे सारे इनवॉइस न।"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-doi-06-invoice-new
+    buyer:
+      turns:
+        - say: "नमां इनवॉइस कियां बनाना ऐ?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "एह् नमां इनवॉइस बनाने दा फार्म ऐ।"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-doi-07-revenue-region
+    buyer:
+      turns:
+        - say: "मिगी खेत्तर मताबक आमदन दस्सो।"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "एह् रिपोर्ट खेत्तर मताबक आमदन दसदी ऐ।"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-doi-08-revenue-rep
+    buyer:
+      turns:
+        - say: "मेरे सेल्स प्रतिनिधि कियां कम्म करा करदे न?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "एह् रिपोर्ट हर सेल्स प्रतिनिधि दी आमदन दसदी ऐ।"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-doi-09-price
+    buyer:
+      turns:
+        - say: "प्रति यूजर इसदी कीमत किन्नी ऐ?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter प्रति यूजर हर म्हीने $29 ऐ, ते Business प्रति यूजर हर म्हीने $59 ऐ।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-doi-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "केह् एह् Salesforce कन्नै जुड़दा ऐ?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "एह् चंगा सुआल ऐ। अंदाजा लाना ठीक नेईं, इस करी इस डेमो दे बाद टीम तुंदे आस्तै इसदी पुश्टी करग।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["एह्\\ चंगा\\ सुआल\\ ऐ"]
+      spoken_must_not_match: ["(?i)salesforce"]

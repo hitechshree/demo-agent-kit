@@ -29,7 +29,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from bisect import bisect_left, bisect_right
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -221,12 +221,14 @@ EMOJI = re.compile("[\U0001f000-\U0001faff\U00002600-\U000027bf\U0001f1e6-\U0001
 _DANGLING_LINK_WORDS = re.compile(r"(?i)(?:\s*\b(?:at|here|see|visit|on|via)\b|\s*[:,;-])+\s*$")
 _SPACES = re.compile(r"\s+")
 _LETTER = re.compile(r"[^\W\d_]")
-_TERMINATORS = ".!?।"
+# Sentence ends that need no following space: danda/double danda (Indic), Urdu full stop, Arabic question
+# mark, Ol Chiki and Meetei Mayek full stops (task 3.4 languages).
+_HARD_TERMINATORS = "।॥۔؟᱾꯫"
+_TERMINATORS = ".!?" + _HARD_TERMINATORS
 
 # --- sentence splitting ------------------------------------------------------------------------------------
 _ABBREVIATIONS = frozenset({"e.g", "i.e", "mr", "mrs", "ms", "dr", "vs", "approx", "jr", "sr"})
 _CLOSERS = "\"')]}\u201d\u2019\u00bb"
-_DANDA = "।"
 
 
 @dataclass(frozen=True)
@@ -286,7 +288,7 @@ class _Doc:
 
     @classmethod
     def of(cls, raw: str) -> _Doc:
-        text = _digitize(normalize_text(raw)).lower()
+        text = _digitize(ascii_digits(normalize_text(raw))).lower()
         matches = list(_WORD.finditer(text))
         amounts = set(_amounts(text)) | {(normalize_number(n), None) for n in _ALL_NUMBERS.findall(text)}
         return cls(
@@ -408,6 +410,15 @@ def _integration_claim(doc: _Doc) -> _Claim:
 _CLAIM_BUILDERS = (_price_claim, _compliance_claim, _limit_claim, _sla_claim, _integration_claim)
 
 
+def ascii_digits(text: str) -> str:
+    """Native decimal digits (Devanagari ५, Arabic-Indic ٥, ...) as ASCII, so `₹५००` matches `500` in a chunk."""
+    return "".join(str(unicodedata.decimal(ch)) if ch.isdecimal() and not ch.isascii() else ch for ch in text)
+
+
+# (normalised sentence, retrieved chunk texts of this turn) -> violation reason or None (ADR 0039).
+ExtraClaimCheck = Callable[[str, Sequence[str]], str | None]
+
+
 def _clip(text: str) -> str:
     return text if len(text) <= MAX_OPEN_QUESTION_CHARS else text[: MAX_OPEN_QUESTION_CHARS - 3] + "..."
 
@@ -419,8 +430,11 @@ class SpeechFilter:
         *,
         channel: str = "widget",
         max_sentences: int = DEFAULT_MAX_SENTENCES,
+        extra_claim_check: ExtraClaimCheck | None = None,
     ) -> None:
         self._will_confirm = will_confirm_line
+        self._extra_claim_check = extra_claim_check
+        self._chunk_texts: list[str] = []
         self._channel = channel
         self._max_sentences = max_sentences
         self._chunks: list[_Doc] = []
@@ -431,8 +445,13 @@ class SpeechFilter:
         self._previous = ""  # previous sentence of this turn, when it carried no violation
 
     # --- per-turn state ------------------------------------------------------------------------------------
+    def set_will_confirm_line(self, line: str) -> None:
+        """The reply language changed (voice/language.py): speak the will-confirm line in the new language."""
+        self._will_confirm = line
+
     def new_turn(self, retrieved_texts: Sequence[str], buyer_asked_for_detail: bool = False) -> None:
         self._chunks = []
+        self._chunk_texts = []
         self._detail = buyer_asked_for_detail
         self._spoken = 0
         self._will_confirm_said = False
@@ -442,6 +461,7 @@ class SpeechFilter:
 
     def add_retrieved(self, texts: Sequence[str]) -> None:
         self._chunks.extend(_Doc.of(t) for t in texts)
+        self._chunk_texts.extend(texts)
 
     @property
     def sentences_spoken(self) -> int:
@@ -536,6 +556,8 @@ class SpeechFilter:
             claim = build(doc)
             if (claim.amounts or claim.terms) and not claim.supported_by(self._chunks):
                 return claim.reason
+        if self._extra_claim_check is not None:
+            return self._extra_claim_check(text, self._chunk_texts)
         return None
 
     # --- streaming helper ----------------------------------------------------------------------------------
@@ -543,8 +565,9 @@ class SpeechFilter:
         """Complete sentences in `buffer` plus the unfinished remainder.
 
         A sentence ends at `.`, `!` or `?` (plus closing quotes/brackets) followed by whitespace, or at
-        a Hindi danda. A dot inside a number (`2.5`) or after a known abbreviation (`e.g.`) does not end
-        a sentence; a terminator at the very end of the buffer waits for more text (`2.` of `2.5`).
+        a danda or another script's full stop (`_HARD_TERMINATORS`). A dot inside a number (`2.5`) or after a
+        known abbreviation (`e.g.`) does not end a sentence; a terminator at the very end of the buffer waits for
+        more text (`2.` of `2.5`).
         """
         sentences: list[str] = []
         start = 0
@@ -552,7 +575,7 @@ class SpeechFilter:
         n = len(buffer)
         while i < n:
             ch = buffer[i]
-            if ch == _DANDA:
+            if ch in _HARD_TERMINATORS:
                 end = self._after_closers(buffer, i + 1)
                 start = self._emit(buffer, start, end, sentences)
                 i = end

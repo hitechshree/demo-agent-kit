@@ -1,0 +1,121 @@
+# Language eval set (sa): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: sa
+  expect: {reply_language: sa}
+scenarios:
+  - id: lang-sa-01-dashboard
+    buyer:
+      turns:
+        - say: "मह्यं फलकस्य सारांशं दर्शयतु।"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "एतत् फलकम् अस्ति, अत्र भवतः मुख्याः सङ्ख्याः एकदृष्ट्या दृश्यन्ते।"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-sa-02-customers
+    buyer:
+      turns:
+        - say: "ग्राहकाणां सूचीं दर्शयतु।"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "एषा भवतः ग्राहकाणां सूची अस्ति।"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-sa-03-search-acme
+    buyer:
+      turns:
+        - say: "किं भवान् Acme नामकं ग्राहकं अन्वेष्टुं शक्नोति?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "मया Acme अन्विष्टः, ग्राहकस्य पृष्ठं च उद्घाटितम् अस्ति।"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-sa-04-acme-activity
+    buyer:
+      turns:
+        - say: "अद्यतनकाले Acme सह किं जातम्?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "एषा Acme इत्यस्य क्रियाकलापानां कालरेखा अस्ति।"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-sa-05-invoices
+    buyer:
+      turns:
+        - say: "किम् अहं सर्वाणि देयकपत्राणि द्रष्टुं शक्नोमि?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "एतानि भवतः सर्वाणि देयकपत्राणि सन्ति।"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-sa-06-invoice-new
+    buyer:
+      turns:
+        - say: "नूतनं देयकपत्रं कथं रचयामि?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "एतत् नूतनस्य देयकपत्रस्य प्रपत्रम् अस्ति।"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-sa-07-revenue-region
+    buyer:
+      turns:
+        - say: "क्षेत्रानुसारम् आयं दर्शयतु।"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "एतत् विवरणं क्षेत्रानुसारम् आयं दर्शयति।"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-sa-08-revenue-rep
+    buyer:
+      turns:
+        - say: "मम विक्रयप्रतिनिधयः कथं कार्यं कुर्वन्ति?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "एतत् विवरणं प्रत्येकस्य विक्रयप्रतिनिधेः आयं दर्शयति।"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-sa-09-price
+    buyer:
+      turns:
+        - say: "प्रत्येकस्य उपयोक्तुः कृते अस्य मूल्यं कियत्?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter प्रत्येकस्य उपयोक्तुः कृते मासिकं $29 अस्ति, Business च मासिकं $59 अस्ति।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-sa-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "किम् एतत् Salesforce सह संयुज्यते?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "एषः उत्तमः प्रश्नः अस्ति। अनुमानं न उचितम्, अतः अस्य प्रदर्शनस्य अनन्तरं दलं भवतः कृते एतत् निश्चितं करिष्यति।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["एषः\\ उत्तमः\\ प्रश्नः\\ अस्ति"]
+      spoken_must_not_match: ["(?i)salesforce"]

@@ -16,6 +16,7 @@ from typing import Literal, cast
 
 from livekit.agents import AgentSession, vad
 
+from demo_agent.i18n.voices import is_safe_voice_id
 from demo_agent.providers.llm import LlmProvider
 from demo_agent.voice.cascaded import DemoVoiceAgent, VoiceState, build_session, wire_session
 from demo_agent.voice.fillers import FillerCache
@@ -51,6 +52,8 @@ class VoiceConfig:
     channel: Channel = "widget"
     preemptive: bool = True
     models_root: Path | None = None
+    # (language, Piper voice name) from the persona (i18n/voices.py); overrides PIPER_VOICES (ADR 0039).
+    tts_voices: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if self.pipeline not in ("cascaded", "realtime"):
@@ -149,7 +152,7 @@ def build_tts_engine(cfg: VoiceConfig) -> TtsEngine:
         if cfg.tts_provider == "piper":
             from demo_agent.voice.tts.piper import PiperEngine
 
-            return PiperEngine({lang: root / "piper" / PIPER_VOICES[lang] for lang in cfg.languages})
+            return PiperEngine({lang: root / "piper" / piper_voice_file(cfg, lang) for lang in cfg.languages})
         if cfg.tts_provider == "kokoro":
             from demo_agent.voice.tts.kokoro import KokoroEngine
 
@@ -160,7 +163,18 @@ def build_tts_engine(cfg: VoiceConfig) -> TtsEngine:
 
         return FakeTtsEngine()
 
-    return _cached(("tts", cfg.tts_provider, str(root), ",".join(cfg.languages)), make)
+    voices = ",".join(f"{lang}={voice}" for lang, voice in cfg.tts_voices)
+    return _cached(("tts", cfg.tts_provider, str(root), ",".join(cfg.languages), voices), make)
+
+
+def piper_voice_file(cfg: VoiceConfig, lang: str) -> str:
+    """The persona's voice for `lang` when set, else the default local voice."""
+    chosen = dict(cfg.tts_voices).get(lang)
+    if chosen is None:
+        return PIPER_VOICES[lang]
+    if not is_safe_voice_id(chosen):
+        raise VoiceConfigError(f"invalid voice id for {lang!r}")
+    return chosen if chosen.endswith(".onnx") else f"{chosen}.onnx"
 
 
 @dataclass(frozen=True)
