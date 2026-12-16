@@ -181,7 +181,7 @@ public sealed class GatewayUnitTests
         Assert.DoesNotContain("198.51.100.7", sessions.Key, StringComparison.Ordinal);
 
         var hook = RateLimitMiddleware.Select(Request("POST", "/v1/hooks/Meeting-Provider"), options, hasher);
-        Assert.Equal(("hooks:meeting-provider", 100, TimeSpan.FromSeconds(1)), (hook!.Key, hook.Limit, hook.Window));
+        Assert.Equal(("hooks:meeting-provider:unsigned", 5, TimeSpan.FromSeconds(1)), (hook!.Key, hook.Limit, hook.Window));
         Assert.Equal("hooks:other", RateLimitMiddleware.Select(Request("POST", "/v1/hooks/" + new string('x', 50)), options, hasher)!.Key);
         Assert.Equal("hooks:other", RateLimitMiddleware.Select(Request("POST", "/v1/hooks/stripe"), options, hasher)!.Key);
         Assert.Equal("sessions", RateLimitMiddleware.Select(Request("POST", "/V1/Sessions/"), options, hasher)!.Name);

@@ -69,6 +69,8 @@ controlPlane:
         WIDGET_RATE_LIMIT_PER_HOUR: "10"
         ADMIN_RATE_LIMIT_PER_MINUTE: "600"
         WEBHOOK_RATE_LIMIT_PER_SECOND: "100"
+        WEBHOOK_CLIENT_RATE_LIMIT_PER_SECOND: "50"
+        WEBHOOK_UNSIGNED_RATE_LIMIT_PER_SECOND: "5"
         CLIENT_RATE_LIMIT_PER_MINUTE: "600"
         GATEWAY_TRUSTED_PROXIES: 10.0.0.0/8   # load balancer CIDRs; required outside local/dev/test
     core-api:
@@ -123,6 +125,7 @@ controlPlane:
       env:
         BRIEF_SETTLE_SECONDS: "5"
         BRIEF_LLM_TIMEOUT_SECONDS: "60"
+        BRIEF_MASK_TRANSCRIPT: "true"
         ADMIN_CONSOLE_URL: https://admin.demo.example.invalid
         SLACK_WEBHOOK_HOSTS: hooks.slack.com
     ingestion:
