@@ -15,7 +15,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Core.Api.Messaging;
 using DemoAgent.Core.Api.Knowledge;
 using DemoAgent.Shared.Embeddings;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Core.Api.Seed;
