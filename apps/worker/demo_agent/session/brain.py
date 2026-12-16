@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -274,6 +274,8 @@ class Brain:
         spans: TurnSpans | None = None,
         language: str = "en",
         max_minutes: int = 30,
+        meeting: tb.MeetingControls | None = None,
+        extra_tools: Mapping[str, tb.ToolHandler] | None = None,
     ) -> None:
         self._browser = browser
         self.browser = browser
@@ -306,8 +308,9 @@ class Brain:
             booking=tb.StaticBookingLink(context.persona.booking_link),
             playbook_matcher=self.matcher,
             playbook_runner=runner,
+            meeting=meeting,
         )
-        self.dispatcher = ToolDispatcher(ctx, channel, model=settings.fast_model)
+        self.dispatcher = ToolDispatcher(ctx, channel, model=settings.fast_model, extra_handlers=extra_tools)
         services = AgentServices(
             speak=hooks.speak,
             emit=hooks.emit,

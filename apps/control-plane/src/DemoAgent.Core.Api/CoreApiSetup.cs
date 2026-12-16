@@ -124,6 +124,7 @@ public static class CoreApiSetup
         v1.MapPrivacy();
         v1.MapJobs();
         app.MapWorkerEndpoints();
+        app.MapWorkerMeetingEndpoints();
         app.MapWorkerDeckEndpoints();
         return app;
     }
