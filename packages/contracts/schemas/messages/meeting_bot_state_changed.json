@@ -37,6 +37,11 @@
       "type": "string",
       "format": "uuid"
     },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The bot's tenant, so consumers can work under RLS without the ops role (ADR 0035)."
+    },
     "session_id": {
       "oneOf": [
         {

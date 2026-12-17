@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace DemoAgent.IntegrationTests.Meetings;
 
-/// <summary>Migration 0005 (task 2.5): forced RLS on the new tables, and down then up.</summary>
+/// <summary>Migration 0008 (task 2.5): forced RLS on the new tables, and down then up.</summary>
 [Trait("Category", "Integration")]
 [Collection(PostgresTestGroup.Name)]
 public sealed class MeetingEntryPointsSchemaTests(PostgresFixture db) : IClassFixture<PostgresFixture>

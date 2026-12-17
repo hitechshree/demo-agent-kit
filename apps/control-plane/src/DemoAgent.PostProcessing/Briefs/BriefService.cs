@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DemoAgent.PostProcessing.Meetings;
 using DemoAgent.PostProcessing.Scoring;
 using DemoAgent.PostProcessing.Sessions;
 using DemoAgent.PostProcessing.Transcripts;
@@ -21,7 +22,8 @@ public sealed partial class BriefService(TranscriptSource transcripts, BriefGene
         ArgumentNullException.ThrowIfNull(session);
         var (utterances, interruptions) = await transcripts.LoadAsync(session, ct).ConfigureAwait(false);
         var turns = TranscriptCleaner.Clean(utterances, interruptions, new SpeakerLabels(session.PersonaName, session.Visitor?.Name));
-        var request = new BriefRequest(session, turns, KnownQualification(completed, session.Events), OpenQuestions(completed, session.Events));
+        var request = new BriefRequest(session, turns, KnownQualification(completed, session.Events), OpenQuestions(completed, session.Events),
+            session.IsMeeting ? Meeting(session, utterances, completed.EndReason) : null);
         var draft = await generator.GenerateAsync(request, ct).ConfigureAwait(false);
         var briefId = Guid.CreateVersion7();
 
@@ -48,7 +50,20 @@ public sealed partial class BriefService(TranscriptSource transcripts, BriefGene
 
         var brief = MessageJson.Deserialize<Brief>(System.Text.Encoding.UTF8.GetBytes(json))
             ?? throw new InvalidOperationException("The brief did not deserialize.");
-        return new BriefResult(new StoredBrief(briefId, request.Session.SessionId, json, score, draft.Model, BriefPrompt.PromptVersion), brief, draft);
+        return new BriefResult(new StoredBrief(briefId, request.Session.SessionId, json, score, draft.Model,
+            BriefPrompt.VersionTag(request.PromptVersion)), brief, draft);
+    }
+
+    /// <summary>Outcome, time in the call and participants of a meeting session (ADR 0035).</summary>
+    internal static MeetingSummary Meeting(SessionContext session, IReadOnlyList<RawUtterance> utterances, EndReason endReason)
+    {
+        var facts = session.Meeting ?? MeetingFacts.None;
+        var participants = ParticipantStats.Build(facts.Participants, utterances, session.PersonaName, facts.BotName);
+        int? inCall = facts.AdmittedAt is { } admitted && facts.LeftAt is { } left && left >= admitted
+            ? (int)Math.Min((left - admitted).TotalSeconds, int.MaxValue)
+            : facts.AdmittedAt is not null ? session.DurationSeconds : null;
+        return new MeetingSummary(facts.Platform, MeetingOutcomes.Classify(facts, endReason), facts.AdmittedAt is not null, inCall,
+            participants);
     }
 
     internal static LeadSignals Signals(BriefDraft draft, BriefRequest request, SessionCompleted completed)

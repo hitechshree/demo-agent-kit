@@ -80,6 +80,7 @@ public sealed class ApiFixture : IAsyncLifetime
                 services.AddSingleton<ISessionControl>(Fakes);
                 services.AddSingleton<IAgentJobs>(Fakes);
                 services.AddSingleton<IIngestionQueue>(Fakes);
+                services.AddSingleton<DemoAgent.Core.Api.Decks.IDeckRenderQueue>(Fakes);
             });
         });
 

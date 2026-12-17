@@ -285,7 +285,7 @@ public sealed partial class MeetingBotService(
         try
         {
             await events.PublishStateAsync(new MeetingBotStateChanged(now, bot.SessionId, detail, from, bot.Id,
-                Guid.CreateVersion7(), 1, now, bot.SessionId, to), ct).ConfigureAwait(false);
+                Guid.CreateVersion7(), 1, now, bot.SessionId, bot.TenantId, to), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

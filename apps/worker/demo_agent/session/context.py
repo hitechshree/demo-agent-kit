@@ -11,8 +11,9 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from demo_agent.agent.playbooks import Playbook
 from demo_agent.knowledge.map_client import (
     ElementRule,
     Feature,
@@ -78,6 +79,25 @@ class RuleInfo(_Model):
 class PlaybookInfo(_Model):
     id: UUID
     intent: str
+    trigger_phrases: tuple[str, ...] = ()
+    steps: tuple[dict[str, Any], ...] = ()
+    success_check: dict[str, Any] | None = None
+    params_schema: dict[str, Any] | None = None
+    version: int = 1
+
+    def to_playbook(self) -> Playbook:
+        """The runnable form used by agent/playbooks.py."""
+        return Playbook.model_validate(
+            {
+                "id": str(self.id),
+                "intent": self.intent,
+                "trigger_phrases": list(self.trigger_phrases),
+                "steps": list(self.steps),
+                "success_check": self.success_check,
+                "params_schema": self.params_schema,
+                "version": self.version,
+            }
+        )
 
 
 class MapInfo(_Model):
@@ -87,6 +107,20 @@ class MapInfo(_Model):
     features: tuple[FeatureInfo, ...] = ()
     forbidden_rules: tuple[RuleInfo, ...] = ()
     playbooks: tuple[PlaybookInfo, ...] = ()
+
+
+class QualificationFieldInfo(_Model):
+    key: str
+    question: str
+    required: bool = False
+
+
+class MeetingSlidesOption(_Model):
+    """Persona option "start meetings with slides N..M" (ADR 0032): 1-based and inclusive."""
+
+    deck_id: UUID
+    from_slide: int = Field(ge=1)
+    to_slide: int = Field(ge=1)
 
 
 class PersonaInfo(_Model):
@@ -99,6 +133,28 @@ class PersonaInfo(_Model):
     greeting: str | None = None
     booking_link: str | None = None
     max_minutes: int = 30
+    qualification_fields: tuple[QualificationFieldInfo, ...] = ()
+    voice: dict[str, Any] | None = None
+    meeting_slides: MeetingSlidesOption | None = None
+
+    @field_validator("qualification_fields", mode="before")
+    @classmethod
+    def _valid_fields(cls, value: Any) -> tuple[QualificationFieldInfo, ...]:
+        """Tenant-authored JSON: malformed entries are skipped instead of failing the whole session."""
+        if not isinstance(value, list | tuple):
+            return ()
+        fields: list[QualificationFieldInfo] = []
+        for item in value:
+            try:
+                fields.append(QualificationFieldInfo.model_validate(item))
+            except ValidationError:
+                continue
+        return tuple(fields)
+
+    @field_validator("voice", mode="before")
+    @classmethod
+    def _valid_voice(cls, value: Any) -> dict[str, Any] | None:
+        return value if isinstance(value, dict) else None
 
 
 class TenantInfo(_Model):

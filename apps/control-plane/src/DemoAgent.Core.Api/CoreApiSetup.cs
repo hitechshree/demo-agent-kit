@@ -1,18 +1,21 @@
 using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Security;
 using System.Globalization;
+using DemoAgent.Core.Api.Retention;
 using DemoAgent.Core.Api.Sessions;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
+using DemoAgent.Core.Api.Decks;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Endpoints;
+using DemoAgent.Core.Api.Jobs;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Core.Api.Messaging;
 using DemoAgent.Core.Api.Knowledge;
 using DemoAgent.Shared.Embeddings;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Core.Api.Seed;
@@ -48,6 +51,7 @@ public static class CoreApiSetup
         services.AddSingleton(_ => new IpHasher(configuration["IP_HASH_KEY"]));
         services.AddSingleton<UnavailableServices>();
         AddWorkerAssigner(services, configuration);
+        AddExploreJobs(services, configuration);
         services.AddSingleton<ISessionControl>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IAgentJobs>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IObjectStore>(_ => new FileObjectStore(
@@ -58,8 +62,12 @@ public static class CoreApiSetup
         services.AddKnowledgeSearchAuth(configuration);
         services.AddDemoAgentEmbeddings(configuration);
         services.AddScoped<KnowledgeSearch>();
+        services.AddSingleton(sp => SlideUrlSigner.Create(configuration["SLIDE_URL_SIGNING_KEY"],
+            DeploymentEnvironment.IsDevelopmentLike(configuration), sp.GetService<TimeProvider>() ?? TimeProvider.System));
         AddSessionEventIngest(services, configuration);
         services.AddSessionRateLimit(configuration);
+        AddCaptcha(services, configuration);
+        AddRetention(services, configuration);
         services.AddSingleton(sp => new ConcurrencyLimits(configuration["PLAN_CONCURRENT_SESSIONS"],
             int.TryParse(configuration["VISITOR_CONCURRENT_SESSIONS"], NumberStyles.Integer, CultureInfo.InvariantCulture,
                 out var perVisitor) && perVisitor > 0 ? perVisitor : ConcurrencyLimits.DefaultPerVisitor,
@@ -109,10 +117,15 @@ public static class CoreApiSetup
         v1.MapPlaybooks();
         v1.MapKnowledgeSources();
         v1.MapKnowledgeSearch();
+        v1.MapDecks();
+        v1.MapSlideImages();
         v1.MapLinks();
         v1.MapSessions();
         v1.MapPrivacy();
+        v1.MapJobs();
         app.MapWorkerEndpoints();
+        app.MapWorkerMeetingEndpoints();
+        app.MapWorkerDeckEndpoints();
         return app;
     }
 
@@ -133,6 +146,7 @@ public static class CoreApiSetup
         if (string.IsNullOrWhiteSpace(url))
         {
             services.AddSingleton<IIngestionQueue>(sp => sp.GetRequiredService<UnavailableServices>());
+            services.AddSingleton<IDeckRenderQueue, UnavailableDeckRenderQueue>();
             return;
         }
 
@@ -140,12 +154,59 @@ public static class CoreApiSetup
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIngestionQueue, RabbitMqIngestionQueue>();
+        services.AddSingleton<IDeckRenderQueue, RabbitMqDeckRenderQueue>();
         services.AddScoped<IMessageHandler<SessionEventBatch>, SessionEventBatchHandler>();
         services.AddHostedService(sp =>
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionEventBatch>>(sp, SessionEventsQueue));
     }
 
+    /// <summary>Retention job (ADR 0028): registered always (tests run it directly), scheduled only when enabled.</summary>
+    private static void AddRetention(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = RetentionOptions.FromConfiguration(configuration);
+        services.AddSingleton(options);
+        services.AddSingleton<IRetentionStore, PostgresRetentionStore>();
+        services.AddSingleton(sp => new RetentionJob(sp.GetRequiredService<IRetentionStore>(), sp.GetRequiredService<IObjectStore>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<ILogger<RetentionJob>>()));
+        if (options.Enabled)
+        {
+            services.AddHostedService<RetentionService>();
+        }
+    }
+
+    /// <summary>Widget CAPTCHA (ADR 0028): the fake verifier in local/dev/test, a fail-closed one elsewhere.</summary>
+    private static void AddCaptcha(IServiceCollection services, IConfiguration configuration)
+    {
+        var raw = configuration["CAPTCHA_SESSIONS_PER_HOUR"];
+        var perHour = CaptchaPolicy.DefaultSessionsPerHour;
+        if (!string.IsNullOrWhiteSpace(raw)
+            && (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out perHour) || perHour < 0))
+        {
+            throw new InvalidOperationException("CAPTCHA_SESSIONS_PER_HOUR must be a whole number, 0 or more.");
+        }
+
+        services.AddSingleton<ICaptchaVerifier>(_ => DeploymentEnvironment.IsDevelopmentLike(configuration)
+            ? new FakeCaptchaVerifier() : new UnavailableCaptchaVerifier());
+        services.AddSingleton(sp => new CaptchaPolicy(perHour, sp.GetRequiredService<ICaptchaVerifier>(),
+            sp.GetService<TimeProvider>()));
+    }
+
     public const string SessionEventsQueue = "session.events";
+
+    /// <summary>
+    /// Explorer jobs (ADR 0031): the dispatcher is a documented stub until the Orchestrator has an explore-worker pool;
+    /// the weekly explore / nightly replay scheduler runs only with EXPLORE_SCHEDULE_ENABLED=true (it uses the ops role).
+    /// </summary>
+    private static void AddExploreJobs(IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IExploreDispatcher, PendingExploreDispatcher>();
+        services.AddScoped<JobProgressRecorder>();
+        if (string.Equals(configuration["EXPLORE_SCHEDULE_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddHostedService<ExploreScheduleService>();
+        }
+    }
 
     /// <summary>
     /// The Orchestrator client when ORCHESTRATOR_URL is set (ORCHESTRATOR_API_TOKEN then required); without it, in

@@ -42,6 +42,7 @@ Exceeding returns `429` with `Retry-After`.
 | `quota_exceeded` | 402 | allowance reached with hard stop |
 | `no_capacity` | 503 | no warm worker within 3 s; `Retry-After: 5` |
 | `rate_limited` | 429 | |
+| `captcha_required` | 429 | widget: too many sessions from one client address in the last hour; retry with `X-Captcha-Token` (ADR 0028) |
 | `app_not_ready` | 409 | target app has no published map |
 | `internal` | 500 | |
 
@@ -121,6 +122,10 @@ Platform detected from URL host: `zoom.us`/`*.zoom.us` -> zoom; `teams.microsoft
     `DELETE .../connections/{id}`, `POST .../connections/{id}/sync` (editor; owner or admin).
   - `POST /v1/hooks/slack/commands`: Slack slash command `/demo-agent join <url> [at HH:MM] [app <name>]`, verified
     with the v0 signing secret (5-minute window); ephemeral reply; status updates to the command's `response_url`.
+- `PUT /internal/v1/worker/meeting/participants` (Core.Api, worker JWT only, not routed by the Gateway; ADR 0038):
+  `{ "participants": [ { "provider_participant_id", "display_name", "email"?, "is_host", "first_seen_at", "talk_time_s" } ] }`
+  (max 200), upserted into `meetings.participants` for the token's session; 204; 409 when the session is not an active
+  meeting session.
 
 ### 4.5 Leads, analytics, usage
 - `GET /v1/leads?score=&from=&to=&q=` visitors with latest brief.

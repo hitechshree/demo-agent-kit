@@ -49,6 +49,7 @@ internal static class SchemaMapping
         b.Entity<LinkToken>().ToTable("link_tokens", Core);
         b.Entity<Integration>().ToTable("integrations", Core);
         b.Entity<AuditLogEntry>().ToTable("audit_log", Core);
+        b.Entity<Job>().ToTable("jobs", Core);
         b.Entity<UsageMonthly>(e =>
         {
             e.ToTable("usage_monthly", Core);
@@ -64,6 +65,12 @@ internal static class SchemaMapping
         {
             e.ToTable("chunks", Knowledge);
             e.Property(x => x.Embedding).HasColumnType(Embedding);
+        });
+        b.Entity<Deck>().ToTable("decks", Knowledge);
+        b.Entity<DeckSlide>(e =>
+        {
+            e.ToTable("deck_slides", Knowledge);
+            e.HasKey(x => new { x.DeckId, x.SlideIndex });
         });
     }
 }

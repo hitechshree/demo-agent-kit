@@ -5,12 +5,15 @@ namespace DemoAgent.PostProcessing.Briefs;
 
 /// <summary>
 /// The contract <c>brief.json</c> (copied into DemoAgent.Shared by gen-csharp.sh) with its sibling <c>$ref</c>s inlined,
-/// and the model's view of it: the same schema without <c>brief_id</c>, <c>session_id</c>, <c>generated_at</c> and
-/// <c>links</c> (05-prompts.md section 4), which code fills in.
+/// and the model's view of it: the same schema without <c>brief_id</c>, <c>session_id</c>, <c>generated_at</c>,
+/// <c>links</c> (05-prompts.md section 4), <c>meeting</c> and <c>buyer.participants</c> (ADR 0035), which code fills in.
 /// </summary>
 public sealed class BriefSchema
 {
-    public static readonly IReadOnlyList<string> CodeOwnedFields = ["brief_id", "session_id", "generated_at", "links"];
+    public static readonly IReadOnlyList<string> CodeOwnedFields = ["brief_id", "session_id", "generated_at", "links", "meeting"];
+
+    /// <summary>Code-owned field inside <c>buyer</c>: meeting participants are built from data, not by the model (ADR 0035).</summary>
+    public const string ParticipantsField = "participants";
     private const string ResourcePrefix = "DemoAgent.Shared.Contracts.Schemas.";
     private readonly Lazy<Task<(JsonSchema Full, JsonSchema Model)>> _schemas;
 
@@ -107,6 +110,8 @@ public sealed class BriefSchema
         {
             properties.Remove(field);
         }
+
+        properties["buyer"]?["properties"]?.AsObject().Remove(ParticipantsField);
 
         var required = model["required"]!.AsArray();
         foreach (var item in required.Where(r => CodeOwnedFields.Contains(r!.GetValue<string>())).ToList())

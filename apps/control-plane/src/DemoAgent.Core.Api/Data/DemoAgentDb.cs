@@ -26,8 +26,11 @@ public sealed class DemoAgentDb(DbContextOptions<DemoAgentDb> options) : DbConte
     public DbSet<Integration> Integrations => Set<Integration>();
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
     public DbSet<UsageMonthly> UsageMonthly => Set<UsageMonthly>();
+    public DbSet<Job> Jobs => Set<Job>();
     public DbSet<KnowledgeSource> KnowledgeSources => Set<KnowledgeSource>();
     public DbSet<KnowledgeChunk> KnowledgeChunks => Set<KnowledgeChunk>();
+    public DbSet<Deck> Decks => Set<Deck>();
+    public DbSet<DeckSlide> DeckSlides => Set<DeckSlide>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

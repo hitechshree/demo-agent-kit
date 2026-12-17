@@ -14,6 +14,7 @@ internal static class DocumentKinds
             ".md" or ".markdown" => DocumentKind.Markdown,
             ".txt" => DocumentKind.Text,
             ".html" or ".htm" => DocumentKind.Html,
+            ".png" or ".jpg" or ".jpeg" or ".tif" or ".tiff" => DocumentKind.Image,
             _ => DocumentKind.Unknown,
         };
     }
@@ -27,5 +28,15 @@ internal static class DocumentKinds
         "text/markdown" => DocumentKind.Markdown,
         "text/plain" => DocumentKind.Text,
         _ => DocumentKind.Unknown,
+    };
+
+    /// <summary>The media type sent with a file to a document service.</summary>
+    public static string MediaTypeOf(string fileName) => Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant() switch
+    {
+        ".pdf" => "application/pdf",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".tif" or ".tiff" => "image/tiff",
+        _ => "application/octet-stream",
     };
 }

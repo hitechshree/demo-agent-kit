@@ -10,6 +10,7 @@
 | minio | `minio/minio` | 9000, 9001 | bucket `sessions`, `knowledge`, `assets` created by init job |
 | otel-collector | `otel/opentelemetry-collector-contrib` | 4317, 4318 | exports to tempo, loki, prometheus |
 | tempo / loki / prometheus / grafana | official images | 3200 / 3100 / 9090 / 3000 | dashboards provisioned from `infra/grafana/dashboards` |
+| alertmanager | `prom/alertmanager` | 9093 | routes Prometheus alerts (ADR 0029); receiver URLs/keys are files in `run/secrets/alertmanager/` |
 | fake-idp | small OIDC server (e.g. `ghcr.io/soluto/oidc-server-mock`) | 8081 | users from 02-database.md seed |
 | fixture-app | built from `apps/fixture-app` | 4000 | see 08-testing-evals.md |
 | gateway, core-api, orchestrator, meetings, integrations, postprocessing, ingestion | built from `apps/control-plane` | 8080 (gateway only exposed) | each with `/health/ready` healthcheck |
@@ -53,6 +54,9 @@
 | `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
 | `VISITOR_CONCURRENT_SESSIONS` | 3 | Core.Api: open sessions per visitor email |
 | `PLAN_CONCURRENT_SESSIONS` | empty | Core.Api: `plan=limit` overrides of the built-in plan limits (starter 2, growth 5, enterprise 20, internal 5); see ADR 0013 |
+| `CAPTCHA_SESSIONS_PER_HOUR` | 3 | Core.Api: widget sessions per client address hash and tenant in the last hour; from that count on, `POST /v1/sessions` needs a valid `X-Captcha-Token` or answers 429 `captcha_required`. 0 = off. Needs `IP_HASH_KEY`. Fake verifier in local/dev/test (token `fake-captcha-pass`); elsewhere every token is refused until a provider adapter exists (ADR 0028) |
+| `RETENTION_JOB_ENABLED` | `false` | Core.Api: run the retention job (sessions, briefs, events and session artefacts older than the tenant's `data_retention_days`; ADR 0028). The Helm chart sets `true` |
+| `RETENTION_INTERVAL_HOURS` | 24 | Core.Api: hours between retention runs (1-168) |
 | `CORE_API_URL` / `MEETINGS_URL` / `INTEGRATIONS_URL` | `http://<service>:8080` | Gateway upstreams; workers read their session context from `CORE_API_URL` (internal, never through the Gateway) |
 | `STAGE_URL` | `http://stage:80` | Gateway upstream for `/stage` and, unless `WIDGET_ASSETS_URL` is set, `/widget` |
 | `WIDGET_ASSETS_URL` | empty | Gateway upstream for `/widget` assets (CDN or bucket) |
@@ -63,6 +67,7 @@
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
 | `SESSION_IDLE_SECONDS` | 180 | `AssignSession.limits.idle_seconds` |
 | `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API; required outside local/dev/test |
+| `EXPLORE_SCHEDULE_ENABLED` | `false` | Core.Api: hourly pass that queues the weekly explorer re-run and nightly playbook replay per app (ops role; ADR 0031) |
 | `ORCHESTRATOR_API_TOKEN` | generated | bearer token for that API (internal secret); `WORKER_TOKEN_SIGNING_KEY` signs worker JWTs |
 | `WORKER_TOKEN_SIGNING_KEY` / `RABBITMQ_URL` (Core.Api) | generated / see above | Core.Api validates worker JWTs on `/internal/v1/worker/*` and consumes `session.events`; both required outside local/dev/test (ADR 0015). Without RABBITMQ_URL, knowledge ingest answers 503 (ADR 0017) |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
@@ -80,10 +85,23 @@
 | `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief emails (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
 | `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief emails |
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
-| `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, or `openai/` with `OPENAI_API_KEY`) |
+| `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call attempt; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, `openai/` with `OPENAI_API_KEY`, or `sarvam/<model>` such as `sarvam/sarvam-105b` on Sarvam V2 chat with `SARVAM_API_KEY`, reasoning off, for briefs in Indian languages; ADR 0037) |
+| `BRIEF_LLM_MAX_RETRIES` | 2 | Polly retries (0-5) of a transient brief model failure (connection, timeout, 408/429/5xx); 402 (credits exhausted) and other 4xx are not retried and the facts-only fallback brief is stored |
+| `SARVAM_API_KEY` | empty | Sarvam AI key (ADR 0037, ADR 0036), used by the worker (`sarvam/<model>` LLM ids, `STT_PROVIDER`/`TTS_PROVIDER=sarvam`, `EMBEDDING_MODEL=sarvam/...`), Ingestion/Core.Api (`EMBEDDING_MODEL=sarvam/...`, `DOC_PARSER_PROVIDER=sarvam`) and PostProcessing (`LLM_STRONG_MODEL=sarvam/...`); read from the environment only, never logged |
+| `SARVAM_BASE_URL` | `https://api.sarvam.ai` | https only (http allowed for a loopback mock) |
+| `SARVAM_MAX_RETRIES` | 3 | Polly retries (0-10) of transient Sarvam embedding and Document AI failures; 402 is never retried |
+| `DOC_PARSER_PROVIDER` | `local` | Ingestion: `local` (in-process parsers only; image uploads fail with a clear error) or `sarvam`: images (png, jpg, tiff) always, and PDFs whose local text looks like a scan or is mostly non-Latin, go to Sarvam Document AI (₹0.50/page); its Markdown feeds the usual chunker. Other formats stay local |
+| `DOC_PARSER_MIN_CHARS_PER_PAGE` | 100 | PDFs with fewer locally extracted characters per page are treated as scans |
+| `DOC_PARSER_NON_LATIN_PERCENT` | 30 | PDFs whose local text has at least this share of non-Latin letters go to Sarvam (Indic PDF fonts often extract garbled) |
+| `SARVAM_DOC_LANGUAGE` | empty | BCP-47 code sent to Sarvam (`hi-IN`, `ta-IN`, `en-IN`, ...); empty = from the PDF text's dominant script, images use Sarvam's Indic default |
+| `SARVAM_DOC_TIMEOUT_SECONDS` | 600 | longest wait (30-3600) for one parse job; status is polled from 2 s growing to 15 s |
+| `SARVAM_DOC_MAX_PAGES_PER_FILE` | 100 | files with more pages are not sent (the local text is kept when there is any); PDFs are sent in 20-page jobs |
+| `SARVAM_DOC_MONTHLY_PAGE_CAP` | 1000 | pages each tenant may send to Sarvam per calendar month (UTC), counted in `core.usage_monthly.doc_parse_pages`; 0 disables Sarvam parsing |
 | `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`); https required outside local/dev/test. Meetings also uses it for the calendar OAuth redirect `<url>/meetings/calendar/callback` |
 | `SLACK_WEBHOOK_HOSTS` | `hooks.slack.com` | comma list of hosts a tenant's Slack incoming-webhook URL (secret `webhook_url`) may point to |
 | `IP_HASH_SALT_ROTATION` | `daily` | |
+| `SLIDE_URL_SIGNING_KEY` | generated | Core.Api: HMAC-SHA256 key (at least 32 bytes) for signed, expiring `/v1/slides/...` image URLs used by the stage page (ADR 0032); required outside local/dev/test, a random per-process key otherwise |
+| `SOFFICE_PATH` | `soffice` | Ingestion: LibreOffice headless binary for PPTX -> PDF deck conversion (the Ingestion image installs it; without it only PDF decks render) |
 ### Worker
 | Var | Default | Description |
 | --- | --- | --- |
@@ -92,10 +110,16 @@
 | `MODE` | `session` | session, explore |
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
 | `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
+| `EXPLORE_JOB_FILE` | `/run/explore/job.json` | `MODE=explore`: job spec (app, forbidden rules, published map, `credential_ref`; ADR 0031) |
+| `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json`, `report.json`, `progress.jsonl` and screenshots go |
+| `EXPLORE_USE_LLM` | `true` | `MODE=explore`: page summaries and feature grouping with `LLM_FAST_MODEL` / `LLM_STRONG_MODEL`; `false` = heuristics only |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
-| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `ollama/bge-m3` / 1024 | Same value for worker, Core.Api (search) and Ingestion. `ollama/<model>` (OLLAMA_BASE_URL), `openai/<model>` (OPENAI_API_KEY) or `fake/hash` (local/dev/test only; the default there when unset). DIM is the model's native size, at most 1536 (the DB column); shorter vectors are stored zero-padded, which keeps cosine distances exact (ADR 0017). Changing the model requires re-ingesting every source |
-| `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | |
-| `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | |
+| `SARVAM_STT_MODE` | `rest` | `rest` (one Saaras request per VAD segment) or `realtime` (WebSocket streaming) |
+| `SARVAM_TTS_SPEAKER` | (empty) | Bulbul voice name; empty = Sarvam's default |
+| `LLM_OPENAI_BASE_URL` / `LLM_OPENAI_API_KEY` | (empty) | any OpenAI-compatible endpoint, used by LLM ids `compat/<model>` (Groq, OpenRouter, Gemini OpenAI endpoint); key optional |
+| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `ollama/bge-m3` / 1024 | Same value for worker, Core.Api (search) and Ingestion. `ollama/<model>` (OLLAMA_BASE_URL), `openai/<model>` (OPENAI_API_KEY), `sarvam/embeddinggemma-2` (SARVAM_API_KEY, `EMBEDDING_DIM=768`, ADR 0037) or `fake/hash` (local/dev/test only; the default there when unset). DIM is the model's native size, at most 1536 (the DB column); shorter vectors are stored zero-padded, which keeps cosine distances exact (ADR 0017). Changing the model requires re-ingesting every source |
+| `STT_PROVIDER` / `STT_API_KEY` / `STT_MODEL` | from ADR | `faster_whisper`, `vosk`, `fake`, `sarvam` (ADR 0036) |
+| `TTS_PROVIDER` / `TTS_API_KEY` | from ADR | `piper`, `kokoro`, `fake`, `sarvam` (ADR 0036) |
 | `VOICE_PIPELINE` | `cascaded` | cascaded, realtime (realtime needs a vendor key; ADR 0002) |
 | `VOICE_LANGUAGES` | `en,hi` | Comma list; first is the default reply language. Supported locally: en, hi |
 | `VOICE_PREEMPTIVE` | 1 | Start the LLM before end of turn is confirmed (LiveKit preemptive generation) |
@@ -125,6 +149,7 @@
 - Control plane: HPA on CPU 70%; PodDisruptionBudgets; Postgres managed (Azure Flexible Server / RDS) with PITR.
 - Regions: separate clusters per region (`in`, `eu`, `us`); tenant `region` pins data and workers.
 - Secrets via CSI secrets store driver. No secrets in Helm values.
+- Implemented in `infra/helm/demo-agent` (one umbrella chart; `values.yaml` prod-shaped, `values-dev.yaml`), with the egress proxy in `infra/egress-proxy`. Workers default to a KEDA ScaledJob (a fresh pod per session) instead of a Deployment; NetworkPolicies are default-deny; see ADR 0028. CI runs `helm lint --strict` and `helm template` only.
 
 ## 4. Observability
 Metric names, types and labels: `infra/prometheus/metrics.yaml` (the catalogue; a worker unit test checks every
@@ -146,5 +171,18 @@ CPU/memory by the Orchestrator from heartbeats, per-call latencies by the worker
 | ProviderCircuitOpen | any provider circuit open > 5 min | warn |
 | BriefDelay | p95 brief delay > 5 min | warn |
 | MeetingJoinFailures | > 20% failed joins in 30 min | warn |
+Each rule also has a `runbook` annotation (`docs/runbooks/*.md`); customer-visible ones carry `status_component` /
+`status_impact` for the status page. Meta-alerts on the alerting path (`Watchdog`, `AlertNotificationsFailing`,
+`AlertRuleEvaluationFailing`) are in `infra/prometheus/meta-alerts.yml`.
+### Alert routing (`infra/alertmanager/alertmanager.yml`, ADR 0029)
+| Match | Receiver | Destination file in `/etc/alertmanager/secrets/` |
+| --- | --- | --- |
+| `alertname=Watchdog` | heartbeat | `heartbeat_url` (dead man's switch) |
+| `status_component` set (continue) | statuspage | `statuspage_webhook_url` (Alertmanager webhook JSON v4) |
+| `notify_tenant_admins="true"` (continue) | tenant-admins | none yet (task 3.3) |
+| `severity="page"` | oncall-page | `pagerduty_routing_key`, `slack_webhook_url` (alternative: oncall-page-opsgenie, `opsgenie_api_key`) |
+| `severity="warn"` / anything else | oncall-warn | `slack_webhook_url` |
+No env vars: Alertmanager reads these files at send time; placeholders in `infra/alertmanager/secrets.example/`.
+Runbook: `docs/runbooks/alert-routing.md`.
 ### Logging fields (every log line)
 `ts, level, service, env, region, trace_id, span_id, tenant_id, session_id, turn_id, worker_id, event, msg`.

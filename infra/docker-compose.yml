@@ -139,6 +139,28 @@ services:
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./prometheus/meta-alerts.yml:/etc/prometheus/meta-alerts.yml:ro
+    depends_on: [alertmanager]
+
+  # On-call routing and the status page webhook (task 3.7, ADR 0029). Receiver URLs and keys are files in
+  # run/secrets/alertmanager/ (gitignored; names in infra/alertmanager/secrets.example/). Without them alerts still
+  # show at http://localhost:9093 and each notification fails with "no such file" (nothing leaves the machine).
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://localhost:9093
+    ports: ["9093:9093"]
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ../run/secrets/alertmanager:/etc/alertmanager/secrets:ro
+      - alertmanagerdata:/alertmanager
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9093/-/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
 
   grafana:
     image: grafana/grafana:13.1.12
@@ -237,8 +259,9 @@ services:
       ollama: { condition: service_started }
   ingestion:
     <<: *cp-service
-    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Ingestion } }
-    volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects:ro]
+    # LibreOffice headless converts PPTX decks to PDF (ADR 0032); the volume is writable for rendered slide PNGs.
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Ingestion, INSTALL_LIBREOFFICE: "1" } }
+    volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects]
 
   worker:
     build: ../apps/worker
@@ -278,3 +301,4 @@ volumes:
   tempodata:
   ollamadata:
   objectdata:
+  alertmanagerdata:

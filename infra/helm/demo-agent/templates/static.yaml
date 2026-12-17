@@ -1,0 +1,86 @@
+{{- /* Stage page, widget assets and admin console: static files on unprivileged nginx. */ -}}
+{{- $root := . -}}
+{{- $st := .Values.static -}}
+{{- range $name, $app := $st.apps }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $root.Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+    {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 4 }}
+    app.kubernetes.io/component: static
+spec:
+  replicas: {{ $app.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 8 }}
+        app.kubernetes.io/component: static
+    spec:
+      automountServiceAccountToken: false
+      {{- include "demo-agent.imagePullSecrets" $root | nindent 6 }}
+      securityContext:
+        {{- include "demo-agent.podSecurityContext" (dict "uid" $st.runAsUser "ctx" $root) | nindent 8 }}
+      containers:
+        - name: nginx
+          image: {{ include "demo-agent.image" (dict "image" $app.image "ctx" $root) }}
+          imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $st.port }}
+              protocol: TCP
+          securityContext:
+            {{- include "demo-agent.containerSecurityContext" $root | nindent 12 }}
+          resources:
+            {{- toYaml $st.resources | nindent 12 }}
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 5
+          volumeMounts:
+            # nginx-unprivileged writes its pid and temp files under /tmp.
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $root.Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  selector:
+    {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $st.port }}
+      targetPort: http
+      protocol: TCP
+{{- if gt (int $app.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ $root.Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 6 }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,119 @@
+{{- /*
+Worker pool (07-infra-config.md section 3, ADR 0028). One pod serves exactly one session and then exits (hard rule 6).
+kind=ScaledJob (default): KEDA creates one Job per missing warm worker; a finished pod is never reused.
+kind=Deployment: the doc's original shape for clusters without KEDA.
+*/ -}}
+{{- $w := .Values.worker -}}
+{{- define "demo-agent.workerPodSpec" -}}
+{{- $w := .Values.worker -}}
+metadata:
+  labels:
+    {{- include "demo-agent.selector" (dict "name" "worker" "ctx" .) | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  {{- include "demo-agent.imagePullSecrets" . | nindent 2 }}
+  {{- if eq $w.kind "ScaledJob" }}
+  restartPolicy: Never
+  {{- end }}
+  terminationGracePeriodSeconds: {{ $w.terminationGracePeriodSeconds }}
+  securityContext:
+    {{- include "demo-agent.podSecurityContext" (dict "uid" $w.runAsUser "ctx" .) | nindent 4 }}
+  containers:
+    - name: worker
+      image: {{ include "demo-agent.image" (dict "image" $w.image "ctx" .) }}
+      imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+      envFrom:
+        - configMapRef:
+            name: demoagent-worker
+        - secretRef:
+            name: {{ $w.secretName }}
+      env:
+        # Provider calls (LLM, STT, TTS) leave through the egress proxy; the browser uses EGRESS_PROXY_URL with
+        # per-session credentials (ADR 0028).
+        {{- include "demo-agent.proxyEnv" (dict "port" .Values.egressProxy.workersPort "ctx" .) | nindent 8 }}
+        - name: HOME
+          value: /tmp
+      securityContext:
+        {{- include "demo-agent.containerSecurityContext" . | nindent 8 }}
+      resources:
+        {{- toYaml $w.resources | nindent 8 }}
+      # The worker has no HTTP port: health is the heartbeat file (apps/worker/demo_agent/health.py).
+      startupProbe:
+        exec: {command: ["python", "-m", "demo_agent.health"]}
+        periodSeconds: 3
+        failureThreshold: 40
+      livenessProbe:
+        exec: {command: ["python", "-m", "demo_agent.health"]}
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readinessProbe:
+        exec: {command: ["python", "-m", "demo_agent.health"]}
+        periodSeconds: 5
+        timeoutSeconds: 5
+      volumeMounts:
+        # readOnlyRootFilesystem except /tmp (Chromium profile, artefacts) and /dev/shm.
+        - {name: tmp, mountPath: /tmp}
+        - {name: dshm, mountPath: /dev/shm}
+  volumes:
+    - name: tmp
+      emptyDir: {sizeLimit: {{ $w.tmpSize }}}
+    - name: dshm
+      emptyDir: {medium: Memory, sizeLimit: {{ $w.shmSize }}}
+{{- end }}
+{{- if eq $w.kind "ScaledJob" }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: worker
+  namespace: {{ .Values.namespaces.workers }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+spec:
+  pollingInterval: {{ $w.keda.pollingInterval }}
+  maxReplicaCount: {{ $w.maxWorkers }}
+  successfulJobsHistoryLimit: 0
+  failedJobsHistoryLimit: 5
+  scalingStrategy:
+    # Missing warm workers minus pods still starting (not Ready yet).
+    strategy: accurate
+    pendingPodConditions: ["Ready"]
+  jobTargetRef:
+    backoffLimit: 0
+    activeDeadlineSeconds: {{ $w.activeDeadlineSeconds }}
+    ttlSecondsAfterFinished: 60
+    template:
+      {{- include "demo-agent.workerPodSpec" . | nindent 6 }}
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: {{ $w.keda.prometheusUrl }}
+        query: {{ printf "clamp_min(%v - sum(ready_workers{region=\"%s\"} or vector(0)), 0)" $w.warmPoolSize .Values.global.region | quote }}
+        threshold: "1"
+    {{- with $w.keda.rabbitmqQueue }}
+    - type: rabbitmq
+      metadata:
+        queueName: {{ . }}
+        mode: QueueLength
+        value: "1"
+        hostFromEnv: RABBITMQ_URL
+    {{- end }}
+{{- else }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: {{ .Values.namespaces.workers }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+    {{- include "demo-agent.selector" (dict "name" "worker" "ctx" .) | nindent 4 }}
+spec:
+  replicas: {{ $w.deploymentReplicas }}
+  selector:
+    matchLabels:
+      {{- include "demo-agent.selector" (dict "name" "worker" "ctx" .) | nindent 6 }}
+  template:
+    {{- include "demo-agent.workerPodSpec" . | nindent 4 }}
+{{- end }}

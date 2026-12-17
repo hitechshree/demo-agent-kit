@@ -1,0 +1,9 @@
+apiVersion: v2
+name: demo-agent
+description: >-
+  AI Demo Agent: control-plane services, worker pool, static front ends, egress proxy and network policies
+  (docs/build/07-infra-config.md section 3, ADR 0028). Renders into two namespaces: system and workers.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"

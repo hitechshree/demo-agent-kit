@@ -9,12 +9,12 @@
 1. **Code lives in `DemoAgent.Meetings/EntryPoints/{Slack,Calendar,Widget,Settings}`, not Integrations.** Every entry
    point ends in `MeetingBotService.CreateAsync`, the tables are in the `meetings` schema, and task 3.3 is changing
    Integrations in parallel. Shared-file edits are additive (`MeetingsSetup`, Gateway routes, fixture).
-2. **Migration `0005_meeting_entry_points`** (Core.Api, as ADR 0024): `meeting_bots.source`
+2. **Migration `0008_meeting_entry_points`** (Core.Api, as ADR 0024): `meeting_bots.source`
    (`api|slack|calendar|widget`) and `title` (calendar event title); `calendar_connections.app_id`, `status`
    (`active|error|revoked`), `last_synced_at`, `last_error`, `UNIQUE (tenant_id, user_id, provider)`; new tables
    `calendar_events` (event -> bot, for idempotent sync), `entry_settings` (agent address, Slack team id, default app,
    time zone) and `bot_status_subscriptions` (encrypted Slack `response_url`). All three have forced RLS.
-   The number 0005 may collide with other parallel tasks; renumber on merge if needed.
+   Numbered 0008 (EF `20261216140000_MeetingEntryPoints`) after merging main (0005-0007 came from other tasks).
 3. **One create endpoint.** The widget calls the same `POST /v1/meetings/bots`. With no `Authorization` header and an
    `X-Widget-Key`, the Meetings endpoint resolves the key (ops role, like Core.Api's widget key resolver), requires the
    `Origin` to be one of the tenant's widget origins, validates the URL with `MeetingPlatforms`, and takes the tenant
@@ -62,7 +62,7 @@
   names need ICU, which invariant mode turns off, so only `UTC` may validate there. Settings reject unknown zones, so
   the failure is visible, not silent. Whether the production image ships tz data is not verified.
 - The Meetings endpoints are still not in `openapi.json` (as ADR 0024).
-- Migration 0005 adds the `calendar_connections -> target_apps` foreign key `NOT VALID`: the column is new (all
+- Migration 0008 adds the `calendar_connections -> target_apps` foreign key `NOT VALID`: the column is new (all
   NULL) and validating would join the forced-RLS `core.target_apps` as the migrator without `app.tenant_id`. New and
   updated rows are still checked.
 - Known gaps from the security review (open, accepted for now):

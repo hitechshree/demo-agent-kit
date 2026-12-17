@@ -1,0 +1,150 @@
+{{- /*
+Egress proxy (ADR 0028). Workers (port `workers`) must authenticate as their session (basic auth
+<session_id>:<proxy token>); the helper then allows only provider domains plus the hosts of that session's target-app
+url_allowlist, read from Redis. Control-plane services (port `services`) reach provider domains only. Private,
+loopback and link-local destinations are refused on both ports.
+*/ -}}
+{{- if .Values.egressProxy.enabled }}
+{{- $p := .Values.egressProxy -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: egress-proxy
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+data:
+  squid.conf: |
+    http_port {{ $p.workersPort }} name=workers
+    http_port {{ $p.servicesPort }} name=services
+    pid_filename /tmp/squid.pid
+    coredump_dir /tmp
+    cache deny all
+    cache_mem 0 MB
+    # Log host only (no paths or query strings, which can carry tokens; hard rule 12).
+    logformat egress %ts.%03tu %>Hs %rm %>rd:%>rP %un %<a
+    access_log stdio:/dev/stdout egress
+    cache_log stdio:/dev/stderr
+    via off
+    forwarded_for delete
+
+    acl workers_port myportname workers
+    acl services_port myportname services
+    acl safe_ports port {{ join " " ($p.safePorts | default (list 80 443)) }}
+    acl CONNECT method CONNECT
+    acl blocked_dst dst {{ join " " $p.blockedCidrs }}
+    acl provider_domains dstdomain {{ join " " $p.providerDomains }}
+    {{- if $p.ingestionDomains }}
+    acl ingestion_domains dstdomain {{ join " " $p.ingestionDomains }}
+    {{- end }}
+
+    auth_param basic program /usr/bin/python3 /usr/local/bin/egress_allowlist.py auth
+    auth_param basic children 10 startup=2 idle=2
+    auth_param basic realm demo-agent-egress
+    auth_param basic credentialsttl 5 minutes
+    acl session_user proxy_auth REQUIRED
+    external_acl_type session_allowlist ttl=30 negative_ttl=5 children-max=10 %LOGIN %DST %PORT /usr/bin/python3 /usr/local/bin/egress_allowlist.py acl
+    acl session_allowed external session_allowlist
+
+    http_access deny !safe_ports
+    http_access deny CONNECT !safe_ports
+    http_access deny blocked_dst
+    http_access deny to_localhost
+    http_access allow services_port provider_domains
+    {{- if $p.ingestionDomains }}
+    http_access allow services_port ingestion_domains
+    {{- end }}
+    http_access deny services_port
+    http_access deny workers_port !session_user
+    http_access allow workers_port provider_domains
+    http_access allow workers_port session_allowed
+    http_access deny all
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egress-proxy
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+    {{- include "demo-agent.selector" (dict "name" "egress-proxy" "ctx" .) | nindent 4 }}
+    app.kubernetes.io/component: egress-proxy
+spec:
+  replicas: {{ $p.replicas }}
+  selector:
+    matchLabels:
+      {{- include "demo-agent.selector" (dict "name" "egress-proxy" "ctx" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "demo-agent.selector" (dict "name" "egress-proxy" "ctx" .) | nindent 8 }}
+        app.kubernetes.io/component: egress-proxy
+      annotations:
+        checksum/config: {{ include (print .Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- include "demo-agent.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- include "demo-agent.podSecurityContext" (dict "uid" $p.runAsUser "ctx" .) | nindent 8 }}
+      containers:
+        - name: squid
+          image: {{ include "demo-agent.image" (dict "image" $p.image "ctx" .) }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - {name: workers, containerPort: {{ $p.workersPort }}, protocol: TCP}
+            - {name: services, containerPort: {{ $p.servicesPort }}, protocol: TCP}
+          envFrom:
+            - secretRef:
+                name: {{ $p.secretName }}
+          securityContext:
+            {{- include "demo-agent.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml $p.resources | nindent 12 }}
+          livenessProbe:
+            tcpSocket: {port: services}
+            periodSeconds: 10
+          readinessProbe:
+            tcpSocket: {port: workers}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /etc/squid/conf.d, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: spool, mountPath: /var/spool/squid}
+            - {name: run, mountPath: /run}
+      volumes:
+        - name: config
+          configMap: {name: egress-proxy}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        - name: spool
+          emptyDir: {sizeLimit: 64Mi}
+        - name: run
+          emptyDir: {sizeLimit: 8Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: egress-proxy
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "demo-agent.selector" (dict "name" "egress-proxy" "ctx" .) | nindent 4 }}
+  ports:
+    - {name: workers, port: {{ $p.workersPort }}, targetPort: workers, protocol: TCP}
+    - {name: services, port: {{ $p.servicesPort }}, targetPort: services, protocol: TCP}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: egress-proxy
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "demo-agent.selector" (dict "name" "egress-proxy" "ctx" .) | nindent 6 }}
+{{- end }}

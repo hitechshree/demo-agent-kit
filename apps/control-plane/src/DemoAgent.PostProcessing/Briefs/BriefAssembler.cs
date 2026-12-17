@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using DemoAgent.PostProcessing.Meetings;
 using DemoAgent.PostProcessing.Scoring;
 using DemoAgent.PostProcessing.Transcripts;
 using DemoAgent.Shared.Contracts;
@@ -27,7 +28,14 @@ public static class BriefAssembler
         body["brief_id"] = briefId.ToString("D");
         body["session_id"] = session.SessionId.ToString("D");
         body["generated_at"] = generatedAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
-        body["buyer"] = Buyer(Take(body, "buyer") as JsonObject, request);
+        var buyer = Buyer(Take(body, "buyer") as JsonObject, request);
+        body["buyer"] = buyer;
+        if (request.Meeting is { } meeting)
+        {
+            buyer[BriefSchema.ParticipantsField] = Participants(meeting.Participants);
+            body["meeting"] = Meeting(meeting);
+        }
+
         body["qualification"] = Qualification(Take(body, "qualification") as JsonObject, request.Qualification);
         body["open_questions"] = OpenQuestions(Take(body, "open_questions") as JsonArray, request.OpenQuestions);
         if (body["language"]?.GetValue<string>() is not { Length: > 0 })
@@ -76,6 +84,26 @@ public static class BriefAssembler
         Fill(buyer, "role", visitor?.Role ?? Known(request.Qualification, "role"));
         return buyer;
     }
+
+    /// <summary>brief.json <c>buyer.participants</c>: names (allowed), masked emails, talk time, turns, questions.</summary>
+    private static JsonArray Participants(IReadOnlyList<ParticipantSummary> participants) =>
+        new([.. participants.Select(p => (JsonNode)new JsonObject
+        {
+            ["name"] = PiiMask.Text(p.Name),
+            ["email_masked"] = p.EmailMasked,
+            ["is_host"] = p.IsHost,
+            ["talk_time_s"] = p.TalkTimeSeconds,
+            ["turns"] = p.Turns,
+            ["questions"] = new JsonArray([.. p.Questions.Select(q => (JsonNode)PiiMask.Text(q))]),
+        })]);
+
+    private static JsonObject Meeting(MeetingSummary meeting) => new()
+    {
+        ["platform"] = meeting.Platform,
+        ["outcome"] = meeting.Outcome,
+        ["admitted"] = meeting.Admitted,
+        ["in_call_s"] = meeting.InCallSeconds,
+    };
 
     private static void Fill(JsonObject target, string key, string? value)
     {

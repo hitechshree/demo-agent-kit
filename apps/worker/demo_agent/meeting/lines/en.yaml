@@ -1,0 +1,35 @@
+# Meeting lines, English (04-worker.md sections 12.3 and 12.4; ADR 0038).
+# Commands match only right after the agent's name ("Eva, pause"). Phrases of a command with `must_end: true`
+# must also end the utterance (fillers aside), so "Eva, you can go to the reports page" stays a request.
+# Order matters: commands are checked top to bottom ("stop recording" before "stop talking").
+language: en
+lead_fillers: [please, now, ok, okay, so, um, uh, and, just]
+tail_fillers: [please, now, then, thanks, thank, you, everyone, all, for, today]
+commands:
+  - kind: stop_recording
+    must_end: false
+    phrases: ["stop recording", "don't record", "do not record"]
+  - kind: pause
+    must_end: false
+    phrases: ["pause", "hold on", "stop talking", "be quiet"]
+  - kind: leave
+    must_end: true
+    phrases: ["you can leave", "leave", "you can drop off", "drop off", "that's all", "you can go"]
+  - kind: resume
+    must_end: true
+    phrases: ["you can continue", "resume", "continue", "go ahead"]
+replies:
+  paused: "Sure, I'll wait."
+  recording_stopped: "Recording stopped. The call is no longer being recorded."
+  not_recording: "This call is not being recorded."
+  closing: "Thanks everyone, I'll drop off now. The team will follow up with a summary."
+  screenshare_wait: "I'll wait while you share your screen."
+  time_limit: "We've reached the time limit for this demo, so I'll drop off now. The team will follow up."
+  queued: "{name}, I'll take your question next."
+  next_question: "{name}, to your question."
+disclosure:
+  chat: "Hi, I'm {name}, an AI assistant from {tenant}. I'll show {product} live. This call is transcribed{recording} for {tenant}. Say '{name}, stop recording' or remove me anytime."
+  chat_recording: ", and recorded"
+  spoken: "Hi everyone, I'm {name}, an AI assistant from {tenant}; this call is {what}, and the details are in the chat."
+  spoken_transcribed: "transcribed"
+  spoken_recorded: "transcribed and recorded"
