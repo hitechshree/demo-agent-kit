@@ -199,7 +199,7 @@ public sealed class MeetingEntryPointsTests(MeetingsFixture f) : IClassFixture<M
             $"SELECT source || '|' || title || '|' || status FROM meetings.meeting_bots WHERE id = '{botId}'"));
         Assert.Equal(DevSeeder.AdminUserId.ToString(), await f.BotColumnAsync(botId, "requested_by"));
         Assert.Equal(now.AddHours(2).ToUnixTimeSeconds(), await f.Db.ScalarAsync<long>(
-            $"SELECT extract(epoch FROM scheduled_join_at)::bigint FROM meetings.meeting_bots WHERE id = '{botId}'"));
+            $"SELECT floor(extract(epoch FROM scheduled_join_at))::bigint FROM meetings.meeting_bots WHERE id = '{botId}'"));
 
         // Idempotent: a second sync makes no new bot.
         Assert.Equal(0, (await SyncAsync(connectionId)).GetProperty("scheduled").GetInt32());
