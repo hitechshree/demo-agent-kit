@@ -85,6 +85,20 @@ export const ACTIVE_STATUSES: readonly string[] = ['scheduled', 'joining', 'wait
 
 export const PLATFORM_LABELS: Record<MeetingPlatform, string> = { zoom: 'Zoom', teams: 'Teams', meet: 'Meet' };
 
+const STATUS_LABELS: Record<string, string> = {
+  scheduled: 'Scheduled',
+  joining: 'Joining',
+  waiting_room: 'Waiting room',
+  in_call: 'In call',
+  left: 'Left',
+  failed: 'Failed',
+};
+
+/** Chip text for a bot status (06-frontend.md 3.2); unknown statuses are shown as sent. */
+export function statusLabel(status: string): string {
+  return STATUS_LABELS[status] ?? status;
+}
+
 export const RULE_LABELS: Record<AutoJoinRule, string> = {
   invited_agent_address: 'When the agent address is invited',
   external_attendees: 'Meetings with external attendees',

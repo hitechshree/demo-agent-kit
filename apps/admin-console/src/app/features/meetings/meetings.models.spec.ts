@@ -1,4 +1,4 @@
-import { detectPlatform, localToIso } from './meetings.models';
+import { detectPlatform, localToIso, statusLabel } from './meetings.models';
 
 describe('meetings models', () => {
   it('detects the same meeting hosts as the server', () => {
@@ -10,6 +10,12 @@ describe('meetings models', () => {
     expect(detectPlatform('http://zoom.us/j/1')).toBeNull();
     expect(detectPlatform('https://zoom.us.evil.test/j/1')).toBeNull();
     expect(detectPlatform('not a url')).toBeNull();
+  });
+
+  it('labels bot statuses for the status chip', () => {
+    expect(statusLabel('waiting_room')).toBe('Waiting room');
+    expect(statusLabel('in_call')).toBe('In call');
+    expect(statusLabel('something_new')).toBe('something_new');
   });
 
   it('turns a local date-time into an ISO instant', () => {

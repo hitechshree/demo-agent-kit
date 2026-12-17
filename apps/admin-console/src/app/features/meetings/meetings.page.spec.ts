@@ -43,7 +43,7 @@ describe('MeetingsPage', () => {
     expect(upcoming?.textContent).toContain('Zoom');
     expect(upcoming?.textContent).toContain('Acme demo');
     expect(upcoming?.textContent).toContain('Calendar');
-    expect(upcoming?.textContent).toContain('scheduled');
+    expect(upcoming?.textContent).toContain('Scheduled');
     expect(upcoming?.textContent).toContain('Ava');
     const past = el.querySelector('[data-testid="past"]');
     expect(past?.textContent).toContain('Teams');
@@ -82,7 +82,7 @@ describe('MeetingsPage', () => {
     create.flush({ meeting_bot_id: 'b9', session_id: 's9', status: 'joining' });
     http.expectOne('/v1/meetings/bots?limit=100').flush({ items: [bot({ meeting_bot_id: 'b9', status: 'joining' })] });
     await fixture.whenStable();
-    expect(el.querySelector('[data-testid="upcoming"]')?.textContent).toContain('joining');
+    expect(el.querySelector('[data-testid="upcoming"]')?.textContent).toContain('Joining');
   });
 
   it('shows server problems from the form', async () => {

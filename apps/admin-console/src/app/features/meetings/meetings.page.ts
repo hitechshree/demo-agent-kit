@@ -14,7 +14,7 @@ import { PersonasApi } from '../personas/personas.api';
 import { CalendarPanel } from './calendar-panel';
 import { EntrySettingsPanel } from './entry-settings-panel';
 import { MeetingsApi } from './meetings.api';
-import { ACTIVE_STATUSES, EntrySettings, MeetingBot, PLATFORM_LABELS } from './meetings.models';
+import { ACTIVE_STATUSES, EntrySettings, MeetingBot, PLATFORM_LABELS, statusLabel } from './meetings.models';
 import { SendBotForm } from './send-bot-form';
 
 const SOURCE_LABELS: Record<string, string> = { api: 'Console/API', slack: 'Slack', calendar: 'Calendar', widget: 'Widget' };
@@ -61,7 +61,7 @@ const SOURCE_LABELS: Record<string, string> = { api: 'Console/API', slack: 'Slac
             </ng-container>
             <ng-container matColumnDef="status">
               <th mat-header-cell *matHeaderCellDef i18n>Status</th>
-              <td mat-cell *matCellDef="let b"><mat-chip>{{ b.status }}</mat-chip></td>
+              <td mat-cell *matCellDef="let b"><mat-chip [attr.data-status]="b.status">{{ status(b) }}</mat-chip></td>
             </ng-container>
             <ng-container matColumnDef="persona">
               <th mat-header-cell *matHeaderCellDef i18n>Persona</th>
@@ -105,7 +105,7 @@ const SOURCE_LABELS: Record<string, string> = { api: 'Console/API', slack: 'Slac
             <ng-container matColumnDef="status">
               <th mat-header-cell *matHeaderCellDef i18n>Status</th>
               <td mat-cell *matCellDef="let b">
-                <mat-chip>{{ b.status }}</mat-chip>
+                <mat-chip [attr.data-status]="b.status">{{ status(b) }}</mat-chip>
                 @if (b.leave_reason) { <div class="sub">{{ b.leave_reason }}</div> }
               </td>
             </ng-container>
@@ -178,6 +178,10 @@ export class MeetingsPage implements OnInit {
 
   protected platform(b: MeetingBot): string {
     return PLATFORM_LABELS[b.platform];
+  }
+
+  protected status(b: MeetingBot): string {
+    return statusLabel(b.status);
   }
 
   protected source(b: MeetingBot): string {
