@@ -10,6 +10,7 @@ import { AuthService } from '../core/auth/auth.service';
 export const NAV = [
   { path: '/live', label: 'Live' },
   { path: '/sessions', label: 'Sessions' },
+  { path: '/meetings', label: 'Meetings' },
   { path: '/apps', label: 'Apps' },
   { path: '/knowledge', label: 'Knowledge' },
   { path: '/personas', label: 'Personas' },

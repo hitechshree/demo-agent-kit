@@ -39,6 +39,48 @@ public sealed class MeetingsOptions
     [ConfigurationKeyName("SECRET_STORE_PATH")]
     public string? SecretStorePath { get; set; }
 
+    // ----- Entry points (task 2.5, ADR 0034) -----
+
+    /// <summary>Slack app signing secret for <c>/demo-agent</c>; empty: the command endpoint answers 503.</summary>
+    [ConfigurationKeyName("SLACK_SIGNING_SECRET")]
+    public string? SlackSigningSecret { get; set; }
+
+    /// <summary>Hosts a Slack response_url may point to.</summary>
+    [ConfigurationKeyName("SLACK_WEBHOOK_HOSTS")]
+    public string? SlackWebhookHosts { get; set; }
+
+    /// <summary>Domain of the default agent invite address <c>demo@&lt;tenant-slug&gt;.&lt;domain&gt;</c>; empty: none.</summary>
+    [ConfigurationKeyName("MEETING_AGENT_EMAIL_DOMAIN")]
+    public string? MeetingAgentEmailDomain { get; set; }
+
+    /// <summary>The admin console; calendar OAuth redirects to <c>&lt;url&gt;/meetings/calendar/callback</c>.</summary>
+    [ConfigurationKeyName("ADMIN_CONSOLE_URL")]
+    public string AdminConsoleUrl { get; set; } = "http://localhost:4200";
+
+    [ConfigurationKeyName("GOOGLE_OAUTH_CLIENT_ID")]
+    public string? GoogleClientId { get; set; }
+
+    [ConfigurationKeyName("GOOGLE_OAUTH_CLIENT_SECRET")]
+    public string? GoogleClientSecret { get; set; }
+
+    [ConfigurationKeyName("MICROSOFT_OAUTH_CLIENT_ID")]
+    public string? MicrosoftClientId { get; set; }
+
+    [ConfigurationKeyName("MICROSOFT_OAUTH_CLIENT_SECRET")]
+    public string? MicrosoftClientSecret { get; set; }
+
+    /// <summary>Entra ID tenant for the Microsoft authorize/token endpoints (<c>common</c> = any work or personal account).</summary>
+    [ConfigurationKeyName("MICROSOFT_OAUTH_TENANT")]
+    public string MicrosoftTenant { get; set; } = "common";
+
+    [ConfigurationKeyName("CALENDAR_POLL_INTERVAL_MIN")]
+    public int CalendarPollIntervalMinutes { get; set; } = 5;
+
+    [ConfigurationKeyName("CALENDAR_LOOKAHEAD_HOURS")]
+    public int CalendarLookaheadHours { get; set; } = 24;
+
+    public Uri CalendarRedirectUri => new(AdminConsoleUrl.TrimEnd('/') + "/meetings/calendar/callback");
+
     public TimeSpan WaitingRoomTimeout => TimeSpan.FromMinutes(WaitingRoomTimeoutMinutes);
 
     public bool UsesFakeTransport => string.IsNullOrWhiteSpace(RecallApiKey);

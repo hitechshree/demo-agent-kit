@@ -36,6 +36,7 @@ public sealed partial class MeetingSweep(OpsStore ops, IServiceScopeFactory scop
             LogPurged(purged);
         }
 
+        await ops.PurgeEntryPointRowsAsync(now, ct).ConfigureAwait(false);
         return new SweepResult(joins.Count, waiting.Count, purged);
     }
 

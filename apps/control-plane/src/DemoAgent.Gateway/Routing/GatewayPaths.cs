@@ -9,6 +9,9 @@ public static class GatewayPaths
     public const string Sessions = "/v1/sessions";
     public const string Hooks = "/v1/hooks";
 
+    /// <summary>Also the widget's anonymous "Join my meeting instead" when sent with a widget key (ADR 0034).</summary>
+    public const string MeetingBots = "/v1/meetings/bots";
+
     /// <summary>Largest request body for anonymous session creation.</summary>
     public const long MaxSessionBodyBytes = 64 * 1024;
 
@@ -18,9 +21,15 @@ public static class GatewayPaths
     public static bool IsSessions(PathString path) =>
         string.Equals(path.Value?.TrimEnd('/'), Sessions, StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsMeetingBots(PathString path) =>
+        string.Equals(path.Value?.TrimEnd('/'), MeetingBots, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The anonymous widget entry points: session creation and the widget's meeting join.</summary>
+    public static bool IsWidgetEntry(PathString path) => IsSessions(path) || IsMeetingBots(path);
+
     public static bool IsHook(PathString path) => path.StartsWithSegments(Hooks, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Body limit for the anonymous entry points, or null to keep the server default.</summary>
     public static long? MaxBodyBytes(PathString path) =>
-        IsSessions(path) ? MaxSessionBodyBytes : IsHook(path) ? MaxHookBodyBytes : null;
+        IsWidgetEntry(path) ? MaxSessionBodyBytes : IsHook(path) ? MaxHookBodyBytes : null;
 }
