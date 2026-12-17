@@ -220,3 +220,11 @@
       readable at the configured zoom.
     - Confirm the assumption that the bot's participant id equals `meeting_bot_id`.
     - Run `listen_for_meeting_commands` against a real RabbitMQ (RabbitMq-category tests on Docker).
+45. **Meeting entry points (task 2.5, ADR 0034)**:
+    - Create the Google and Microsoft calendar OAuth apps and set their client id/secret env vars (see
+      `.env.example`); redirect URI `<ADMIN_CONSOLE_URL>/meetings/calendar/callback`.
+    - Create the Slack app with the slash command `/demo-agent` -> `<gateway>/v1/hooks/slack/commands` and set its
+      signing secret. Before production, replace team-id linking with a Slack OAuth install (ADR 0034 gap).
+    - Do one manual end-to-end join per entry point (Slack command, calendar auto-join, widget "Join my meeting
+      instead", admin console send form) against a real meeting (needs item 33's Recall keys).
+    - In the production image, check time-zone validation still works with `InvariantGlobalization` enabled.

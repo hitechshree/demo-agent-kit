@@ -120,3 +120,10 @@
 - Persona aliases, per-language disclosure texts and tenant-user emails are not in the worker session context.
 - Zoom is not re-applied after browser-crash recovery (BrowserWatch reload).
 - Next: build the relay; extend the Core.Api worker context and the worker models; re-apply zoom in recovery, with tests.
+
+## B-016 Meeting entry point test gaps (open, code follow-up, not a human blocker)
+- Seen: 2026-12-17, task 2.5 merge.
+- No Playwright e2e test for the admin console Meetings page (unit tests only).
+- `CalendarPollJob`, `CalendarPoller` and `RedisVisitorDailyQuota` glue code has no tests.
+- Next: add an e2e for the Meetings page (IdP/API faked like the other pages) and unit/integration tests for the
+  poller job and the Redis quota (fakeredis).

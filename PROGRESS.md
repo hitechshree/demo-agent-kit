@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 7 done (2.3 meeting mode); paused worktrees in .worktrees/ to be resumed
+Current task: merge batch 8 done (2.5 entry points); paused worktrees in .worktrees/ to be resumed
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -49,7 +49,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 2 | 2.2 Stage page | DONE (Linux baselines + real render SKIPPED-NEEDS-HUMAN, HUMAN-TODO 24) | 5639b7a | persona overlay, slide mode, paused pill; 22 unit + 5 Playwright E2E on Windows; render to stage_ready 238-418 ms (harness, no livekit-client); ADR 0025 |
 | 2 | 2.3 Worker meeting mode | DONE (live meeting with Recall + relay SKIPPED-NEEDS-HUMAN, HUMAN-TODO 44; follow-ups B-015) | 9b403df | worker meeting mode: addressed detection, disclosure on join, pause/resume/stop recording/leave commands, meeting transport, opening slides; meeting replay 23/23 (docs/spikes/meetings/results-20261216-152223.json); worker unit 1069 pass after merge; ADR 0038 |
 | 2 | 2.4 Slides | DONE (LibreOffice/PDFium in Docker SKIPPED-NEEDS-HUMAN, HUMAN-TODO 40; follow-ups B-013) | 05f3369 | deck upload/render API (/v1/decks), signed slide URLs (/v1/slides/{token}, HMAC 3 h), RenderDeck queue slides.render, Ingestion soffice converter + PDFium renderer, persona meeting_slides, worker present_slides tool; renumbered to migration 0006_slides at merge (EF 20261216120000_Slides after ExploreJobs, designer = snapshot); ADR 0032 |
-| 2 | 2.5 Entry points | IN PROGRESS, PAUSED (worktree .worktrees/task-2.5) | | |
+| 2 | 2.5 Entry points | DONE (OAuth apps, Slack app and real-meeting joins SKIPPED-NEEDS-HUMAN, HUMAN-TODO 45; test gaps B-016) | 30e84a3 | meeting entry points: Slack /demo-agent command (signed, replay-safe), Google/Microsoft calendar connect + sync + auto-join for invited agent address, widget "Join my meeting instead", bot list; admin console Meetings page; migration 0008_meeting_entry_points (EF 20261216140000_MeetingEntryPoints, no model change); ADR 0034 |
 | 2 | 2.6 Meeting briefs | DONE (live Zoom/Teams/Meet SKIPPED-NEEDS-HUMAN, HUMAN-TODO 35; follow-ups B-012) | e42c786 | meeting briefs with participants, talk time and questions; queue meeting.state.postprocessing; brief prompt v2; MeetingBotStateChanged carries tenant_id; ADR 0035 |
 | 2 | 2.7 Tests and evals | TODO | | |
 | 2 | Exit: 30 real meetings | TODO | | human |
@@ -93,7 +93,11 @@ C# unit 732, fixture 31, widget 91, stage 26, admin console 72); C# integration 
 Merge batch 7 (2026-12-16): 2.3 worker meeting mode (9b403df, branch phase2/task-2.3-meeting-mode, already contained
 main; no conflicts, no fixes). After batch 7: `make lint` and `make test` pass (worker 1069 + 1 skipped, evals 55,
 C# unit 743, fixture 31, widget 91, stage 26, admin console 72); C# integration incl. migration up/down 190/190.
-Still paused: worktrees in .worktrees/ (task-2.5, 3.2, 3.3, 3.4, 3.5, fu-hardening,
+Merge batch 8 (2026-12-17): 2.5 entry points (30e84a3, branch phase2/task-2.5-entry-points, already contained main;
+no conflicts). Fix f0f3660: a calendar test compared a rounded epoch with a truncated one (failed on half seconds).
+After batch 8: `make lint` and `make test` pass (worker 1069 + 1 skipped, evals 55, C# unit 791, fixture 31, widget
+97, stage 26, admin console 92); C# integration incl. migration up/down 202/202.
+Still paused: worktrees in .worktrees/ (task-3.2, 3.3, 3.4, 3.5, fu-hardening,
 fu-tenant-admin, fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 
