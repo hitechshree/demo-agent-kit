@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 
-_WORD = re.compile(r"[\w']+", re.UNICODE)
+# Python's \w does not match Indic vowel signs and viramas (Unicode category M), so "रुकिए" would split into
+# pieces: Devanagari letters and marks are added explicitly (danda U+0964/U+0965 are punctuation, excluded).
+_WORD = re.compile(r"[\w'\u0900-\u0963\u0966-\u097f]+", re.UNICODE)
 # Levenshtein <= 1 (04-worker 12.2) only for tokens and names of 4+ letters: at 3 letters it matches ordinary
 # words ("era", "eve", "aha", "ave" for Eva / Ava). Short names rely on the persona's STT spellings (aliases).
 MIN_FUZZY_LEN = 4
@@ -15,7 +18,9 @@ COMMON_WORDS = frozenset(
 
 
 def tokens(text: str) -> list[str]:
-    return [t.lower().strip("'") for t in _WORD.findall(text) if t.strip("'")]
+    """Lower-cased words; NFC first so precomposed and combining forms (e.g. nukta letters) compare equal."""
+    normal = unicodedata.normalize("NFC", text)
+    return [t.lower().strip("'") for t in _WORD.findall(normal) if t.strip("'")]
 
 
 def levenshtein(a: str, b: str) -> int:

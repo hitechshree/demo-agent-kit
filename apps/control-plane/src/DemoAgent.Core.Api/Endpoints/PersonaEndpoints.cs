@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
+using DemoAgent.Core.Api.Decks;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Data.Entities;
 using DemoAgent.Core.Api.Services;
@@ -14,12 +15,13 @@ namespace DemoAgent.Core.Api.Endpoints;
 internal sealed record PersonaRequest(
     string Name, string DisplayTitle, string? AvatarRef, JsonElement Voice, string[]? Languages, string? DefaultLanguage,
     string? Tone, JsonElement QualificationFields, string? Greeting, JsonElement? DisclosureText, string? BookingLink,
-    int? MaxMinutes, string? BookingProvider = null);
+    int? MaxMinutes, string? BookingProvider = null, MeetingSlidesOption? MeetingSlides = null);
 
 internal sealed record PersonaResponse(
     Guid Id, string Name, string DisplayTitle, string? AvatarRef, JsonElement Voice, string[] Languages,
     string DefaultLanguage, string Tone, JsonElement QualificationFields, string? Greeting, JsonElement? DisclosureText,
-    string? BookingLink, int MaxMinutes, DateTimeOffset CreatedAt, string BookingProvider);
+    string? BookingLink, int MaxMinutes, DateTimeOffset CreatedAt, string BookingProvider,
+    MeetingSlidesOption? MeetingSlides = null);
 
 internal sealed record VoicePreviewRequest(string Text, string Language);
 
@@ -50,6 +52,10 @@ internal sealed class PersonaRequestValidator : AbstractValidator<PersonaRequest
             .When(r => r.BookingProvider is not null && r.BookingProvider != BookingProviders.Link && BookingProviders.All.Contains(r.BookingProvider))
             .WithMessage("booking_link must be an https link of the chosen booking_provider (meetings.hubspot.com, calendly.com, calendar.app.google).");
         RuleFor(r => r.MaxMinutes).InclusiveBetween(1, 120);
+        RuleFor(r => r.MeetingSlides!).Must(o => o.DeckId != Guid.Empty && o.FromSlide >= 1 && o.ToSlide >= o.FromSlide
+                && o.ToSlide - o.FromSlide < MeetingSlidesOption.MaxSlides)
+            .When(r => r.MeetingSlides is not null)
+            .WithMessage($"meeting_slides needs a deck_id and 1 <= from_slide <= to_slide, at most {MeetingSlidesOption.MaxSlides} slides.");
     }
 }
 
@@ -92,6 +98,7 @@ internal static class PersonaEndpoints
     private static async Task<IResult> CreateAsync(PersonaRequest body, DemoAgentDb db, ITenantContext tenant,
         CancellationToken ct)
     {
+        await EnsureDeckAsync(db, body.MeetingSlides, ct).ConfigureAwait(false);
         var persona = ToEntity(body, Guid.CreateVersion7(), tenant.Require(), DateTimeOffset.UtcNow);
         db.Personas.Add(persona);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -101,6 +108,7 @@ internal static class PersonaEndpoints
     private static async Task<IResult> UpdateAsync(Guid id, PersonaRequest body, DemoAgentDb db, CancellationToken ct)
     {
         var existing = await FindAsync(db, id, ct, tracked: true).ConfigureAwait(false);
+        await EnsureDeckAsync(db, body.MeetingSlides, ct).ConfigureAwait(false);
         var updated = ToEntity(body, existing.Id, existing.TenantId, existing.CreatedAt);
         db.Entry(existing).CurrentValues.SetValues(updated);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -121,6 +129,15 @@ internal static class PersonaEndpoints
         var persona = await FindAsync(db, id, ct).ConfigureAwait(false);
         var url = await jobs.PreviewVoiceAsync(persona, body.Text, body.Language, ct).ConfigureAwait(false);
         return Results.Ok(new VoicePreviewResponse(url));
+    }
+
+    /// <summary>The opening deck must be one of the tenant's decks (RLS scopes the lookup).</summary>
+    private static async Task EnsureDeckAsync(DemoAgentDb db, MeetingSlidesOption? option, CancellationToken ct)
+    {
+        if (option is not null && !await db.Decks.AnyAsync(d => d.Id == option.DeckId, ct).ConfigureAwait(false))
+        {
+            throw ApiException.Validation("meeting_slides.deck_id", "Unknown deck.");
+        }
     }
 
     private static async Task<Persona> FindAsync(DemoAgentDb db, Guid id, CancellationToken ct, bool tracked = false)
@@ -151,6 +168,7 @@ internal static class PersonaEndpoints
             BookingLink = r.BookingLink,
             BookingProvider = r.BookingProvider ?? BookingProviders.Link,
             MaxMinutes = r.MaxMinutes ?? 30,
+            MeetingSlides = r.MeetingSlides?.ToDocument(),
             CreatedAt = createdAt,
         };
     }
@@ -158,5 +176,5 @@ internal static class PersonaEndpoints
     private static PersonaResponse ToResponse(Persona p) => new(
         p.Id, p.Name, p.DisplayTitle, p.AvatarRef, Json.El(p.Voice), p.Languages, p.DefaultLanguage, p.Tone,
         Json.El(p.QualificationFields), p.Greeting, Json.ElOrNull(p.DisclosureText), p.BookingLink, p.MaxMinutes,
-        p.CreatedAt, p.BookingProvider);
+        p.CreatedAt, p.BookingProvider, MeetingSlidesOption.From(p.MeetingSlides));
 }

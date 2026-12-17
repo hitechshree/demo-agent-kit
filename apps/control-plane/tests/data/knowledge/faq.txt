@@ -1,0 +1,7 @@
+Frequently asked questions about Acme Ledger (fictional test data).
+
+Can I export reports? Yes. Every report can be exported to CSV or PDF from the Reports page.
+
+Is my data encrypted? Data is encrypted in transit with TLS 1.2 or later and at rest with AES-256.
+
+Which integrations exist? Acme Ledger connects to the fictional Payroll One and Bank Bridge services.

@@ -13,12 +13,14 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="NJsonSchema" Version="11.6.2" />
     <PackageReference Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Data\Migrations\Sql\*.sql" />
     <EmbeddedResource Include="Seed\*.json" />
+    <EmbeddedResource Include="Contracts\*.schema.json" />
     <InternalsVisibleTo Include="DemoAgent.UnitTests" />
     <InternalsVisibleTo Include="DemoAgent.IntegrationTests" />
   </ItemGroup>
@@ -28,5 +30,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+
+  <!-- UrlPolicy and the object store moved to DemoAgent.Shared in task 1.8 (ADR 0017). -->
+  <ItemGroup>
+    <Using Include="DemoAgent.Shared.Security" />
+    <Using Include="DemoAgent.Shared.Storage" />
+  </ItemGroup>
 
 </Project>

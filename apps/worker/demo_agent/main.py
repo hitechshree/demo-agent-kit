@@ -19,18 +19,26 @@ import structlog
 
 from demo_agent.browser.runtime import BrowserRuntime, ChromiumHost
 from demo_agent.config import WorkerSettings
-from demo_agent.contracts.models import AssignSession
+from demo_agent.contracts.models import AssignSession, SessionChannel
 from demo_agent.health import HEARTBEAT_FILE
+from demo_agent.knowledge.deck_client import HttpDeckClient
+from demo_agent.meeting.addressed import LlmAddressedClassifier
+from demo_agent.meeting.participants import CoreApiParticipantSink
+from demo_agent.meeting.transport_ws import Speaker, WsMeetingTransport
+from demo_agent.providers.llm import build_provider_from_settings
 from demo_agent.providers.object_store import FileObjectStore, MinioObjectStore, ObjectStore
 from demo_agent.providers.secrets import FileSecretStore
 from demo_agent.session.context import SessionContext
 from demo_agent.session.costs import DEFAULT_PRICES_FILE, PriceTable, load_prices
 from demo_agent.session.lifecycle import Worker, WorkerDeps
 from demo_agent.session.live import LiveKitRunner
+from demo_agent.session.live_factory import VoiceModels, agent_starter
+from demo_agent.session.meeting_runner import MeetingParts, MeetingRunner, RoomRunner, meeting_persona
 from demo_agent.session.recovery import IdleTracker
 from demo_agent.session.registry import WorkerRegistry, new_worker_id
 from demo_agent.session.storage_state import StateCipher, StorageStateCache
 from demo_agent.telemetry.metrics import configure_metrics
+from demo_agent.tools.present_slides import SlidePresenter
 
 log = structlog.get_logger(__name__)
 
@@ -101,18 +109,49 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
         await bus.connect()
         await redis.ping()
 
-    def runner(assignment: AssignSession, context: SessionContext) -> LiveKitRunner:
+    def runner(assignment: AssignSession, context: SessionContext) -> LiveKitRunner | MeetingRunner:
         limits = assignment.limits
-        return LiveKitRunner(
+        meeting = assignment.channel is SessionChannel.meeting and assignment.meeting is not None
+        room = LiveKitRunner(
             assignment.livekit.url,
             assignment.livekit.agent_token,
             context.app.viewport_width,
             context.app.viewport_height,
-            settings.video_fps_widget,
+            settings.video_fps_meeting if meeting else settings.video_fps_widget,
             idle=IdleTracker(min(settings.idle_prompt_s, limits.idle_seconds), limits.idle_seconds),
+            agent_starter=starter,
+        )
+        if not meeting:
+            return room
+        return MeetingRunner(room, assignment, context, meeting_parts(assignment, context))
+
+    def meeting_parts(assignment: AssignSession, context: SessionContext) -> MeetingParts:
+        assert assignment.meeting is not None
+        meeting = assignment.meeting
+        token = assignment.worker_token or ""
+        persona = meeting_persona(meeting, context)
+
+        def transport(speaker: Speaker) -> WsMeetingTransport:
+            # Assumption (ADR 0038): the relay reports the bot's own participant under its meeting_bot_id.
+            return WsMeetingTransport(
+                meeting.transport_ws_url, token, str(meeting.meeting_bot_id), speaker=speaker
+            )
+
+        def presenter(room: RoomRunner) -> SlidePresenter:
+            return SlidePresenter(HttpDeckClient(http, settings.core_api_url, token), room)
+
+        return MeetingParts(
+            transport=transport,
+            presenter=presenter,
+            participants=CoreApiParticipantSink(http, settings.core_api_url, token),
+            classifier=LlmAddressedClassifier(meeting_llm, settings.llm_fast_model, persona.name),
+            subscribe_commands=bus.listen_for_meeting_commands,
         )
 
     http = httpx.AsyncClient(follow_redirects=False)
+    voice_models = VoiceModels(settings)
+    starter = agent_starter(settings, http, voice_models)
+    meeting_llm = build_provider_from_settings(settings)  # the addressed-check classifier (fast model)
     return Worker(
         WorkerDeps(
             bus=bus,
@@ -128,6 +167,7 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
             cache=StorageStateCache(redis, cipher) if cipher else None,
             cipher=cipher,
             prices=prices(settings),
+            warmups=(voice_models.warm,),
             record_dir=Path(tempfile.mkdtemp(prefix="demo-recording-")),
             build_sha=settings.build_sha,
             allow_private_hooks=settings.environment in DEV_ENVIRONMENTS,
@@ -150,6 +190,10 @@ async def run_worker(worker: Worker) -> int:  # pragma: no cover - process wirin
 
 def main() -> None:  # pragma: no cover - process entry
     settings = WorkerSettings()
+    if settings.mode == "explore":  # explorer job (04-worker.md section 15, ADR 0031): same image
+        from demo_agent.explore.__main__ import run_from_settings
+
+        sys.exit(run_from_settings(settings))
     sys.exit(asyncio.run(run_worker(build_worker(settings))))
 
 

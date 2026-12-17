@@ -1,0 +1,45 @@
+# Non-secret settings shared by the control plane. Secrets are never rendered by this chart.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demoagent-shared
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+data:
+  ENVIRONMENT: {{ .Values.global.environment | quote }}
+  REGION: {{ .Values.global.region | quote }}
+  LOG_LEVEL: {{ .Values.global.logLevel | quote }}
+  CORE_API_URL: {{ include "demo-agent.svcUrl" (dict "name" "core-api" "port" .Values.controlPlane.port "ctx" .) | quote }}
+  MEETINGS_URL: {{ include "demo-agent.svcUrl" (dict "name" "meetings" "port" .Values.controlPlane.port "ctx" .) | quote }}
+  INTEGRATIONS_URL: {{ include "demo-agent.svcUrl" (dict "name" "integrations" "port" .Values.controlPlane.port "ctx" .) | quote }}
+  ORCHESTRATOR_URL: {{ include "demo-agent.svcUrl" (dict "name" "orchestrator" "port" .Values.controlPlane.port "ctx" .) | quote }}
+  STAGE_URL: {{ include "demo-agent.svcUrl" (dict "name" "stage" "port" .Values.static.port "ctx" .) | quote }}
+  WIDGET_ASSETS_URL: {{ include "demo-agent.svcUrl" (dict "name" "widget-assets" "port" .Values.static.port "ctx" .) | quote }}
+  {{- range $k, $v := .Values.sharedEnv }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+---
+# Worker settings (non-secret). Lives in the workers namespace.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demoagent-worker
+  namespace: {{ .Values.namespaces.workers }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+data:
+  ENVIRONMENT: {{ .Values.global.environment | quote }}
+  REGION: {{ .Values.global.region | quote }}
+  LOG_LEVEL: {{ .Values.global.logLevel | quote }}
+  WARM_POOL_SIZE: {{ .Values.worker.warmPoolSize | quote }}
+  CORE_API_URL: {{ include "demo-agent.svcUrl" (dict "name" "core-api" "port" .Values.controlPlane.port "ctx" .) | quote }}
+  # Egress proxy for the browser (target app) and providers. The worker passes proxy credentials
+  # <session_id>:<proxy token> so the proxy applies the session's allowlist (ADR 0028; worker side not built yet).
+  EGRESS_PROXY_URL: {{ printf "http://egress-proxy.%s.svc.cluster.local:%v" .Values.namespaces.system .Values.egressProxy.workersPort | quote }}
+  {{- with .Values.sharedEnv.OTEL_EXPORTER_OTLP_ENDPOINT }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ . | quote }}
+  {{- end }}
+  {{- range $k, $v := .Values.worker.env }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}

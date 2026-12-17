@@ -70,17 +70,35 @@
               },
               "talk_time_s": {
                 "type": "number",
-                "minimum": 0
+                "minimum": 0,
+                "description": "Provider-measured talk time when known, else estimated from the utterances (ADR 0035)."
               },
               "questions": {
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "Questions this participant asked, verbatim (heuristic in ADR 0035)."
+              },
+              "email_masked": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Masked as j***@acme.com (hard rule 12)."
+              },
+              "is_host": {
+                "type": "boolean"
+              },
+              "turns": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Number of final utterances."
               }
             },
             "title": "BriefParticipant"
-          }
+          },
+          "description": "Meeting sessions only: the people on the call (code-built from meetings.participants and speaker-labelled utterances, ADR 0035)."
         }
       },
       "title": "BriefBuyer"
@@ -184,6 +202,44 @@
     },
     "language": {
       "type": "string"
+    },
+    "meeting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome"
+      ],
+      "description": "Meeting sessions only (code-built from meetings.meeting_bots, ADR 0035).",
+      "properties": {
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "waiting_room_timeout",
+            "removed_by_host",
+            "not_admitted",
+            "bot_failed"
+          ],
+          "title": "MeetingOutcome"
+        },
+        "admitted": {
+          "type": "boolean"
+        },
+        "in_call_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "title": "BriefMeeting"
     },
     "links": {
       "type": "object",

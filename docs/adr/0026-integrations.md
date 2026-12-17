@@ -90,10 +90,11 @@ vendors' public API docs and tested only against recorded request/response shape
 14. **Logging (hard rule 12).** Logs carry tenant, integration type/id, delivery id, status code and failure kind;
     never tokens, codes, secrets, emails, URLs with secrets or response bodies. Metric
     `integration_deliveries_total{kind,target,outcome}`.
-15. **Migration.** `0004_integrations` (EF `20261216235900_Integrations`): `oauth_states` and
+15. **Migration.** `0009_integrations` (EF `20261216235900_Integrations`): `oauth_states` and
     `integration_deliveries` with RLS (ENABLE + FORCE, `tenant_isolation`), `UNIQUE (tenant_id, id)` on
     integrations for the composite FK, `integrations.updated_at`, one live CRM row per type per tenant, and
-    `personas.booking_provider`. Named 0004 because other branches add 0003; renumber at merge if needed.
+    `personas.booking_provider`. Written as 0004 on the task branch and renumbered to 0009 when main (0004-0008)
+    was merged in; the EF id already sorts after main's latest, `20261216140000_MeetingEntryPoints`.
 
 ## Assumptions
 - Vendor endpoints and payloads follow current public docs (HubSpot CRM v3/v4, Salesforce REST v62.0 and Tooling

@@ -1,0 +1,192 @@
+{{- /*
+NetworkPolicies (ADR 0028): default deny in both namespaces, then explicit allows per component.
+Peers named in `ingressFrom` / `egressTo`: "ingress" = the ingress controller namespace, "workers" = worker pods,
+any other name = the system-namespace component with that name.
+*/ -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $root := . -}}
+{{- $sys := .Values.namespaces.system -}}
+{{- $wns := .Values.namespaces.workers -}}
+{{- range (list $sys $wns) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: {{ . }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-and-telemetry
+  namespace: {{ . }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $root.Values.networkPolicy.dnsNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $root.Values.networkPolicy.dnsPodLabels | nindent 14 }}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- with $root.Values.networkPolicy.observabilityNamespace }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+      ports:
+        - {port: 4317, protocol: TCP}
+    {{- end }}
+{{- end }}
+{{- /* Control-plane services. */}}
+{{- range $name, $svc := .Values.controlPlane.services }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $sys }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    {{- if $svc.ingressFrom }}
+    - from:
+        {{- range $svc.ingressFrom }}
+        {{- include "demo-agent.peer" (dict "name" . "ctx" $root) | nindent 8 }}
+        {{- end }}
+      ports:
+        - {port: {{ $root.Values.controlPlane.port }}, protocol: TCP}
+    {{- end }}
+  egress:
+    {{- range $svc.egressTo }}
+    - to:
+        {{- include "demo-agent.peer" (dict "name" . "ctx" $root) | nindent 8 }}
+      ports:
+        - {port: {{ include "demo-agent.portOf" (dict "name" . "ctx" $root) }}, protocol: TCP}
+    {{- end }}
+    {{- if $svc.proxy }}
+    - to:
+        {{- include "demo-agent.peer" (dict "name" "egress-proxy" "ctx" $root) | nindent 8 }}
+      ports:
+        - {port: {{ $root.Values.egressProxy.servicesPort }}, protocol: TCP}
+    {{- end }}
+    {{- include "demo-agent.externalEgress" (dict "names" $svc.external "ctx" $root) | nindent 4 }}
+{{- end }}
+{{- /* Static front ends. */}}
+{{- range $name, $app := .Values.static.apps }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $sys }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- range $app.ingressFrom }}
+        {{- include "demo-agent.peer" (dict "name" . "ctx" $root) | nindent 8 }}
+        {{- end }}
+      ports:
+        - {port: {{ $root.Values.static.port }}, protocol: TCP}
+  egress:
+    {{- range $app.egressTo }}
+    - to:
+        {{- include "demo-agent.peer" (dict "name" . "ctx" $root) | nindent 8 }}
+      ports:
+        - {port: {{ include "demo-agent.portOf" (dict "name" . "ctx" $root) }}, protocol: TCP}
+    {{- end }}
+{{- end }}
+{{- /* Egress proxy: the only pod allowed to reach the public internet, never private ranges. */}}
+{{- if .Values.egressProxy.enabled }}
+{{- $p := .Values.egressProxy }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-proxy
+  namespace: {{ $sys }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: egress-proxy
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- include "demo-agent.peer" (dict "name" "workers" "ctx" $root) | nindent 8 }}
+      ports:
+        - {port: {{ $p.workersPort }}, protocol: TCP}
+    - from:
+        - podSelector:
+            matchLabels:
+              demoagent.dev/egress-proxy-client: services
+      ports:
+        - {port: {{ $p.servicesPort }}, protocol: TCP}
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- range $p.blockedCidrs }}
+              {{- if not (contains ":" .) }}
+              - {{ . }}
+              {{- end }}
+              {{- end }}
+      ports:
+        {{- range ($p.safePorts | default (list 80 443)) }}
+        - {port: {{ . }}, protocol: TCP}
+        {{- end }}
+    {{- include "demo-agent.externalEgress" (dict "names" (list "redis") "ctx" $root) | nindent 4 }}
+{{- end }}
+{{- /* Workers: no ingress at all; egress only to the proxy, Core.Api and the data/media services. */}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: worker
+  namespace: {{ $wns }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- if .Values.egressProxy.enabled }}
+    - to:
+        {{- include "demo-agent.peer" (dict "name" "egress-proxy" "ctx" $root) | nindent 8 }}
+      ports:
+        - {port: {{ .Values.egressProxy.workersPort }}, protocol: TCP}
+    {{- end }}
+    - to:
+        {{- include "demo-agent.peer" (dict "name" "core-api" "ctx" $root) | nindent 8 }}
+      ports:
+        - {port: {{ .Values.controlPlane.port }}, protocol: TCP}
+    {{- include "demo-agent.externalEgress" (dict "names" (list "rabbitmq" "redis" "objectStore" "livekit") "ctx" $root) | nindent 4 }}
+{{- end }}

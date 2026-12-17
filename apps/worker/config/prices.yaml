@@ -10,12 +10,19 @@ llm:
   ollama/qwen3:4b: {input_per_mtok: 0.0, output_per_mtok: 0.0, checked: 2026-12-15}
   ollama/qwen3:1.7b: {input_per_mtok: 0.0, output_per_mtok: 0.0, checked: 2026-12-15}
   ollama/llama3.2:3b: {input_per_mtok: 0.0, output_per_mtok: 0.0, checked: 2026-12-15}
+  # Sarvam AI (ADR 0036). Sarvam bills in INR (excl. GST): sarvam-105b Rs 10 input / Rs 25 output per 1M tokens
+  # (introductory price until end of 2026, docs.sarvam.ai read 2026-12-16). Converted at an ASSUMED
+  # 1 USD = 85 INR (not a live rate; re-check both when the account is opened). GST is not included.
+  # sarvam-105b-conversations has no published price on the pages read: left out, so it reports as unknown.
+  sarvam/sarvam-105b: {input_per_mtok: 0.1176, output_per_mtok: 0.2941, checked: 2026-12-16}
 # STT: USD per audio minute; TTS: USD per million characters; keyed by STT_PROVIDER / TTS_PROVIDER.
 # Local engines run on worker compute: price 0. Units from a provider missing here make the cost incomplete.
 stt:
   faster_whisper: {per_minute: 0.0, checked: 2026-12-15}
   vosk: {per_minute: 0.0, checked: 2026-12-15}
+  sarvam: {per_minute: 0.0058, checked: 2026-12-16}  # saaras:v4 Rs 0.49/min at the assumed 85 INR/USD (ADR 0036)
 tts:
   piper: {per_mchar: 0.0, checked: 2026-12-15}
   kokoro: {per_mchar: 0.0, checked: 2026-12-15}
+  sarvam: {per_mchar: 23.53, checked: 2026-12-16}  # bulbul:v4-flash Rs 2 per 1,000 chars at 85 INR/USD (ADR 0036)
 # meeting: {per_minute: <meeting-bot vendor price>}  # add with the Recall.ai key (Phase 2); unknown until then

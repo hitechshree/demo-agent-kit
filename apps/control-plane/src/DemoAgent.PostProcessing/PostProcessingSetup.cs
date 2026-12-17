@@ -6,6 +6,7 @@ using DemoAgent.PostProcessing.Sessions;
 using DemoAgent.PostProcessing.Transcripts;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Hosting;
+using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Shared.Secrets;
 using DemoAgent.Shared.Storage;
@@ -18,6 +19,7 @@ namespace DemoAgent.PostProcessing;
 public static class PostProcessingSetup
 {
     public const string CompletedQueue = "session.completed.postprocessing";
+    public const string MeetingStateQueue = "meeting.state.postprocessing";
     public const string SessionsBucket = "sessions";
     public const string SlackClient = "slack";
     public const string LlmClient = "llm";
@@ -41,10 +43,13 @@ public static class PostProcessingSetup
             : throw new InvalidOperationException(
                 "The plaintext file secret store is for local, dev and test only; configure a vault adapter (SECRET_STORE_KIND)."));
 
-        var endpoint = LlmEndpoint.FromSettings(options.StrongModel, options.OllamaBaseUrl, options.OpenAiApiKey);
-        services.AddHttpClient(LlmClient, c => c.Timeout = TimeSpan.FromSeconds(options.LlmTimeoutSeconds));
+        var endpoint = LlmEndpoint.FromSettings(options.StrongModel, options.OllamaBaseUrl, options.OpenAiApiKey,
+            options.SarvamApiKey, options.SarvamBaseUrl);
+        services.AddHttpClient(LlmClient, c => c.Timeout = TimeSpan.FromSeconds(options.LlmTimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        var retry = TransientHttpRetry.Create(options.LlmMaxRetries);
         services.AddSingleton<ILlmClient>(sp => new OpenAiCompatibleLlmClient(
-            sp.GetRequiredService<IHttpClientFactory>().CreateClient(LlmClient), endpoint));
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(LlmClient), endpoint, retry));
         services.AddHttpClient(SlackClient, c => c.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         services.AddSingleton<ISlackNotifier>(sp => new SlackWebhookNotifier(
@@ -60,8 +65,11 @@ public static class PostProcessingSetup
         services.AddSingleton(sp => new RabbitMqConnection(options.RabbitMqUrl!, "postprocessing",
             sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
-        services.AddScoped<IMessageHandler<SessionCompleted>, SessionCompletedHandler>();
+        services.AddScoped<SessionCompletedHandler>();
+        services.AddScoped<IMessageHandler<SessionCompleted>>(sp => sp.GetRequiredService<SessionCompletedHandler>());
+        services.AddScoped<IMessageHandler<MeetingBotStateChanged>, MeetingEndedHandler>();
         services.AddHostedService(sp => ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionCompleted>>(sp, CompletedQueue));
+        services.AddHostedService(sp => ActivatorUtilities.CreateInstance<RabbitMqConsumer<MeetingBotStateChanged>>(sp, MeetingStateQueue));
 
         services.AddDemoAgentHealth()
             .AddCheck<RabbitMqHealthCheck>("rabbitmq", tags: [ServiceHosting.ReadyTag])
@@ -85,6 +93,11 @@ public static class PostProcessingSetup
         if (options.LlmTimeoutSeconds is < 5 or > 300)
         {
             throw new InvalidOperationException("BRIEF_LLM_TIMEOUT_SECONDS must be between 5 and 300.");
+        }
+
+        if (options.LlmMaxRetries is < 0 or > 5)
+        {
+            throw new InvalidOperationException("BRIEF_LLM_MAX_RETRIES must be between 0 and 5.");
         }
 
         if (options.SettleSeconds is < 0 or > 60)

@@ -22,7 +22,7 @@ public sealed partial class BriefGenerator(ILlmClient llm, BriefSchema schema, I
             return new BriefDraft(BriefFallback.Build(request, BriefFallback.NoSpeechReason), BriefFallback.ModelName, 0);
         }
 
-        var prompt = BriefPrompt.Render(BriefInputs.Variables(request, schema.ModelSchemaText));
+        var prompt = BriefPrompt.Render(request.PromptVersion, BriefInputs.Variables(request, schema.ModelSchemaText));
         var messages = new List<LlmMessage> { new("user", prompt) };
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {

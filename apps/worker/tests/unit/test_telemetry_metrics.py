@@ -148,7 +148,10 @@ def test_load_prices_reads_optional_component_sections(tmp_path: Path) -> None:
     assert table.version == 2 and table.stt == {"deepgram": 0.006} and table.tts == {"cartesia": 30.0}
     assert table.meeting_per_minute == 0.01
     shipped = load_prices(DEFAULT_PRICES_FILE)
-    assert shipped.stt and shipped.tts and all(v == 0 for v in [*shipped.stt.values(), *shipped.tts.values()])
+    local = {"faster_whisper", "vosk", "piper", "kokoro"}  # local engines are free; vendors are priced
+    shipped_units = {**shipped.stt, **shipped.tts}
+    assert shipped.stt and shipped.tts and all(shipped_units[k] == 0 for k in local)
+    assert shipped.stt["sarvam"] > 0 and shipped.tts["sarvam"] > 0  # ADR 0036
 
 
 @pytest.mark.parametrize(

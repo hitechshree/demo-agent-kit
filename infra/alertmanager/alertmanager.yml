@@ -1,0 +1,113 @@
+# On-call alert routing (task 3.7, ADR 0029). Prometheus (infra/prometheus/prometheus.yml) sends every alert of
+# infra/prometheus/alerts.yml and meta-alerts.yml here.
+#
+# No secret or vendor URL lives in this file: every destination is read from a file under
+# /etc/alertmanager/secrets/ (compose mounts ../run/secrets/alertmanager there, gitignored; Kubernetes mounts a
+# secret volume). Alertmanager reads those files when it sends, so a missing file only fails that notification
+# (visible in the UI and in alertmanager_notifications_failed_total). File names and placeholder contents:
+# infra/alertmanager/secrets.example/. How to fill them: docs/runbooks/alert-routing.md.
+#
+# Routing (first match wins unless `continue: true`):
+#   alertname=Watchdog          -> heartbeat (dead man's switch; nothing else)
+#   status_component set        -> statuspage (provider-neutral webhook), then continue
+#   notify_tenant_admins="true" -> tenant-admins (not built yet: task 3.3), then continue
+#   severity="page"             -> oncall-page (PagerDuty + Slack)
+#   severity="warn"             -> oncall-warn (Slack)
+#   anything else               -> oncall-warn (root receiver), so an unlabelled alert is never dropped
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: oncall-warn
+  group_by: [alertname, region, app_id, provider]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+  routes:
+    - receiver: heartbeat
+      matchers: ['alertname = "Watchdog"']
+      group_by: [alertname]
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+
+    # Customer-visible degradation: the status page relay sets the component's status (never writes incidents).
+    - receiver: statuspage
+      matchers: ['status_component =~ ".+"']
+      group_by: [status_component, status_impact]
+      group_wait: 2m
+      group_interval: 5m
+      repeat_interval: 1h
+      continue: true
+
+    # LoginFailures carries notify_tenant_admins="true" (ADR 0022): the tenant's admins must fix their test account.
+    - receiver: tenant-admins
+      matchers: ['notify_tenant_admins = "true"']
+      group_by: [alertname, app_id]
+      continue: true
+
+    - receiver: oncall-page
+      matchers: ['severity = "page"']
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 1h
+
+    - receiver: oncall-warn
+      matchers: ['severity = "warn"']
+      repeat_interval: 12h
+
+receivers:
+  # Wakes someone up. PagerDuty Events API v2 integration ("routing key") plus a copy in the on-call Slack channel.
+  - name: oncall-page
+    pagerduty_configs:
+      - routing_key_file: /etc/alertmanager/secrets/pagerduty_routing_key
+        send_resolved: true
+        severity: critical
+        description: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}: {{ .CommonAnnotations.summary }}'
+        details:
+          runbook: '{{ .CommonAnnotations.runbook }}'
+          dashboard: '{{ .CommonAnnotations.dashboard }}'
+          region: '{{ .CommonLabels.region }}'
+    slack_configs:
+      - api_url_file: /etc/alertmanager/secrets/slack_webhook_url
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] PAGE {{ .CommonLabels.alertname }}'
+        text: '{{ .CommonAnnotations.summary }} Runbook: {{ .CommonAnnotations.runbook }}'
+
+  # Same role as oncall-page for teams on Opsgenie: point the severity="page" route above at this receiver.
+  - name: oncall-page-opsgenie
+    opsgenie_configs:
+      - api_key_file: /etc/alertmanager/secrets/opsgenie_api_key
+        send_resolved: true
+        priority: P1
+        message: '{{ .CommonLabels.alertname }}: {{ .CommonAnnotations.summary }}'
+        description: 'Runbook: {{ .CommonAnnotations.runbook }}'
+
+  # Ticket-level: Slack only, during working hours is fine.
+  - name: oncall-warn
+    slack_configs:
+      - api_url_file: /etc/alertmanager/secrets/slack_webhook_url
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+        text: '{{ .CommonAnnotations.summary }} Runbook: {{ .CommonAnnotations.runbook }}'
+
+  # Provider-neutral status page hook: Alertmanager's standard webhook JSON (version "4") with the labels
+  # status_component and status_impact. Point it at a provider that accepts Alertmanager webhooks or at a small
+  # relay that calls the provider's component API (docs/runbooks/alert-routing.md).
+  - name: statuspage
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/statuspage_webhook_url
+        send_resolved: true
+        max_alerts: 20
+        timeout: 10s
+
+  # Dead man's switch: Watchdog fires all the time; the heartbeat service pages when it stops arriving.
+  - name: heartbeat
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/heartbeat_url
+        send_resolved: false
+        timeout: 10s
+
+  # Tenant admin notifications (email + console banner) belong to Integrations (not built yet: task 3.3).
+  # Until then this receiver drops the copy; on-call still gets LoginFailures through oncall-warn.
+  - name: tenant-admins

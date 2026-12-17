@@ -27,7 +27,8 @@ end it, report it, exit. It also adds the encrypted login cache, sandbox reset, 
    (hard rule 7); an ended session answers 409. The response holds no credential or credential ref. The Gateway does not
    route `/internal`. The worker checks that the context matches the assignment (session, app, map version).
 3. **Login hints.** `login_url_globs` and `home_marker` are kept in the app's `login_script` document until the map
-   import format of task 1.9 gives them a home; the dev seed sets them for the fixture app.
+   import format of task 1.9 gives them a home; the dev seed sets them for the fixture app. (Superseded by ADR 0021:
+   they now live on the map version, with `login_script` as the fallback.)
 4. **Encrypted storage-state cache** (`session/storage_state.py`, `browser/login.py:sign_in`). Key
    `storage:<app_id>:<credential_version>`, TTL 6 h. AES-256-GCM with keys derived by HKDF-SHA256 from
    `WORKER_STATE_KEY` (at least 32 characters), the Redis key as associated data (an entry copied under another key

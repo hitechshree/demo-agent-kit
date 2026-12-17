@@ -108,7 +108,14 @@ public sealed class TwoTenantsFixture : IAsyncLifetime
             Id = Guid.CreateVersion7(), TenantId = b, MapId = MapB, PageKey = "home", UrlPattern = "/", Title = "Home",
             Purpose = "p",
         });
+        context.Jobs.Add(new Job { Id = Guid.CreateVersion7(), TenantId = b, AppId = AppB, Kind = JobStatuses.KindExplore });
         context.Features.Add(new Feature { Id = Guid.CreateVersion7(), TenantId = b, MapId = MapB, Name = "F", Description = "d" });
+        var deck = Guid.CreateVersion7();
+        context.Decks.Add(new Deck
+        {
+            Id = deck, TenantId = b, AppId = AppB, Title = "Deck", SourceKey = "tenant/b/decks/source.pdf", SourceType = "pdf",
+            Status = "ready", SlideCount = 1,
+        });
         context.KnowledgeChunks.Add(new KnowledgeChunk
         {
             Id = Guid.CreateVersion7(), TenantId = b, SourceId = source, DocUri = "https://other.test/docs",
@@ -121,6 +128,7 @@ public sealed class TwoTenantsFixture : IAsyncLifetime
         });
         await context.SaveChangesAsync();
 
+        context.DeckSlides.Add(new DeckSlide { TenantId = b, DeckId = deck, SlideIndex = 0, ImageKey = "tenant/b/decks/0.png" });
         context.SessionEvents.Add(new SessionEvent
         {
             Id = Guid.CreateVersion7(), TenantId = b, SessionId = SessionB, Ts = DateTimeOffset.UtcNow,

@@ -21,6 +21,8 @@ describe('parseStageMessage', () => {
       deckId: 'd1',
       index: 2,
       url: `${ORIGIN}/v1/decks/d1/slides/2.png`,
+      count: null,
+      nextUrl: null,
     });
     assert.deepEqual(msg({ type: 'slide', deck_id: 'd1', slide_index: -1 }), { kind: 'product' });
   });
@@ -72,8 +74,9 @@ describe('stage state', () => {
     let state = reduce(start, { type: 'message', message: { kind: 'presence', state: 'paused' } });
     assert.equal(state.presence, 'paused');
     assert.equal(start.presence, 'active');
-    state = reduce(state, { type: 'message', message: { kind: 'slide', deckId: 'd', index: 0, url: '/a' } });
-    assert.deepEqual(state.slide, { deckId: 'd', index: 0, url: '/a' });
+    const slide = { kind: 'slide', deckId: 'd', index: 0, url: '/a', count: 3, nextUrl: '/b' } as const;
+    state = reduce(state, { type: 'message', message: slide });
+    assert.deepEqual(state.slide, { deckId: 'd', index: 0, url: '/a', count: 3, nextUrl: '/b' });
     state = reduce(state, { type: 'message', message: { kind: 'product' } });
     assert.equal(state.slide, null);
     state = reduce(state, { type: 'speaking', speaking: true });

@@ -1,9 +1,10 @@
+using DemoAgent.Ingestion;
 using DemoAgent.Shared.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddDemoAgentHealth();
+builder.Configuration.AddDeploymentEnvironment();
+builder.Services.AddIngestion(builder.Configuration);
 
-var app = builder.Build();
+await using var app = builder.Build();
 app.MapDemoAgentHealth();
-
 await app.RunAsync();
