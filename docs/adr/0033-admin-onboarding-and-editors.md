@@ -74,6 +74,10 @@ worker, LiveKit or API features that do not exist yet; the brief says to build U
   click capture), test console with reasoning trace (needs a worker test session and LiveKit), forbidden-actions
   tester (no evaluation endpoint; rule matching lives in the worker guardrails).
 
+- After merging main (tasks 3.3 and 3.6): `/v1/integrations` and `/v1/webhooks` now exist, but their console screens
+  (Integrations cards, Settings > Webhooks) and a Leads "push to CRM" button are not part of this task; they stay
+  for a follow-up console task. The Meetings page from main is kept and placed after Leads in the sidebar (viewer+).
+
 ## Consequences
 - The OpenAPI document gains five paths; the console's request types for credentials, forbidden rules and links are
   checked against it in `api.models.spec.ts`.
