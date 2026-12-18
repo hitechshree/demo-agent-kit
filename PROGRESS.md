@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 9 done (3.3 integrations); paused worktrees in .worktrees/ to be resumed
+Current task: merge batch 10 done (3.2 admin onboarding); paused worktrees in .worktrees/ to be resumed
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -54,7 +54,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 2 | 2.7 Tests and evals | TODO | | |
 | 2 | Exit: 30 real meetings | TODO | | human |
 | 3 | 3.1 Explorer | DONE (our-app throughput + real model + RabbitMQ hand-off SKIPPED-NEEDS-HUMAN, HUMAN-TODO 38; follow-ups B-010) | c51f0c9 | worker explorer mode (BFS crawl, page patterns, draft map, diff, playbook replay), explore jobs API + core.jobs with RLS (renumbered to migration 0005_explore_jobs, EF 20261216100000_ExploreJobs at merge), schedule skeleton; fixture 12 pages / 9 patterns in 12.6 s (~3,426 pages/h vs 150 target), 0 guardrail blocks; ADR 0031 |
-| 3 | 3.2 Admin console onboarding and editors | IN PROGRESS, PAUSED (worktree .worktrees/task-3.2) | | |
+| 3 | 3.2 Admin console onboarding and editors | DONE (merged; pages tested only against a stubbed API; decisions HUMAN-TODO 47; not built B-018) | 87897c2 | onboarding wizard, visual product map editor, persona/playbook/forbidden-rule editors, leads list, audit log view; admin console 128 unit + 6 Playwright e2e (API stubbed); ADR 0033 |
 | 3 | 3.3 Integrations | DONE (CRM OAuth apps, live sandbox syncs and compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 46; delivery-log UI not built, B-017) | 1102fa0 | integrations service: HubSpot, Salesforce, Zoho and Freshsales CRM connectors (fake by default, CRM_CONNECTORS=live), outbound webhooks, delivery log, persona booking_provider (admin console form keeps it); migration 0009_integrations (EF 20261216235900_Integrations); new C# code coverage 96.5%; ADR 0026 |
 | 3 | 3.4 Languages | IN PROGRESS, PAUSED (worktree .worktrees/task-3.4) | | |
 | 3 | 3.5 Usage metering and plans | IN PROGRESS, PAUSED (worktree .worktrees/task-3.5) | | |
@@ -101,7 +101,11 @@ Merge batch 9 (2026-12-18): 3.3 integrations (1102fa0, branch phase3/task-3.3-in
 no conflicts, no fixes; EF designer = snapshot). After batch 9: `make lint` passes; worker 1069 + 1 skipped, evals 55,
 C# unit 934, fixture 31, widget 97, stage 26, admin console 93 (one send-bot-form spec timed out at 5 s in the
 first run and passed on rerun, see B-013); C# integration incl. migration up/down 215/215.
-Still paused: worktrees in .worktrees/ (task-3.2, 3.4, 3.5, fu-hardening,
+Merge batch 10 (2026-12-19): 3.2 admin onboarding, editors, audit log (87897c2, branch phase3/task-3.2-admin-onboarding,
+already contained main; no conflicts, no migrations, no fixes). After batch 10: `make lint` passes; worker 1069 + 1
+skipped, evals 55, C# unit 938, fixture 31, widget 97, stage 26, admin console 128 unit + 6 Playwright e2e; C#
+integration incl. migration up/down 224/224.
+Still paused: worktrees in .worktrees/ (task-3.4, 3.5, fu-hardening,
 fu-tenant-admin, fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 

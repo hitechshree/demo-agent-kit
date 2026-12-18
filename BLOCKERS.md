@@ -137,3 +137,10 @@
 - ADR 0026 open questions: `meeting.bot_state` webhooks need `tenant_id` on `MeetingBotStateChanged` (2.6 added
   `tenant_id` to that message; check whether the webhook path can now use it); should CRM deliveries be manually
   retriable from the console; ship a Salesforce permission set via the Metadata API?
+
+## B-018 Admin console pieces not built in task 3.2 (open, code follow-up, not a human blocker)
+- Seen: 2026-12-19, task 3.2 merge.
+- Not built: link revoke (needs a migration), Integrations and Webhooks screens (see B-017), playbook recorder,
+  test console, live session thumbnails, Analytics.
+- The new pages were tested only against a stubbed API (unit tests and Playwright e2e with the API faked); no run
+  against a real Core.Api yet (HUMAN-TODO.md item 29 covers the compose run).

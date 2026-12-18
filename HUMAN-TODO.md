@@ -236,3 +236,8 @@
     - On Docker, `docker compose up` the integrations service and check its secret-store mount.
     - Decide whether to build admin console screens for integrations, webhooks and the delivery log (the task brief
       lists a delivery-log UI; not built, BLOCKERS B-017).
+47. **Admin console onboarding and editors (task 3.2, ADR 0033)**, decisions:
+    - Should visitor emails be masked in the leads list (viewer and up) and in the link prefill (editor and up)?
+    - Should admins see full actor emails in the audit log?
+    - ADR 0033 open questions: is onboarding time-to-live measured in calendar days or working hours (a human-entered
+      log may be needed), and is the widget step done as soon as an origin is allowed?
