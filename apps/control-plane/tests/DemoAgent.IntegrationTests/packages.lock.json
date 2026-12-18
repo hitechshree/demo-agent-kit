@@ -1020,6 +1020,13 @@
           "Pgvector": "[0.3.2, )"
         }
       },
+      "demoagent.integrations": {
+        "type": "Project",
+        "dependencies": {
+          "DemoAgent.Shared": "[1.0.0, )",
+          "Polly.Core": "[8.9.1, )"
+        }
+      },
       "demoagent.meetings": {
         "type": "Project",
         "dependencies": {

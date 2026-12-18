@@ -54,6 +54,7 @@ internal static class WorkerEndpoints
             new WorkerPersonaInfo(persona.Id, persona.Name, persona.DisplayTitle, persona.Languages, persona.DefaultLanguage,
                 persona.Tone, persona.Greeting, persona.DisclosureText is null ? null : Json.El(persona.DisclosureText),
                 persona.BookingLink, persona.MaxMinutes, Json.El(persona.QualificationFields), Json.El(persona.Voice),
+                persona.BookingLink is { Length: > 0 } link ? new WorkerBookingInfo(persona.BookingProvider, link) : null,
                 Decks.MeetingSlidesOption.From(persona.MeetingSlides)),
             new WorkerTenantInfo(tenantRow.Name, tenantRow.RecordingEnabled));
     }

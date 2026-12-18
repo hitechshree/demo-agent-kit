@@ -23,6 +23,8 @@ public sealed class TwoTenantsFixture : IAsyncLifetime
 
     public Guid SessionB { get; } = Guid.CreateVersion7();
 
+    public Guid IntegrationB { get; } = Guid.CreateVersion7();
+
     public async Task InitializeAsync()
     {
         await Db.InitializeAsync();
@@ -64,7 +66,12 @@ public sealed class TwoTenantsFixture : IAsyncLifetime
             QualificationFields = JsonDocument.Parse("[]"),
         });
         context.Visitors.Add(new Visitor { Id = visitor, TenantId = b, Email = "v@buyer.test" });
-        context.Integrations.Add(new Integration { Id = Guid.CreateVersion7(), TenantId = b, Type = "slack", Config = empty });
+        context.Integrations.Add(new Integration { Id = IntegrationB, TenantId = b, Type = "slack", Config = empty });
+        context.OAuthStates.Add(new OAuthState
+        {
+            Id = Guid.CreateVersion7(), TenantId = b, Type = "hubspot", StateHash = new string('b', 64),
+            CodeVerifier = new string('v', 43), ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
+        });
         context.AuditLog.Add(new AuditLogEntry
         {
             Id = Guid.CreateVersion7(), TenantId = b, Action = "create", EntityType = "target_app", EntityId = AppB,
@@ -131,6 +138,11 @@ public sealed class TwoTenantsFixture : IAsyncLifetime
         {
             Id = Guid.CreateVersion7(), TenantId = b, SessionId = SessionB, Body = empty, LeadScore = "warm",
             Model = "fake", PromptVersion = "v1",
+        });
+        context.IntegrationDeliveries.Add(new IntegrationDelivery
+        {
+            Id = Guid.CreateVersion7(), TenantId = b, IntegrationId = IntegrationB, Kind = "crm", EventType = "brief.ready",
+            EventId = Guid.CreateVersion7(), SessionId = SessionB, Status = "failed", Attempts = 3,
         });
         await context.SaveChangesAsync();
     }
