@@ -28,9 +28,12 @@ describe('audit model', () => {
   it('labels actors and exports formula-safe CSV', () => {
     expect(actorLabel(entry())).toBe('Admin <admin@local.test>');
     expect(actorLabel(entry({ actor: null }))).toBe('system');
-    const csv = auditToCsv([entry({ after: { reason: '=cmd' }, before: null })]);
+    const csv = auditToCsv([
+      entry({ action: '=cmd|calc', actor: { id: 'u1', email: 'a@local.test', display_name: 'A' }, after: { reason: 'x' }, before: null }),
+    ]);
     expect(csv.split('\r\n')[0]).toBe('at,actor,action,entity_type,entity_id,changes');
-    expect(csv).toContain("'reason: ");
+    expect(csv).toContain(",'=cmd|calc,");
+    expect(csv).toContain('reason:  -> x');
   });
 });
 

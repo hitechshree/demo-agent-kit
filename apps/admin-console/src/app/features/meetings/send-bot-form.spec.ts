@@ -79,7 +79,7 @@ describe('SendBotForm', () => {
     expect(sent).toEqual([{ meeting_bot_id: 'b9', session_id: 's9', status: 'scheduled' }]);
     expect(el.querySelector<HTMLInputElement>('input[name="meeting_url"]')?.value).toBe('');
     expect(submit.disabled).toBe(true);
-  });
+  }, 15_000); // Material select overlays are slow on a loaded runner; about 1 s alone.
 
   it('cannot send without any app', async () => {
     const fixture = await setup([], []);

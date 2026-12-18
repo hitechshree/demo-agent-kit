@@ -44,7 +44,9 @@ test('edits a map visually: page fields, a feature, never-press, save as draft a
   expect(body.features).toEqual([
     expect.objectContaining({ name: 'Regional export', page_keys: ['reports.sales'], talking_points: ['One click CSV', 'Scheduled weekly'] }),
   ]);
-  // The never-press rule came back with the new version (rules are per app).
+  // The never-press rule came back with the new version (rules are per app). The selected page is kept, so go back
+  // to Home, where the element is.
+  await page.getByTestId('page-list').getByRole('button', { name: /^Home/ }).click();
   await expect(page.locator('[data-element="Delete account"]').getByTestId('never-press-chip')).toBeVisible();
 
   await page.getByTestId('publish').click();

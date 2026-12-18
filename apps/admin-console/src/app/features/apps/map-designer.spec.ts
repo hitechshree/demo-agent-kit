@@ -133,7 +133,9 @@ describe('MapDesignerPage', () => {
 
   it('lists pages, shows element boxes with never-press state and the diff', async () => {
     const { el } = await create('admin');
-    expect([...el.querySelectorAll('[data-testid="page-list"] li')].map((li) => li.textContent.trim())).toEqual(['Home home', 'Reports reports']);
+    expect([...el.querySelectorAll('[data-testid="page-list"] li')].map(
+        (li) => `${li.querySelector('strong')?.textContent ?? ''} ${li.querySelector('code')?.textContent ?? ''}`,
+      )).toEqual(['Home home', 'Reports reports']);
     expect(el.querySelectorAll('[data-testid="element-boxes"] .box')).toHaveLength(2);
     expect(el.querySelector('[data-element="Reports"] [data-testid="never-press-chip"]')).not.toBeNull();
     expect(el.querySelector('[data-element="Delete account"] [data-testid="mark-never-press"]')).not.toBeNull();

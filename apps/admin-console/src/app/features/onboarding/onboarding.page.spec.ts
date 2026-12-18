@@ -67,7 +67,7 @@ describe('OnboardingPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
+        provideRouter([{ path: 'onboarding/:appId', children: [] }]),
         { provide: AuthService, useValue: fakeAuth(role) },
       ],
     });
@@ -106,7 +106,11 @@ describe('OnboardingPage', () => {
     http.expectOne('/v1/apps/a1/onboarding').flush(status({}, ['app', 'credentials']));
     await fixture.whenStable();
     expect(el.querySelector('[data-testid="notice"]')?.textContent).toContain('Demo account stored.');
-    expect(user.value).toBe('');
+    // The credentials step collapses after saving; reopened, its fields are empty (never shown again).
+    el.querySelector<HTMLButtonElement>('[data-step="credentials"] button.head')?.click();
+    await fixture.whenStable();
+    expect(el.querySelector<HTMLInputElement>('[data-testid="cred-username"]')?.value).toBe('');
+    expect(el.querySelector<HTMLInputElement>('[data-testid="cred-password"]')?.value).toBe('');
   });
 
   it('creates the first app when there is none', async () => {
@@ -144,12 +148,14 @@ describe('OnboardingPage', () => {
 
     text.value = '{ broken';
     text.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('[data-testid="map-import"]')?.click();
     await fixture.whenStable();
     expect(el.textContent).toContain('Invalid map document');
 
     text.value = '{"format_version":1,"pages":[]}';
     text.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('[data-testid="map-import"]')?.click();
     const post = http.expectOne('/v1/apps/a1/maps/import');
     expect(post.request.body).toEqual({ format_version: 1, pages: [] });

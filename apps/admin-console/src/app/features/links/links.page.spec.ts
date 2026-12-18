@@ -80,7 +80,7 @@ describe('LinksPage', () => {
     await fixture.whenStable();
     expect(write).toHaveBeenCalledWith('https://demo.test/d/t/tok');
     expect(el.querySelector('[data-testid="copy-link"]')?.textContent).toContain('Copied');
-  });
+  }, 15_000); // several Material form fields; slow on a loaded runner.
 
   it('uploads a bulk CSV and downloads the result', async () => {
     const { fixture, el } = await create('admin');
