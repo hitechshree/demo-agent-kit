@@ -2,7 +2,25 @@ import { HttpClient, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { MapRequest, MapSummary, ProductMap, TargetApp, VersionedMap } from '../../core/api/api.models';
+import {
+  AppRequest,
+  CredentialsRequest,
+  ForbiddenRule,
+  ForbiddenRuleRequest,
+  JsonObject,
+  MapRequest,
+  MapSummary,
+  OnboardingStatus,
+  ProductMap,
+  TargetApp,
+  VersionedMap,
+} from '../../core/api/api.models';
+
+/** POST .../maps/import response (ADR 0021): the new draft and what the import did. */
+export interface MapImportResult {
+  map: ProductMap;
+  report: Record<string, number>;
+}
 
 function versioned(response: HttpResponse<ProductMap>): VersionedMap {
   if (response.body === null) throw new Error('Empty map response');
@@ -21,6 +39,29 @@ export class AppsApi {
 
   get(appId: string): Observable<TargetApp> {
     return this.http.get<TargetApp>(`${this.base}/${encodeURIComponent(appId)}`);
+  }
+
+  create(body: AppRequest): Observable<TargetApp> {
+    return this.http.post<TargetApp>(this.base, body);
+  }
+
+  /** Stores the demo account in the secret store (admin); the API answers 204 and never echoes it. */
+  setCredentials(appId: string, body: CredentialsRequest): Observable<unknown> {
+    return this.http.put(`${this.base}/${encodeURIComponent(appId)}/credentials`, body);
+  }
+
+  onboarding(appId: string): Observable<OnboardingStatus> {
+    return this.http.get<OnboardingStatus>(`${this.base}/${encodeURIComponent(appId)}/onboarding`);
+  }
+
+  /** Imports a map document (docs/runbooks/product-map-format.md) as the next draft version. */
+  importMap(appId: string, document: JsonObject): Observable<MapImportResult> {
+    return this.http.post<MapImportResult>(`${this.mapsUrl(appId)}/import`, document);
+  }
+
+  /** Adds a forbidden rule (admin+); it applies to the app at once, independent of map versions. */
+  addRule(appId: string, body: ForbiddenRuleRequest): Observable<ForbiddenRule> {
+    return this.http.post<ForbiddenRule>(`${this.base}/${encodeURIComponent(appId)}/forbidden-rules`, body);
   }
 
   maps(appId: string): Observable<MapSummary[]> {
