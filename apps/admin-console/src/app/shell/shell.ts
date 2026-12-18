@@ -20,6 +20,7 @@ export const NAV: readonly NavItem[] = [
   { path: '/live', label: 'Live', minRole: 'viewer' },
   { path: '/sessions', label: 'Sessions', minRole: 'viewer' },
   { path: '/leads', label: 'Leads', minRole: 'viewer' },
+  { path: '/meetings', label: 'Meetings', minRole: 'viewer' },
   { path: '/apps', label: 'Apps', minRole: 'viewer' },
   { path: '/knowledge', label: 'Knowledge', minRole: 'viewer' },
   { path: '/personas', label: 'Personas', minRole: 'viewer' },

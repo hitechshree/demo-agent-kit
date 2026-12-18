@@ -8,4 +8,10 @@ public static class KnowledgeQueues
     /// exchange with this routing key; dead-letters to <c>demo.dead</c>.
     /// </summary>
     public const string Ingest = "knowledge.ingest";
+
+    /// <summary>
+    /// <see cref="Contracts.RenderDeck"/> from Core.Api to the Ingestion service (slide decks, ADR 0032), default
+    /// exchange, dead-letters to <c>demo.dead</c>.
+    /// </summary>
+    public const string RenderDeck = "slides.render";
 }

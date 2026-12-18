@@ -84,6 +84,11 @@ public sealed class WorkerApiTests(ApiFixture api)
         Assert.Equal("password", app.GetProperty("login_method").GetString());
         Assert.DoesNotContain("credential", body.GetRawText(), StringComparison.OrdinalIgnoreCase);
         Assert.False(app.TryGetProperty("login_script", out _));
+        var playbook = body.GetProperty("map").GetProperty("playbooks").EnumerateArray().First();
+        Assert.NotEmpty(playbook.GetProperty("trigger_phrases").EnumerateArray());
+        Assert.Equal("navigate", playbook.GetProperty("steps")[0].GetProperty("tool").GetString());
+        Assert.Equal(JsonValueKind.Object, playbook.GetProperty("success_check").ValueKind);
+        Assert.True(playbook.GetProperty("version").GetInt32() >= 1);
     }
 
     [Fact]

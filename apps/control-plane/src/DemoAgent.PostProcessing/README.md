@@ -11,6 +11,11 @@ Consumes `SessionCompleted` from queue `session.completed.postprocessing` and fo
 4. scores the lead with the formula in `Scoring/LeadScorer.cs`, stores `core.briefs`;
 5. emails the tenant's `email` integration recipients and posts to its `slack` webhooks, then publishes `BriefReady`.
 
+Meeting sessions (task 2.6, ADR 0035) use `Prompts/brief/v2.md` and get code-built `buyer.participants` (talk time,
+questions per participant, masked emails; `Meetings/`) and `meeting.outcome`. `MeetingBotStateChanged` on queue
+`meeting.state.postprocessing` produces a brief for bots that ended before a worker ran the session (waiting-room
+timeout, removed by the host, failed to join).
+
 **How to run:** `dotnet run --project apps/control-plane/src/DemoAgent.PostProcessing` (needs `POSTGRES_CONNECTION`,
 `RABBITMQ_URL`; see docs/build/07-infra-config.md).
 

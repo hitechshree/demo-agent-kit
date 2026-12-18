@@ -175,7 +175,7 @@ public sealed class MeetingsAdapterTests
         var events = new RabbitMqMeetingEvents(publisher);
         var session = Guid.CreateVersion7();
         await events.PublishStateAsync(new MeetingBotStateChanged(Now, session, null, MeetingBotState.Joining, Guid.CreateVersion7(),
-            Guid.CreateVersion7(), 1, Now, session, MeetingBotState.In_call), default);
+            Guid.CreateVersion7(), 1, Now, session, Guid.CreateVersion7(), MeetingBotState.In_call), default);
         await events.SendCommandAsync(session, new MeetingCommand(MeetingCommandBy.Api, MeetingCommandCommand.Pause, null,
             Guid.CreateVersion7(), 1, Now), default);
 
@@ -188,7 +188,7 @@ public sealed class MeetingsAdapterTests
     {
         var events = new LoggingMeetingEvents(NullLogger<LoggingMeetingEvents>.Instance);
         await events.PublishStateAsync(new MeetingBotStateChanged(Now, null, null, MeetingBotState.Joining, Guid.Empty,
-            Guid.Empty, 1, Now, null, MeetingBotState.Left), default);
+            Guid.Empty, 1, Now, null, null, MeetingBotState.Left), default);
         await events.SendCommandAsync(Guid.Empty, new MeetingCommand(MeetingCommandBy.Api, MeetingCommandCommand.Leave, null,
             Guid.Empty, 1, Now), default);
         await new LoggingNotifier(NullLogger<LoggingNotifier>.Instance).NotifyAsync(

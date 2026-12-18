@@ -1,0 +1,280 @@
+# Production-shaped defaults for one region (docs/build/07-infra-config.md section 3, ADR 0028).
+# NO SECRET VALUES HERE: secrets are referenced by Secret name only (synced from the vault by the CSI secrets store
+# driver, see `secretStore`). Every key listed under `env` is a non-secret setting from 07-infra-config.md section 2.
+
+global:
+  environment: prod            # ENVIRONMENT
+  region: in                   # REGION; one cluster per region, tenants are pinned to it
+  imageRegistry: registry.example.invalid/demo-agent   # replace with the real registry
+  imageTag: ""                 # empty = Chart.appVersion
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []         # names only, e.g. [{name: registry-pull}]
+  logLevel: info
+
+namespaces:
+  create: true                 # false when the namespaces are created by the platform team
+  system: demoagent-system     # control plane, static front ends, egress proxy
+  workers: demoagent-workers   # one pod per demo session
+  # Pod Security Admission level stamped on namespaces this chart creates.
+  podSecurityLevel: restricted
+
+# Non-secret configuration shared by all control-plane services (ConfigMap `demoagent-shared`).
+# Connection strings, keys and tokens are NOT here: they come from the per-service Secret (`secretName`).
+sharedEnv:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4317
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"
+  SECRET_STORE_KIND: azure_kv          # file is refused outside local/dev/test
+  PUBLIC_BASE_URL: https://demo.example.invalid
+  IP_HASH_SALT_ROTATION: daily
+
+# Internal service URLs are derived from the release (see _helpers.tpl `demo-agent.internalUrls`).
+
+ingress:
+  enabled: true
+  className: nginx
+  host: demo.example.invalid           # Gateway (API, /stage, /widget)
+  adminHost: admin.demo.example.invalid
+  tlsSecretName: demoagent-tls         # name only; issued by cert-manager or the platform
+  annotations: {}
+  # Namespace of the ingress controller: the only place allowed to reach gateway and admin-console pods.
+  controllerNamespace: ingress-nginx
+
+# Shared pod/container hardening (PodSecurity "restricted"). Per-component runAsUser below because image users are
+# named (kubelet can only verify runAsNonRoot with a numeric uid).
+podSecurity:
+  seccompProfile: RuntimeDefault
+
+controlPlane:
+  runAsUser: 1654              # `app` user of the .NET runtime image
+  port: 8080
+  defaults:
+    replicas: 2
+    resources:
+      requests: {cpu: 250m, memory: 384Mi}
+      limits: {cpu: "1", memory: 768Mi}
+    hpa: {enabled: true, minReplicas: 2, maxReplicas: 6, cpuUtilization: 70}
+    pdb: {enabled: true, minAvailable: 1}
+  # One Deployment + Service (+ HPA + PDB) per service. `secretName` is an existing Secret (env vars such as
+  # POSTGRES_CONNECTION, RABBITMQ_URL, REDIS_URL, OIDC_*, IP_HASH_KEY, provider keys); `egress` lists the internal
+  # and external destinations the NetworkPolicy opens; `proxy: true` routes internet HTTP(S) via the egress proxy.
+  services:
+    gateway:
+      image: control-plane-gateway
+      secretName: demoagent-gateway
+      ingressFrom: [ingress, admin-console]
+      egressTo: [core-api, meetings, integrations, stage, widget-assets]
+      external: [redis]
+      proxy: false
+      env:
+        WIDGET_RATE_LIMIT_PER_HOUR: "10"
+        ADMIN_RATE_LIMIT_PER_MINUTE: "600"
+        WEBHOOK_RATE_LIMIT_PER_SECOND: "100"
+        CLIENT_RATE_LIMIT_PER_MINUTE: "600"
+        GATEWAY_TRUSTED_PROXIES: 10.0.0.0/8   # load balancer CIDRs; required outside local/dev/test
+    core-api:
+      image: control-plane-core-api
+      secretName: demoagent-core-api
+      ingressFrom: [gateway, workers]
+      egressTo: [orchestrator]
+      external: [postgres, redis, rabbitmq, objectStore]
+      proxy: false
+      env:
+        INTERNAL_TRUSTED_NETWORKS: 10.0.0.0/8
+        VISITOR_CONCURRENT_SESSIONS: "3"
+        CAPTCHA_SESSIONS_PER_HOUR: "3"
+        RETENTION_JOB_ENABLED: "true"
+        RETENTION_INTERVAL_HOURS: "24"
+    orchestrator:
+      image: control-plane-orchestrator
+      secretName: demoagent-orchestrator
+      ingressFrom: [core-api]
+      egressTo: []
+      external: [postgres, redis, rabbitmq, livekit]
+      proxy: false
+      env:
+        ASSIGN_TIMEOUT_MS: "3000"
+        SESSION_IDLE_SECONDS: "180"
+        WARM_POOL_SIZE: "5"
+    meetings:
+      image: control-plane-meetings
+      secretName: demoagent-meetings
+      ingressFrom: [gateway]
+      egressTo: [core-api]
+      external: [postgres, redis, rabbitmq]
+      proxy: true
+      env:
+        MEETING_MAX_MINUTES_DEFAULT: "60"
+        WAITING_ROOM_TIMEOUT_MIN: "10"
+    integrations:
+      image: control-plane-integrations
+      secretName: demoagent-integrations
+      ingressFrom: [gateway]
+      egressTo: []
+      external: [postgres, rabbitmq, smtp]
+      proxy: true
+      env: {}
+    postprocessing:
+      image: control-plane-postprocessing
+      secretName: demoagent-postprocessing
+      ingressFrom: []
+      egressTo: []
+      external: [postgres, rabbitmq, objectStore, smtp]
+      proxy: true
+      env:
+        BRIEF_SETTLE_SECONDS: "5"
+        BRIEF_LLM_TIMEOUT_SECONDS: "60"
+        ADMIN_CONSOLE_URL: https://admin.demo.example.invalid
+        SLACK_WEBHOOK_HOSTS: hooks.slack.com
+    ingestion:
+      image: control-plane-ingestion
+      secretName: demoagent-ingestion
+      ingressFrom: []
+      egressTo: []
+      external: [postgres, rabbitmq, objectStore]
+      proxy: true
+      env: {}
+
+# Static front ends served by unprivileged nginx (uid 101, port 8080).
+static:
+  runAsUser: 101
+  port: 8080
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 128Mi}
+  apps:
+    stage:
+      image: stage
+      replicas: 2
+      ingressFrom: [gateway]
+    widget-assets:
+      image: widget-assets
+      replicas: 2
+      ingressFrom: [gateway]
+    admin-console:
+      image: admin-console
+      replicas: 2
+      ingressFrom: [ingress]
+      egressTo: [gateway]       # nginx proxies /v1 to the Gateway (apps/admin-console/nginx.conf)
+
+# Worker pool: one pod = one session = one browser context; the container exits after the session (hard rule 6).
+worker:
+  image: worker
+  runAsUser: 10001
+  # ScaledJob (default): every session gets a brand-new pod, so nothing (/tmp, /dev/shm) survives into the next
+  # session and an exited worker never sits in CrashLoopBackOff. Deployment: the doc's original shape, kept for dev
+  # clusters without KEDA (an exited container is restarted inside the same pod; see ADR 0028).
+  kind: ScaledJob
+  warmPoolSize: 5               # WARM_POOL_SIZE
+  maxWorkers: 50
+  deploymentReplicas: 2         # kind=Deployment only
+  terminationGracePeriodSeconds: 90
+  activeDeadlineSeconds: 7200   # hard stop for a stuck job (meeting max 60 min + margin)
+  secretName: demoagent-worker  # RABBITMQ_URL, REDIS_URL, LIVEKIT_*, provider keys, WORKER_TOKEN...
+  resources:
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "3", memory: 6Gi}
+  shmSize: 1Gi
+  tmpSize: 2Gi
+  env:
+    MODE: session
+    VOICE_PIPELINE: cascaded
+    MAX_TOOL_STEPS: "8"
+    SESSION_MAX_MINUTES_DEFAULT: "30"
+  keda:
+    pollingInterval: 5
+    # Prometheus with the Orchestrator's `ready_workers` gauge (ADR 0022). The query returns how many ready workers
+    # are missing; the "accurate" strategy subtracts pods still starting (not Ready yet).
+    prometheusUrl: http://prometheus.observability.svc:9090
+    rabbitmqQueue: ""           # optional second trigger: queue length of pending assignments (empty = off)
+
+# Egress proxy (Squid + allowlist helper, infra/egress-proxy). Port `workers` (3128): proxy auth per session and the
+# session's allowlist (target-app hosts) + provider domains. Port `services` (3129): provider domains only, for
+# control-plane services. Private and link-local ranges are always refused (no SSRF into the cluster or cloud metadata).
+egressProxy:
+  enabled: true
+  image: egress-proxy
+  runAsUser: 13                 # `proxy` user of the ubuntu/squid base image
+  replicas: 2
+  workersPort: 3128
+  servicesPort: 3129
+  safePorts: [80, 443]          # destination ports; dev adds the fixture app port
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  secretName: demoagent-egress-proxy   # REDIS_URL only (reads egress:session:<id> keys)
+  # Model, voice, meeting, CRM and messaging provider domains (dstdomain syntax: leading dot = subdomains).
+  providerDomains:
+    - .openai.com
+    - .anthropic.com
+    - .googleapis.com
+    - .openai.azure.com
+    - .deepgram.com
+    - .elevenlabs.io
+    - .recall.ai
+    - .hubapi.com
+    - .salesforce.com
+    - .slack.com
+  # Extra domains only the ingestion service may crawl (tenant documentation sites are added per tenant by ops;
+  # ingestion's public crawling is otherwise refused until a per-source allowlist exists, see threat model).
+  ingestionDomains: []
+  blockedCidrs:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 100.64.0.0/10
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - fc00::/7
+    - fe80::/10
+    - ::1/128
+
+# Managed / external dependencies the NetworkPolicies open by CIDR (no in-cluster pods for these in prod).
+externalServices:
+  postgres: {cidrs: [10.30.1.0/24], ports: [{port: 5432, protocol: TCP}]}
+  redis: {cidrs: [10.30.2.0/24], ports: [{port: 6380, protocol: TCP}]}
+  rabbitmq: {cidrs: [10.30.3.0/24], ports: [{port: 5671, protocol: TCP}]}
+  objectStore: {cidrs: [10.30.4.0/24], ports: [{port: 443, protocol: TCP}]}
+  smtp: {cidrs: [10.30.5.0/24], ports: [{port: 587, protocol: TCP}]}
+  livekit:
+    cidrs: [10.30.6.0/24]
+    ports:
+      - {port: 443, protocol: TCP}
+      - {port: 7881, protocol: TCP}
+      - {port: 3478, protocol: UDP}
+      - {port: 50000, endPort: 60000, protocol: UDP}
+
+networkPolicy:
+  enabled: true
+  dnsNamespace: kube-system
+  dnsPodLabels: {k8s-app: kube-dns}
+  observabilityNamespace: observability   # OTLP collector (4317); empty = no telemetry egress
+
+# Secrets store CSI driver: one SecretProviderClass per Secret name above, syncing vault objects into a k8s Secret.
+# Only object NAMES are listed; values stay in the vault. Requires the CSI driver + provider in the cluster.
+secretStore:
+  csi:
+    enabled: true
+    provider: azure              # azure | aws
+    # Provider parameters without secrets (vault name, tenant id, workload identity client id).
+    parameters:
+      keyvaultName: kv-demoagent-in
+      clientID: ""               # workload identity client id
+      tenantId: ""
+    # Per Secret: key in the k8s Secret -> object name in the vault.
+    objects:
+      demoagent-core-api:
+        POSTGRES_CONNECTION: core-api-postgres-connection
+        POSTGRES_MIGRATOR_CONNECTION: core-api-postgres-migrator-connection
+        POSTGRES_OPS_CONNECTION: core-api-postgres-ops-connection
+        REDIS_URL: redis-url
+        RABBITMQ_URL: rabbitmq-url
+        IP_HASH_KEY: ip-hash-key
+        ORCHESTRATOR_API_TOKEN: orchestrator-api-token
+        WORKER_TOKEN_SIGNING_KEY: worker-token-signing-key
+      demoagent-worker:
+        RABBITMQ_URL: rabbitmq-url
+        REDIS_URL: redis-url
+        LIVEKIT_API_KEY: livekit-api-key
+        LIVEKIT_API_SECRET: livekit-api-secret
+      demoagent-egress-proxy:
+        REDIS_URL: redis-url

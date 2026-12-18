@@ -133,3 +133,106 @@
     - Optional: enable refresh tokens on the fake IdP client for silent renew.
     - Not built in v0 (schedule later): briefs/recording links, per-turn prompt version, cost column, live thumbnail,
       flag turn, re-send brief, delete session, knowledge search tester, voice preview, i18n extraction.
+30. **Evals (task 1.14, ADR 0023)**:
+    - Add the repository secret `OPENAI_API_KEY` (and optionally the repository variables `EVAL_LLM_FAST_MODEL`,
+      `EVAL_LLM_STRONG_MODEL`, `EVAL_BUYER_MODEL`) so the nightly workflow can run evals in live mode.
+    - After the first live nightly run, run `make eval-baseline` on `main` to record the nightly/live baseline in
+      `evals/baseline.json`, review and commit it.
+    - The `our_app` scenarios need our app's sandbox and its product map (capability `our_app_sandbox`); they are
+      skipped until item 31 is done.
+31. **Our app's product map and playbooks (task 1.9, ADR 0021)**: task item 2 was skipped (only the fixture app exists).
+    - Put our app's sandbox URL and a test account into the dev vault.
+    - Write the top-10 demo requests in `docs/playbooks.md`.
+    - Author an import document in format v1 and `POST /v1/apps/{id}/maps/import`.
+32. **Knowledge ingestion (task 1.8, ADR 0017)**, on a Docker machine:
+    - Pull `bge-m3` into the compose Ollama (`ollama pull bge-m3`).
+    - Run the RabbitMQ-category tests (`make test-integration`) and `docker compose up ingestion`; ingest a URL, a
+      sitemap and a file and check `knowledge.chunks` and search results.
+    - Whenever `EMBEDDING_MODEL` changes, re-ingest every source.
+    - Outside dev a MinIO/S3 object-store adapter is needed (only the file store exists).
+33. **Meetings service (task 2.1, ADR 0024)**:
+    - Get a Recall.ai key and set `RECALL_API_KEY`, `RECALL_REGION`, `RECALL_WEBHOOK_SECRET`; point the Recall webhook
+      at `https://<public host>/v1/hooks/meeting-provider`.
+    - Verify the bot request, `leave_call`, status payloads and webhook signatures on Zoom, Teams and Meet, with the
+      lobby on and off.
+    - On Docker, check the meetings container can write `run/secrets/dev-vault.json` (now a read-write mount).
+34. **Agent brain (task 1.6, ADR 0016)**: with a real LLM key, run `make eval SUITE=smoke` and the 0.9 bake-off
+    (`uv run python -m demo_agent.spikes.model_bakeoff --models <ids> --runs 3`) and check the playbook match rate and
+    speech-filter false positives on real answers. Known gaps: spelled-number parsing is English only (no lakh/crore).
+35. **Meeting briefs (task 2.6, ADR 0035)**:
+    - Reload the RabbitMQ definitions (new queue `meeting.state.postprocessing`).
+    - On live Zoom, Teams and Meet: leave the bot in the lobby past `WAITING_ROOM_TIMEOUT_MIN`, kick it once from the
+      lobby and once from the call, and check each brief's outcome.
+36. **Pilot readiness (task 3.7, ADR 0029)**:
+    - On Docker, `make up`, check Alertmanager is healthy on http://localhost:9093 and fire a synthetic alert
+      (`docs/runbooks/alert-routing.md`).
+    - Choose the pager (e.g. PagerDuty) and the status page provider; put the routing key, Slack webhook, status page
+      URL and heartbeat URL as files in `run/secrets/alertmanager/` and run the routing test.
+    - Confirm the CI `alerting` job passes; decide automatic vs manual status-page updates.
+37. **Security hardening (task 3.6, ADR 0028)**, before any cluster install of `infra/helm/demo-agent`:
+    - Install KEDA, the CSI secrets driver with the vault objects, and a NetworkPolicy-enforcing CNI; set up the image
+      registry and build the egress-proxy image; put real CIDRs into `externalServices`.
+    - Check the Chromium sandbox works under PodSecurity `restricted`.
+    - Choose a CAPTCHA provider (adapter for `ICaptchaVerifier` needed; the widget CAPTCHA UI is not built).
+    - Decide the worker workload kind (BLOCKERS B-008).
+38. **Explorer (task 3.1, ADR 0031)**:
+    - Our-app throughput test: needs the sandbox URL and a test account (see item 31).
+    - With a real model key, check the explorer prompts (`EXPLORE_USE_LLM=true`).
+    - On RabbitMQ/Docker, finish and verify the explore job hand-off.
+39. **Voice production (task 1.7, ADR 0030)**, with a dev LiveKit server and the widget on the fixture app:
+    - In-room check: captions and speech, filler on a slow answer, barge-in, chat answered spoken + as text, muted ->
+      text only, Hindi language picker, turn latency metrics in Grafana.
+    - Kill the Chromium renderer during a session: the agent says "One moment, reloading" and returns to the last page,
+      still signed in.
+40. **Slides (task 2.4, ADR 0032)**, on Docker:
+    - `docker compose build ingestion` and `up ingestion core-api gateway`; upload a PPTX and a PDF, check the deck
+      reaches `ready` and `/v1/slides/...` PNGs load through the Gateway.
+    - Set a real `SLIDE_URL_SIGNING_KEY` (at least 32 bytes) outside dev.
+    - After 2.3 is merged, check `present_slides` in a live meeting.
+41. **Ops role isolation (security review of main c51f0c9, MEDIUM 5)**: in the deployment config (Helm secrets), check
+    the ops role used for the `tenants.widget_key` lookup has its own connection string, reachable only by the
+    widget-key resolver and not shared with the app role (BLOCKERS B-014).
+42. **Sarvam control-plane adapters (ADR 0037)**:
+    - Decide whether the Sarvam document page cap stays one value for all tenants (`SARVAM_DOC_MONTHLY_PAGE_CAP`,
+      default 1000 pages per tenant per month, about ₹0.50 per page) or needs a per-tenant override (e.g. on
+      `core.tenants`).
+    - Before sending real customer data to Sarvam, check Sarvam's data retention and training-use policy (and a DPA if
+      needed). This covers uploaded documents (`DOC_PARSER_PROVIDER=sarvam`; kept 8 days, training policy not
+      confirmed) and, with the worker adapters (ADR 0036), buyer audio, transcripts, prompts with screen observations
+      and knowledge text. Until then use Sarvam only with test data, not real customer sessions.
+    - Before switching embeddings to Sarvam (`EMBEDDING_MODEL=sarvam/embeddinggemma-2`), set `EMBEDDING_DIM=768` for the
+      worker, Core.Api and Ingestion together and re-ingest every knowledge source.
+43. **Sarvam worker adapters (ADR 0036)**:
+    - Approve the CLAUDE.md section 4 stack-table change ("LLM access" adds Sarvam AI and any OpenAI-compatible
+      endpoint `compat/<model>`) and update the table yourself.
+    - Check the assumed STT/TTS API shapes against docs.sarvam.ai (STT REST multipart and response fields, STT
+      WebSocket query and messages, TTS stream fields and PCM16 body, `stream_options.include_usage` on chat).
+    - Run the worker live tests (uses Sarvam credits): `cd apps/worker && LIVE_TESTS=1 uv run pytest tests/live/test_sarvam_live.py`.
+    - Replace the assumed rate 1 USD = 85 INR in `apps/worker/config/prices.yaml` (sarvam-105b) with the real rate or
+      a decided billing rate; add a price for `sarvam-105b-conversations` once published.
+    - Run the 0.9 bake-off with `sarvam/sarvam-105b` (and `-conversations`) to choose the production model:
+      `uv run python -m demo_agent.spikes.model_bakeoff --models sarvam/sarvam-105b --runs 3`; data policy first
+      (item 42).
+44. **Worker meeting mode (task 2.3, ADR 0038)**, needs real Recall.ai keys (item 33) and the meeting relay (not built yet,
+    BLOCKERS B-015):
+    - Run one live meeting end to end: the disclosure is posted on join; `pause`, `resume`, `stop recording` and `leave`
+      take effect within 1 s, both by voice and through the admin API; opening slides are shown; the shared screen is
+      readable at the configured zoom.
+    - Confirm the assumption that the bot's participant id equals `meeting_bot_id`.
+    - Run `listen_for_meeting_commands` against a real RabbitMQ (RabbitMq-category tests on Docker).
+45. **Meeting entry points (task 2.5, ADR 0034)**:
+    - Create the Google and Microsoft calendar OAuth apps and set their client id/secret env vars (see
+      `.env.example`); redirect URI `<ADMIN_CONSOLE_URL>/meetings/calendar/callback`.
+    - Create the Slack app with the slash command `/demo-agent` -> `<gateway>/v1/hooks/slack/commands` and set its
+      signing secret. Before production, replace team-id linking with a Slack OAuth install (ADR 0034 gap).
+    - Do one manual end-to-end join per entry point (Slack command, calendar auto-join, widget "Join my meeting
+      instead", admin console send form) against a real meeting (needs item 33's Recall keys).
+    - In the production image, check time-zone validation still works with `InvariantGlobalization` enabled.
+46. **Integrations (task 3.3, ADR 0026)**:
+    - Create HubSpot, Salesforce and Zoho OAuth apps; set `*_CLIENT_ID` / `*_CLIENT_SECRET`, `SALESFORCE_LOGIN_URL`,
+      `ZOHO_ACCOUNTS_URL` and `CRM_CONNECTORS=live`; then do a live install, sync and note against sandbox accounts.
+    - Freshsales: create the custom fields `cf_demoagent_lead_score` and `cf_demoagent_next_step` and set the API key.
+    - Salesforce: grant field-level security on the `DemoAgent_*__c` fields (or decide to ship a permission set).
+    - On Docker, `docker compose up` the integrations service and check its secret-store mount.
+    - Decide whether to build admin console screens for integrations, webhooks and the delivery log (the task brief
+      lists a delivery-log UI; not built, BLOCKERS B-017).

@@ -18,13 +18,16 @@ public sealed record CreateBotResponse(Guid MeetingBotId, Guid SessionId, string
 public sealed record BotView(
     Guid MeetingBotId, Guid SessionId, string Platform, string Status, string BotName, DateTimeOffset? ScheduledJoinAt,
     DateTimeOffset StatusChangedAt, DateTimeOffset? AdmittedAt, DateTimeOffset? LeftAt, string? LeaveReason,
-    bool Recording, DateTimeOffset CreatedAt)
+    bool Recording, DateTimeOffset CreatedAt, string Source, string? Title)
 {
     public static BotView From(MeetingBot bot)
     {
         ArgumentNullException.ThrowIfNull(bot);
         return new BotView(bot.Id, bot.SessionId, bot.Platform, MeetingBotStates.ToWire(bot.Status), bot.BotName,
             bot.ScheduledJoinAt, bot.StatusChangedAt, bot.AdmittedAt, bot.LeftAt, bot.LeaveReason, bot.RecordingAllowed,
-            bot.CreatedAt);
+            bot.CreatedAt, bot.Source, bot.Title);
     }
 }
+
+/// <summary>GET /v1/meetings/bots: newest first.</summary>
+public sealed record BotList(IReadOnlyList<BotView> Items);

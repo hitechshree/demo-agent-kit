@@ -32,6 +32,7 @@
     <ProjectReference Include="..\..\src\DemoAgent.Gateway\DemoAgent.Gateway.csproj" Aliases="gateway" />
     <ProjectReference Include="..\..\src\DemoAgent.Orchestrator\DemoAgent.Orchestrator.csproj" Aliases="orchestrator" />
     <ProjectReference Include="..\..\src\DemoAgent.PostProcessing\DemoAgent.PostProcessing.csproj" Aliases="postprocessing" />
+    <ProjectReference Include="..\..\src\DemoAgent.Integrations\DemoAgent.Integrations.csproj" Aliases="integrations" />
     <ProjectReference Include="..\..\src\DemoAgent.Ingestion\DemoAgent.Ingestion.csproj" Aliases="ingestion" />
     <ProjectReference Include="..\..\src\DemoAgent.Meetings\DemoAgent.Meetings.csproj" Aliases="meetings" />
   </ItemGroup>

@@ -199,6 +199,16 @@ export interface PersonaRequest {
   disclosure_text: JsonValue;
   booking_link: string | null;
   max_minutes: number | null;
+  /** link (default), hubspot_meetings, calendly or google_calendar (ADR 0026); null keeps the default. */
+  booking_provider?: string | null;
+  /** Opening slides for meetings (ADR 0032); the console has no deck UI yet, so it never sends this. */
+  meeting_slides?: MeetingSlidesOption | null;
+}
+
+export interface MeetingSlidesOption {
+  deck_id: string;
+  from_slide: number;
+  to_slide: number;
 }
 
 export interface Persona {
@@ -216,6 +226,8 @@ export interface Persona {
   booking_link: string | null;
   max_minutes: number;
   created_at: string;
+  /** Always sent by Core.Api (ADR 0026); optional here so older fixtures stay valid. */
+  booking_provider?: string;
 }
 
 export interface KnowledgeSourceRequest {

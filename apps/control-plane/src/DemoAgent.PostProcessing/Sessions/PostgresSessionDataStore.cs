@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DemoAgent.PostProcessing.Meetings;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Data;
 using DemoAgent.Shared.Messaging;
@@ -24,7 +25,7 @@ public sealed class PostgresSessionDataStore(NpgsqlDataSource dataSource) : ISes
         await using (var cmd = scope.Command("""
             SELECT s.channel, s.language, s.duration_s, s.transcript_ref, s.recording_ref,
                    t.name, a.name, p.name, p.qualification_fields::text,
-                   v.id, v.name, v.email::text, v.company, v.role
+                   v.id, v.name, v.email::text, v.company, v.role, s.status, s.worker_id IS NOT NULL
             FROM core.sessions s
             JOIN core.tenants t ON t.id = s.tenant_id
             JOIN core.target_apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id
@@ -43,12 +44,14 @@ public sealed class PostgresSessionDataStore(NpgsqlDataSource dataSource) : ISes
                 Str(reader, 12), Str(reader, 13));
             session = new SessionContext(sessionId, tenantId, reader.GetString(5), reader.GetString(6), reader.GetString(7),
                 QualificationFields(reader.GetString(8)), visitor, reader.GetString(0), reader.GetString(1),
-                reader.IsDBNull(2) ? null : reader.GetInt32(2), Str(reader, 3), Str(reader, 4), []);
+                reader.IsDBNull(2) ? null : reader.GetInt32(2), Str(reader, 3), Str(reader, 4), [], reader.GetString(14),
+                reader.GetBoolean(15));
         }
 
         var events = await EventsAsync(scope, sessionId, ct).ConfigureAwait(false);
+        var meeting = session.IsMeeting ? await MeetingAsync(scope, sessionId, ct).ConfigureAwait(false) : null;
         await scope.CommitAsync(ct).ConfigureAwait(false);
-        return session with { Events = events };
+        return session with { Events = events, Meeting = meeting };
     }
 
     public async Task<StoredBrief?> FindBriefAsync(Guid tenantId, Guid sessionId, CancellationToken ct)
@@ -113,6 +116,38 @@ public sealed class PostgresSessionDataStore(NpgsqlDataSource dataSource) : ISes
 
         return new DeliveryTargets([.. emails.Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxEmailRecipients)],
             [.. slack.Distinct(StringComparer.Ordinal)], [.. crm.Distinct()]);
+    }
+
+    /// <summary>The session's latest meeting bot and its participants (ADR 0035); <see cref="MeetingFacts.None"/> without a bot.</summary>
+    private static async Task<MeetingFacts> MeetingAsync(TenantScope scope, Guid sessionId, CancellationToken ct)
+    {
+        var facts = MeetingFacts.None;
+        await using (var cmd = scope.Command("""
+            SELECT platform, bot_name, status, leave_reason, admitted_at, left_at FROM meetings.meeting_bots
+            WHERE session_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1
+            """, sessionId))
+        {
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                facts = new MeetingFacts(reader.GetString(0), reader.GetString(1), reader.GetString(2), Str(reader, 3),
+                    reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
+                    reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5), []);
+            }
+        }
+
+        await using var people = scope.Command($"""
+            SELECT provider_participant_id, display_name, email::text, is_host, talk_time_s FROM meetings.participants
+            WHERE session_id = $1 ORDER BY first_seen_at, id LIMIT {ParticipantStats.MaxParticipants * 2}
+            """, sessionId);
+        await using var rows = await people.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var participants = new List<MeetingParticipantRow>();
+        while (await rows.ReadAsync(ct).ConfigureAwait(false))
+        {
+            participants.Add(new MeetingParticipantRow(Str(rows, 0), rows.GetString(1), Str(rows, 2), rows.GetBoolean(3), rows.GetInt32(4)));
+        }
+
+        return facts with { Participants = participants };
     }
 
     private static async Task<IReadOnlyList<StoredEvent>> EventsAsync(TenantScope scope, Guid sessionId, CancellationToken ct)

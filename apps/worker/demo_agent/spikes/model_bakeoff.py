@@ -31,8 +31,17 @@ from pathlib import Path
 from typing import Any
 
 from demo_agent.agent import prompts
+from demo_agent.config import WorkerSettings
 from demo_agent.meeting.addressed import CLASSIFIER_TIMEOUT_S, MIN_CONFIDENCE, parse_classifier_reply
-from demo_agent.providers.llm import ChatMessage, LlmError, LlmProvider, LlmResponse, ToolSpec, build_provider
+from demo_agent.providers.llm import (
+    ChatMessage,
+    LlmError,
+    LlmProvider,
+    LlmResponse,
+    ToolSpec,
+    build_provider,
+    provider_credentials,
+)
 from demo_agent.providers.secrets import FileSecretStore
 from demo_agent.session.costs import DEFAULT_PRICES_FILE, PriceTable, load_prices
 from demo_agent.spikes.browser import DEFAULT_VAULT, REPO_ROOT, run_task
@@ -550,7 +559,9 @@ async def _main(argv: list[str]) -> int:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     out = args.out_dir / f"results-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
     sink = RowSink(out)
-    provider = build_provider(args.ollama_url)
+    # Keys and the compat base URL come from the environment/.env (WorkerSettings), never from the command
+    # line, so vendor ids (`openai/...`, `sarvam/...`, `compat/...`) are routed (ADR 0005 step 2, ADR 0036).
+    provider = build_provider(args.ollama_url, **provider_credentials(WorkerSettings()))
     print(f"writing {out}", flush=True)
     if not args.skip_classifier:
         await run_classifier(provider, args.models, runs=args.classifier_runs, sink=sink)

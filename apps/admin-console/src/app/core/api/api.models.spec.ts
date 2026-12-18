@@ -31,6 +31,7 @@ const samples: Record<string, object> = {
   PersonaRequest: {
     name: '', display_title: '', avatar_ref: null, voice: {}, languages: null, default_language: null, tone: null,
     qualification_fields: [], greeting: null, disclosure_text: null, booking_link: null, max_minutes: null,
+    booking_provider: null, meeting_slides: null,
   } satisfies PersonaRequest,
   KnowledgeSourceRequest: {
     app_id: null, type: '', uri: '', title: null, include_globs: null, exclude_globs: null, max_pages: null,

@@ -55,6 +55,16 @@ export const routes: Routes = [
         loadComponent: () => import('./features/knowledge/knowledge.page').then((m) => m.KnowledgePage),
       },
       {
+        path: 'meetings',
+        title: 'Meetings',
+        loadComponent: () => import('./features/meetings/meetings.page').then((m) => m.MeetingsPage),
+      },
+      {
+        path: 'meetings/calendar/callback',
+        title: 'Connecting calendar',
+        loadComponent: () => import('./features/meetings/calendar-callback.page').then((m) => m.CalendarCallbackPage),
+      },
+      {
         path: 'personas',
         title: 'Personas',
         loadComponent: () => import('./features/personas/personas.page').then((m) => m.PersonasPage),

@@ -36,6 +36,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; align-items:center; }
 .note { color:var(--da-muted); font-size:14px; }
 .note a { color:var(--da-accent); }
+button.link { background:none; border:0; color:var(--da-accent); text-decoration:underline; cursor:pointer; }
+.meet form { display:flex; gap:8px; } .meet input { flex:1; min-width:0; padding:8px; border-radius:8px; border:1px solid var(--da-line); }
 .spinner { width:36px; height:36px; border:4px solid var(--da-line); border-top-color:var(--da-accent);
   border-radius:50%; animation:spin 1s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }

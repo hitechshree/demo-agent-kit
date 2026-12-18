@@ -21,7 +21,13 @@ public sealed partial class SessionCompletedHandler(ISessionDataStore store, Bri
     public const string Exchange = "demo.sessions";
     public const string BriefReadyKey = "brief.ready";
 
-    public async Task HandleAsync(SessionCompleted message, CancellationToken ct)
+    public Task HandleAsync(SessionCompleted message, CancellationToken ct) => ProcessAsync(message, settle: true, ct);
+
+    /// <summary>
+    /// The brief pipeline for one completion. <paramref name="settle"/> = false when the caller already waited
+    /// (<see cref="MeetingEndedHandler"/>, which synthesises the completion of a meeting no worker ever ran).
+    /// </summary>
+    public async Task ProcessAsync(SessionCompleted message, bool settle, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(message);
         if (message.TenantId == Guid.Empty || message.SessionId == Guid.Empty)
@@ -39,7 +45,7 @@ public sealed partial class SessionCompletedHandler(ISessionDataStore store, Bri
             return;
         }
 
-        if (options.Value.SettleSeconds > 0)
+        if (settle && options.Value.SettleSeconds > 0)
         {
             await Task.Delay(TimeSpan.FromSeconds(Math.Min(options.Value.SettleSeconds, 60)), clock, ct).ConfigureAwait(false);
         }

@@ -53,7 +53,9 @@ internal static class WorkerEndpoints
             map,
             new WorkerPersonaInfo(persona.Id, persona.Name, persona.DisplayTitle, persona.Languages, persona.DefaultLanguage,
                 persona.Tone, persona.Greeting, persona.DisclosureText is null ? null : Json.El(persona.DisclosureText),
-                persona.BookingLink, persona.MaxMinutes, Json.El(persona.QualificationFields), Json.El(persona.Voice)),
+                persona.BookingLink, persona.MaxMinutes, Json.El(persona.QualificationFields), Json.El(persona.Voice),
+                persona.BookingLink is { Length: > 0 } link ? new WorkerBookingInfo(persona.BookingProvider, link) : null,
+                Decks.MeetingSlidesOption.From(persona.MeetingSlides)),
             new WorkerTenantInfo(tenantRow.Name, tenantRow.RecordingEnabled));
     }
 
@@ -67,9 +69,11 @@ internal static class WorkerEndpoints
         var rules = await db.ForbiddenRules.AsNoTracking().Where(r => r.AppId == appId && r.Enabled).OrderBy(r => r.Id)
             .ToListAsync(ct).ConfigureAwait(false);
         var playbooks = await db.Playbooks.AsNoTracking().Where(p => p.AppId == appId && p.Status == "published")
-            .OrderBy(p => p.Intent).Select(p => new WorkerPlaybookInfo(p.Id, p.Intent)).ToListAsync(ct).ConfigureAwait(false);
+            .OrderBy(p => p.Intent).ToListAsync(ct).ConfigureAwait(false);
         return new WorkerMapInfo(map.Id, map.Version, map.AppSummary, Json.El(map.SampleData), pages,
             [.. features.Select(f => new FeatureDto(f.Name, f.Description, f.TalkingPoints, f.PageKeys, f.Audiences, f.Priority))],
-            [.. rules.Select(r => new WorkerRuleInfo(r.Id, r.Kind, Json.El(r.Pattern)))], playbooks);
+            [.. rules.Select(r => new WorkerRuleInfo(r.Id, r.Kind, Json.El(r.Pattern)))],
+            [.. playbooks.Select(p => new WorkerPlaybookInfo(p.Id, p.Intent, p.TriggerPhrases, Json.El(p.Steps),
+                Json.El(p.SuccessCheck), p.ParamsSchema is null ? null : Json.El(p.ParamsSchema), p.Version))]);
     }
 }
