@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 8 done (2.5 entry points); paused worktrees in .worktrees/ to be resumed
+Current task: merge batch 9 done (3.3 integrations); paused worktrees in .worktrees/ to be resumed
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -55,7 +55,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 2 | Exit: 30 real meetings | TODO | | human |
 | 3 | 3.1 Explorer | DONE (our-app throughput + real model + RabbitMQ hand-off SKIPPED-NEEDS-HUMAN, HUMAN-TODO 38; follow-ups B-010) | c51f0c9 | worker explorer mode (BFS crawl, page patterns, draft map, diff, playbook replay), explore jobs API + core.jobs with RLS (renumbered to migration 0005_explore_jobs, EF 20261216100000_ExploreJobs at merge), schedule skeleton; fixture 12 pages / 9 patterns in 12.6 s (~3,426 pages/h vs 150 target), 0 guardrail blocks; ADR 0031 |
 | 3 | 3.2 Admin console onboarding and editors | IN PROGRESS, PAUSED (worktree .worktrees/task-3.2) | | |
-| 3 | 3.3 Integrations | IN PROGRESS, PAUSED (worktree .worktrees/task-3.3; tests committed) | | |
+| 3 | 3.3 Integrations | DONE (CRM OAuth apps, live sandbox syncs and compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 46; delivery-log UI not built, B-017) | 1102fa0 | integrations service: HubSpot, Salesforce, Zoho and Freshsales CRM connectors (fake by default, CRM_CONNECTORS=live), outbound webhooks, delivery log, persona booking_provider (admin console form keeps it); migration 0009_integrations (EF 20261216235900_Integrations); new C# code coverage 96.5%; ADR 0026 |
 | 3 | 3.4 Languages | IN PROGRESS, PAUSED (worktree .worktrees/task-3.4) | | |
 | 3 | 3.5 Usage metering and plans | IN PROGRESS, PAUSED (worktree .worktrees/task-3.5) | | |
 | 3 | 3.6 Security hardening | DONE (cluster install SKIPPED-NEEDS-HUMAN, HUMAN-TODO 37; KEDA ScaledJob decision B-008; follow-ups B-009) | 02fcec2 | Helm chart (restricted pods, NetworkPolicies, lint/template in CI), Squid egress proxy + helper, widget CAPTCHA (429 captcha_required after 3 sessions/IP-hash/tenant/hour, fake verifier), retention job (RETENTION_JOB_ENABLED=false default), STRIDE threat model, security overview, red_team.yaml (20 scenarios, unrun); ADR 0028 |
@@ -97,7 +97,11 @@ Merge batch 8 (2026-12-17): 2.5 entry points (30e84a3, branch phase2/task-2.5-en
 no conflicts). Fix f0f3660: a calendar test compared a rounded epoch with a truncated one (failed on half seconds).
 After batch 8: `make lint` and `make test` pass (worker 1069 + 1 skipped, evals 55, C# unit 791, fixture 31, widget
 97, stage 26, admin console 92); C# integration incl. migration up/down 202/202.
-Still paused: worktrees in .worktrees/ (task-3.2, 3.3, 3.4, 3.5, fu-hardening,
+Merge batch 9 (2026-12-18): 3.3 integrations (1102fa0, branch phase3/task-3.3-integrations, already contained main;
+no conflicts, no fixes; EF designer = snapshot). After batch 9: `make lint` passes; worker 1069 + 1 skipped, evals 55,
+C# unit 934, fixture 31, widget 97, stage 26, admin console 93 (one send-bot-form spec timed out at 5 s in the
+first run and passed on rerun, see B-013); C# integration incl. migration up/down 215/215.
+Still paused: worktrees in .worktrees/ (task-3.2, 3.4, 3.5, fu-hardening,
 fu-tenant-admin, fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 

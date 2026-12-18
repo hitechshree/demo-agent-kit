@@ -105,6 +105,8 @@
 - Machine note: under load, admin-console unit tests with coverage hit the 5 s test timeout in 3 specs (sessions list,
   knowledge, personas full-page flows) in several runs; since a72ff9c those 3 specs have a 15 s timeout. If they still
   flake, look at what makes those flows slow under coverage.
+  2026-12-18 (batch 9): `send-bot-form.spec.ts` ("needs an app choice ...") timed out once the same way and passed on
+  rerun.
 
 ## B-014 Ops role reachable only from the widget-key resolver (open, follow-up from the security review)
 - Seen: 2026-12-16, read-only security review of main c51f0c9 (MEDIUM 5).
@@ -127,3 +129,11 @@
 - `CalendarPollJob`, `CalendarPoller` and `RedisVisitorDailyQuota` glue code has no tests.
 - Next: add an e2e for the Meetings page (IdP/API faked like the other pages) and unit/integration tests for the
   poller job and the Redis quota (fakeredis).
+
+## B-017 Integrations follow-ups (open, needs a decision / code follow-up)
+- Seen: 2026-12-18, task 3.3 merge.
+- No admin console UI for integrations, webhooks or the delivery log (the task brief lists a delivery-log UI);
+  HUMAN-TODO.md item 46 asks for the decision.
+- ADR 0026 open questions: `meeting.bot_state` webhooks need `tenant_id` on `MeetingBotStateChanged` (2.6 added
+  `tenant_id` to that message; check whether the webhook path can now use it); should CRM deliveries be manually
+  retriable from the console; ship a Salesforce permission set via the Metadata API?

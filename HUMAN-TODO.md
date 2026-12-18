@@ -228,3 +228,11 @@
     - Do one manual end-to-end join per entry point (Slack command, calendar auto-join, widget "Join my meeting
       instead", admin console send form) against a real meeting (needs item 33's Recall keys).
     - In the production image, check time-zone validation still works with `InvariantGlobalization` enabled.
+46. **Integrations (task 3.3, ADR 0026)**:
+    - Create HubSpot, Salesforce and Zoho OAuth apps; set `*_CLIENT_ID` / `*_CLIENT_SECRET`, `SALESFORCE_LOGIN_URL`,
+      `ZOHO_ACCOUNTS_URL` and `CRM_CONNECTORS=live`; then do a live install, sync and note against sandbox accounts.
+    - Freshsales: create the custom fields `cf_demoagent_lead_score` and `cf_demoagent_next_step` and set the API key.
+    - Salesforce: grant field-level security on the `DemoAgent_*__c` fields (or decide to ship a permission set).
+    - On Docker, `docker compose up` the integrations service and check its secret-store mount.
+    - Decide whether to build admin console screens for integrations, webhooks and the delivery log (the task brief
+      lists a delivery-log UI; not built, BLOCKERS B-017).
