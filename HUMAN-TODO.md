@@ -241,3 +241,9 @@
     - Should admins see full actor emails in the audit log?
     - ADR 0033 open questions: is onboarding time-to-live measured in calendar days or working hours (a human-entered
       log may be needed), and is the widget step done as soon as an origin is allowed?
+48. **Languages (task 3.4, ADR 0039)**:
+    - Native-speaker review of the 25 non-English files in `apps/worker/demo_agent/i18n/lines/` and the 25 in
+      `evals/scenarios/languages/`; lowest confidence: Bodo, Kashmiri, Manipuri (Meetei Mayek) and Santali.
+    - Decide whether a tenant's `disclosure_text` replaces the default meeting disclosure or is appended to it (the dev
+      seed text no longer mentions "stop recording").
+    - Choose a paid cloud TTS/STT provider for the languages without a local model (BLOCKERS B-019).

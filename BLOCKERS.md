@@ -119,7 +119,8 @@
 ## B-015 Meeting mode follow-ups (open, code follow-up, not a human blocker)
 - Seen: 2026-12-16, task 2.3 merge.
 - The meeting relay between Recall and the worker is not built, so meeting mode only runs against fakes and replays.
-- Persona aliases, per-language disclosure texts and tenant-user emails are not in the worker session context.
+- Persona aliases and tenant-user emails are not in the worker session context. Per-language disclosure texts:
+  partly resolved by task 3.4 (2026-12-20), which passes the per-language disclosure to meeting mode.
 - Zoom is not re-applied after browser-crash recovery (BrowserWatch reload).
 - Next: build the relay; extend the Core.Api worker context and the worker models; re-apply zoom in recovery, with tests.
 
@@ -144,3 +145,11 @@
   test console, live session thumbnails, Analytics.
 - The new pages were tested only against a stubbed API (unit tests and Playwright e2e with the API faked); no run
   against a real Core.Api yet (HUMAN-TODO.md item 29 covers the compose run).
+
+## B-019 Language support gaps after task 3.4 (open, code follow-up, not a human blocker)
+- Seen: 2026-12-20, task 3.4 merge.
+- The voice pipeline speaks only English and Hindi (local models); the other 24 languages need a cloud TTS/STT
+  provider (HUMAN-TODO.md item 48).
+- The per-language Sarvam speaker is not wired into TTS voice selection.
+- Closing, idle and meeting fixed replies are still English in 24 languages.
+- Indic tokenising splits words at vowel signs (affects matching of phrases and claims).
