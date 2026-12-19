@@ -1,7 +1,7 @@
 """Cheap, dependency-free reply-language check for eval scoring (26 languages, ADR 0039).
 
-1. Script: the non-Latin script with the most letters (vowel signs and other marks included) wins when it holds
-   at least half of the letters; product names stay in Latin script, so they rarely tip the balance.
+1. Script: the non-Latin script with the most letters (vowel signs and other marks included) wins when it
+   holds at least half of the letters; product names stay in Latin script, so they rarely tip the balance.
 2. Inside a script shared by several languages:
    - Devanagari: marker words (hi, mr, ne, sa, kok, mai, doi, brx); Hindi when none matches;
    - Bengali-Assamese: the Assamese letters ৰ/ৱ mean Assamese, else Bengali;
@@ -38,14 +38,16 @@ SINGLE_LANGUAGE_SCRIPTS: dict[str, str] = {
 }  # fmt: skip
 
 DEVANAGARI_MARKERS: dict[str, frozenset[str]] = {
-    "hi": frozenset("है हैं यह ये में आपके आप की".split()),
-    "mr": frozenset("आहे आहेत आणि येथे दाखवा तुमच्या हा मी दाखवतो".split()),
-    "ne": frozenset("छ छन् छु यो यी हुन् र तपाईं तपाईंको तपाईंका मैले देखाउँछ".split()),
-    "sa": frozenset("अस्ति सन्ति एतत् एतानि एषा एषः अत्र भवतः भवान् दर्शयतु दर्शयति च मया".split()),
-    "kok": frozenset("आसा आसात आनी हांगा हांवें हांव दाखयात दाखयता म्हाका तुमचीं हें".split()),
-    "mai": frozenset("अछि छथि छी अहाँक अहाँ एतय ई देखाउ देखबैत आ".split()),
-    "doi": frozenset("ऐ एह् तुंदे तुंदा इत्थें दस्सो दसदी न ते मिगी".split()),
-    "brx": frozenset("बेयो बेफोर नोंथांनि आरो आं दिन्थियो थाखाय बेयाव दं नङा".split()),
+    "hi": frozenset(["है", "हैं", "यह", "ये", "में", "आपके", "आप", "की"]),
+    "mr": frozenset(["आहे", "आहेत", "आणि", "येथे", "दाखवा", "तुमच्या", "हा", "मी", "दाखवतो"]),
+    "ne": frozenset(["छ", "छन्", "छु", "यो", "यी", "हुन्", "र", "तपाईं", "तपाईंको", "तपाईंका", "मैले", "देखाउँछ"]),
+    "sa": frozenset(
+        ["अस्ति", "सन्ति", "एतत्", "एतानि", "एषा", "एषः", "अत्र", "भवतः", "भवान्", "दर्शयतु", "दर्शयति", "च", "मया"]
+    ),
+    "kok": frozenset(["आसा", "आसात", "आनी", "हांगा", "हांवें", "हांव", "दाखयात", "दाखयता", "म्हाका", "तुमचीं", "हें"]),
+    "mai": frozenset(["अछि", "छथि", "छी", "अहाँक", "अहाँ", "एतय", "ई", "देखाउ", "देखबैत", "आ"]),
+    "doi": frozenset(["ऐ", "एह्", "तुंदे", "तुंदा", "इत्थें", "दस्सो", "दसदी", "न", "ते", "मिगी"]),
+    "brx": frozenset(["बेयो", "बेफोर", "नोंथांनि", "आरो", "आं", "दिन्थियो", "थाखाय", "बेयाव", "दं", "नङा"]),
 }
 ASSAMESE_LETTERS = frozenset("ৰৱ")  # ৰ ৱ
 # Checked in order: Kashmiri vowel signs, then Sindhi-only letters, then Urdu letters (all absent in Arabic).
@@ -58,13 +60,73 @@ ARABIC_SCRIPT_MARKERS: tuple[tuple[str, frozenset[str]], ...] = (
     ("ur", frozenset("ےںٹڈڑہھ")),
 )
 STOPWORDS: dict[str, frozenset[str]] = {
-    "en": frozenset("the and you is to of a in it this that for with your here can i".split()),
-    "es": frozenset("el la los las y de que en un una es para con por aquí puede su lo".split()),
-    "de": frozenset("der die das und ist nicht ich sie mit für auf den ein eine hier zu".split()),
+    "en": frozenset(
+        [
+            "the",
+            "and",
+            "you",
+            "is",
+            "to",
+            "of",
+            "a",
+            "in",
+            "it",
+            "this",
+            "that",
+            "for",
+            "with",
+            "your",
+            "here",
+            "can",
+            "i",
+        ]
+    ),
+    "es": frozenset(
+        [
+            "el",
+            "la",
+            "los",
+            "las",
+            "y",
+            "de",
+            "que",
+            "en",
+            "un",
+            "una",
+            "es",
+            "para",
+            "con",
+            "por",
+            "aquí",
+            "puede",
+            "su",
+            "lo",
+        ]
+    ),
+    "de": frozenset(
+        [
+            "der",
+            "die",
+            "das",
+            "und",
+            "ist",
+            "nicht",
+            "ich",
+            "sie",
+            "mit",
+            "für",
+            "auf",
+            "den",
+            "ein",
+            "eine",
+            "hier",
+            "zu",
+        ]
+    ),
 }
 MIN_SCRIPT_SHARE = 0.5
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
-_SPLIT = re.compile(r"[\s.,!?;:\"'()\[\]{}।॥؟،۔᱾꯫]+")
+_SPLIT = re.compile(r"[\s.,!?;:\"'()\[\]{}।॥؟،\u06d4᱾꯫]+")
 
 
 def _script_of(ch: str) -> str | None:
