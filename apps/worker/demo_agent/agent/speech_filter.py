@@ -549,6 +549,12 @@ class SpeechFilter:
         self._link_said = True
         return f"{keep} {LINK_LINE}".strip()
 
+    def claim_violation(self, text: str) -> str | None:
+        """The rule a written text (meeting chat, ADR 0038) breaks against this turn's chunks, or None.
+
+        Same claim and never-say checks as `apply`, without the speech clean-up or the sentence budget."""
+        return self._claim_violation(normalize_text(URL.sub(" ", text)))
+
     def _claim_violation(self, text: str) -> str | None:
         doc = _Doc.of(text)
         for pattern, reason in _NEVER_RULES:

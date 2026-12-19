@@ -11,7 +11,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from demo_agent.agent.playbooks import Playbook
 from demo_agent.i18n.voices import PersonaVoice
@@ -110,6 +110,20 @@ class MapInfo(_Model):
     playbooks: tuple[PlaybookInfo, ...] = ()
 
 
+class QualificationFieldInfo(_Model):
+    key: str
+    question: str
+    required: bool = False
+
+
+class MeetingSlidesOption(_Model):
+    """Persona option "start meetings with slides N..M" (ADR 0032): 1-based and inclusive."""
+
+    deck_id: UUID
+    from_slide: int = Field(ge=1)
+    to_slide: int = Field(ge=1)
+
+
 class PersonaInfo(_Model):
     id: UUID
     name: str
@@ -120,7 +134,46 @@ class PersonaInfo(_Model):
     greeting: str | None = None
     booking_link: str | None = None
     max_minutes: int = 30
+    qualification_fields: tuple[QualificationFieldInfo, ...] = ()
     voice: PersonaVoice = PersonaVoice()  # per-language TTS voices (ADR 0039)
+    meeting_slides: MeetingSlidesOption | None = None
+    # Tenant-set disclosure per language ({"en": "...", "hi": "..."}); meeting mode posts it on join.
+    disclosure_text: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("disclosure_text", mode="before")
+    @classmethod
+    def _valid_disclosure(cls, value: Any) -> dict[str, str]:
+        """Tenant-authored JSON: non-string or blank entries are skipped (the localised default is used)."""
+        if not isinstance(value, dict):
+            return {}
+        return {str(k): v.strip() for k, v in value.items() if isinstance(v, str) and v.strip()}
+
+    @field_validator("qualification_fields", mode="before")
+    @classmethod
+    def _valid_fields(cls, value: Any) -> tuple[QualificationFieldInfo, ...]:
+        """Tenant-authored JSON: malformed entries are skipped instead of failing the whole session."""
+        if not isinstance(value, list | tuple):
+            return ()
+        fields: list[QualificationFieldInfo] = []
+        for item in value:
+            try:
+                fields.append(QualificationFieldInfo.model_validate(item))
+            except ValidationError:
+                continue
+        return tuple(fields)
+
+    @field_validator("voice", mode="before")
+    @classmethod
+    def _valid_voice(cls, value: Any) -> PersonaVoice:
+        """Tenant-authored JSON: a missing or malformed voice falls back to the default (catalog) voices."""
+        if isinstance(value, PersonaVoice):
+            return value
+        if not isinstance(value, dict):
+            return PersonaVoice()
+        try:
+            return PersonaVoice.model_validate(value)
+        except ValidationError:
+            return PersonaVoice()
 
 
 class TenantInfo(_Model):

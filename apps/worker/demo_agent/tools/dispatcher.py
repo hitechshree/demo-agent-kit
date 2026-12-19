@@ -29,6 +29,7 @@ from demo_agent.tools import (
     handoff_to_human,
     highlight,
     hover,
+    leave_meeting,
     navigate,
     observe,
     record_qualification,
@@ -36,6 +37,9 @@ from demo_agent.tools import (
     scroll,
     search_knowledge,
     select_option,
+    send_meeting_chat,
+    set_presence,
+    switch_output,
     type_text,
     wait,
 )
@@ -53,8 +57,12 @@ HANDLERS: Mapping[str, ToolHandler] = {
     for m in (
         navigate, click, type_text, select_option, scroll, hover, highlight, wait, observe,
         run_playbook, search_knowledge, record_qualification, book_meeting, handoff_to_human, end_session,
+        send_meeting_chat, set_presence, switch_output, leave_meeting,
     )
 }  # fmt: skip
+# Session-bound handlers are passed per dispatcher (`extra_handlers`): meeting sessions register task 2.4's
+# `PresentSlides(presenter)` there (session/meeting_runner.py, ADR 0038), because the presenter holds that
+# session's slide state. Without it `present_slides` answers NOT_AVAILABLE_IN_CHANNEL ("not available yet").
 
 
 @lru_cache(maxsize=64)
@@ -80,8 +88,15 @@ def redact_args(args: Mapping[str, Any]) -> dict[str, Any]:
 
 
 class ToolDispatcher:
-    def __init__(self, ctx: ToolContext, channel: str, model: str = "") -> None:
+    def __init__(
+        self,
+        ctx: ToolContext,
+        channel: str,
+        model: str = "",
+        extra_handlers: Mapping[str, ToolHandler] | None = None,
+    ) -> None:
         self._ctx = ctx
+        self._handlers: Mapping[str, ToolHandler] = {**HANDLERS, **(extra_handlers or {})}
         self._channel = channel
         self.model = model
         self._recent: deque[int] = deque()
@@ -99,18 +114,20 @@ class ToolDispatcher:
                 "error_code": result.error_code.value if result.error_code else None,
                 "page_changed": result.page_changed,
                 "new_url": result.new_url,
+                # Lifted into the event's `latency_ms` by the session event sink (tool_duration_ms, ADR 0022).
+                "latency_ms": max(0, (time.monotonic_ns() - started) // 1_000_000),
             },
         )
         return result
 
     async def _run(self, name: str, args: dict[str, Any], started: int) -> c.ToolResult:
         registered = all_tools().get(name)
-        handler = HANDLERS.get(name)
+        handler = self._handlers.get(name)
         if registered is None:
             return fail(c.ErrorCode.INVALID_ARGS, f"Unknown tool {name[:40]}.", started)
         if self._channel not in registered[1]:
             return fail(c.ErrorCode.NOT_AVAILABLE_IN_CHANNEL, f"{name} is not available here.", started)
-        if handler is None:  # a meeting tool: served by meeting mode (task 2.3)
+        if handler is None:  # a contract tool with no handler in this build
             return fail(c.ErrorCode.NOT_AVAILABLE_IN_CHANNEL, f"{name} is not available yet.", started)
         if (problem := validation_error(name, args)) is not None:
             return fail(c.ErrorCode.INVALID_ARGS, problem, started)

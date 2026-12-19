@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DemoAgent.Meetings.Api;
 using DemoAgent.Meetings.Data;
+using DemoAgent.Meetings.EntryPoints;
 using DemoAgent.Meetings.Messaging;
 using DemoAgent.Meetings.Notifications;
 using DemoAgent.Meetings.Scheduling;
@@ -35,6 +36,7 @@ public static class MeetingsSetup
     public const string DataProtectionApplication = "demoagent-meetings";
     private static readonly string[] Viewer = ["viewer", "editor", "admin", "owner"];
     private static readonly string[] Editor = ["editor", "admin", "owner"];
+    private static readonly string[] Admin = ["admin", "owner"];
 
     public static IServiceCollection AddMeetings(this IServiceCollection services, IConfiguration configuration)
     {
@@ -50,7 +52,8 @@ public static class MeetingsSetup
         services.AddDemoAgentJwt(configuration);
         services.AddAuthorizationBuilder()
             .AddPolicy(MeetingEndpoints.ViewerPolicy, p => p.RequireRole(Viewer))
-            .AddPolicy(MeetingEndpoints.EditorPolicy, p => p.RequireRole(Editor));
+            .AddPolicy(MeetingEndpoints.EditorPolicy, p => p.RequireRole(Editor))
+            .AddPolicy(EntryPointEndpoints.AdminPolicy, p => p.RequireRole(Admin));
 
         AddDatabase(services, options);
         AddSecretsAndDataProtection(services, options, developmentLike);
@@ -60,7 +63,8 @@ public static class MeetingsSetup
         services.AddScoped<MeetingBotService>();
         services.AddSingleton<MeetingSweep>();
         services.AddSingleton<IMeetingScheduler, QuartzMeetingScheduler>();
-        AddScheduler(services, configuration);
+        services.AddEntryPoints(options);
+        AddScheduler(services, configuration, options);
         return services;
     }
 
@@ -90,6 +94,7 @@ public static class MeetingsSetup
         app.MapDemoAgentHealth();
         app.MapMeetingBots();
         app.MapMeetingWebhook();
+        app.UseEntryPoints();
         return app;
     }
 
@@ -228,7 +233,7 @@ public static class MeetingsSetup
         }
     }
 
-    private static void AddScheduler(IServiceCollection services, IConfiguration configuration)
+    private static void AddScheduler(IServiceCollection services, IConfiguration configuration, MeetingsOptions options)
     {
         services.AddQuartz(q =>
         {
@@ -236,6 +241,10 @@ public static class MeetingsSetup
             q.AddJob<MeetingSweepJob>(j => j.WithIdentity(sweep));
             q.AddTrigger(t => t.ForJob(sweep).WithIdentity("meeting-sweep", "meetings").StartNow()
                 .WithSimpleSchedule(s => s.WithInterval(MeetingSweepJob.Interval).RepeatForever()));
+            var poll = new JobKey("calendar-poll", "meetings");
+            q.AddJob<EntryPoints.Calendar.CalendarPollJob>(j => j.WithIdentity(poll));
+            q.AddTrigger(t => t.ForJob(poll).WithIdentity("calendar-poll", "meetings").StartNow()
+                .WithSimpleSchedule(s => s.WithInterval(EntryPointsSetup.PollInterval(options)).RepeatForever()));
         });
         if (!configuration.GetValue<bool>(DisableSchedulerKey))
         {

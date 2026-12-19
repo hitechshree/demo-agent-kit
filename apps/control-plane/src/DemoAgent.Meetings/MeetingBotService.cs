@@ -2,6 +2,7 @@ using System.Text.Json;
 using DemoAgent.Meetings.Api;
 using DemoAgent.Meetings.Data;
 using DemoAgent.Meetings.Domain;
+using DemoAgent.Meetings.EntryPoints;
 using DemoAgent.Meetings.Messaging;
 using DemoAgent.Meetings.Notifications;
 using DemoAgent.Meetings.Scheduling;
@@ -24,17 +25,24 @@ namespace DemoAgent.Meetings;
 public sealed partial class MeetingBotService(
     MeetingsDb db, ITenantContext tenant, IMeetingTransport transport, MeetingUrlProtector urls, IMeetingEvents events,
     INotifier notifier, IMeetingScheduler scheduler, IOptions<MeetingsOptions> options, TimeProvider clock,
-    ILogger<MeetingBotService> logger)
+    BotStatusRelay relay, ILogger<MeetingBotService> logger)
 {
     public const string ReasonCancelled = "cancelled";
     public const string ReasonApiLeave = "api_leave";
     public const string ReasonProviderError = "provider_error";
     public const string ReasonWaitingRoomTimeout = "waiting_room_timeout";
 
+    public const int MaxList = 200;
+
     private readonly CoreRecords _core = new(db);
 
-    public async Task<CreateBotResponse> CreateAsync(CreateBotRequest request, Guid? requestedBy, CancellationToken ct)
+    public Task<CreateBotResponse> CreateAsync(CreateBotRequest request, Guid? requestedBy, CancellationToken ct) =>
+        CreateAsync(request, BotOrigin.Api(requestedBy), ct);
+
+    public async Task<CreateBotResponse> CreateAsync(CreateBotRequest request, BotOrigin origin, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(origin);
+        var requestedBy = origin.RequestedBy;
         var now = clock.GetUtcNow();
         var platform = CreateBotRules.Validate(request, now);
         var tenantId = TenantId;
@@ -63,7 +71,7 @@ public sealed partial class MeetingBotService(
         var joinNow = request.JoinAt is not { } joinAt || joinAt - IMeetingScheduler.JoinLead <= now;
         var bot = MeetingBot.Create(tenantId, sessionId, platform, urls.Protect(request.MeetingUrl!.Trim()),
             transport.ProviderName, botName[..Math.Min(botName.Length, 100)], request.JoinAt, requester, request.Recording,
-            BuyerContext(request.BuyerContext), now);
+            BuyerContext(request.BuyerContext), now, origin.Source, Truncate(origin.Title, 300));
 
         var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using (tx.ConfigureAwait(false))
@@ -76,7 +84,11 @@ public sealed partial class MeetingBotService(
 
         LogCreated(bot.Id, platform, joinNow);
         var status = MeetingBotState.Scheduled;
-        if (joinNow)
+        if (joinNow && origin.DeferJoin)
+        {
+            await scheduler.ScheduleJoinAsync(tenantId, bot.Id, now, ct).ConfigureAwait(false);
+        }
+        else if (joinNow)
         {
             status = await JoinAsync(bot.Id, ct).ConfigureAwait(false);
         }
@@ -87,6 +99,14 @@ public sealed partial class MeetingBotService(
         }
 
         return new CreateBotResponse(bot.Id, sessionId, MeetingBotStates.ToWire(status));
+    }
+
+    /// <summary>The tenant's bots, newest first (admin console Meetings page).</summary>
+    public async Task<BotList> ListAsync(int limit, CancellationToken ct)
+    {
+        var bots = await db.MeetingBots.AsNoTracking().OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id)
+            .Take(Math.Clamp(limit, 1, MaxList)).ToListAsync(ct).ConfigureAwait(false);
+        return new BotList([.. bots.Select(BotView.From)]);
     }
 
     public async Task<BotView> GetAsync(Guid id, CancellationToken ct) => BotView.From(await LoadAsync(id, ct).ConfigureAwait(false));
@@ -261,6 +281,7 @@ public sealed partial class MeetingBotService(
                 .ConfigureAwait(false);
         }
 
+        await relay.BotMovedAsync(bot, to, detail, ct).ConfigureAwait(false);
         try
         {
             await events.PublishStateAsync(new MeetingBotStateChanged(now, bot.SessionId, detail, from, bot.Id,
@@ -282,6 +303,9 @@ public sealed partial class MeetingBotService(
     /// <summary>The stage page the provider bot shows (apps/stage). Its room token is added with worker assignment.</summary>
     private Uri StageUrl(Guid meetingBotId) =>
         new(new Uri(options.Value.PublicBaseUrl.TrimEnd('/') + "/"), $"stage/?meeting_bot_id={meetingBotId}");
+
+    private static string? Truncate(string? value, int max) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
 
     private static JsonDocument? BuyerContext(JsonElement? element) =>
         element is { ValueKind: JsonValueKind.Object } value ? JsonDocument.Parse(value.GetRawText()) : null;

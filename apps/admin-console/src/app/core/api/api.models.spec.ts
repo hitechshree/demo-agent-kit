@@ -1,5 +1,15 @@
 import openapi from '../../../../../../packages/contracts/schemas/api/openapi.json';
-import { AppRequest, KnowledgeSourceRequest, MapRequest, PersonaRequest, SessionSummary } from './api.models';
+import {
+  AppRequest,
+  CredentialsRequest,
+  ForbiddenRuleRequest,
+  KnowledgeSourceRequest,
+  LinkPrefill,
+  LinkRequest,
+  MapRequest,
+  PersonaRequest,
+  SessionSummary,
+} from './api.models';
 
 /**
  * Contract drift guard: the hand-written request and summary types must have exactly the properties the committed
@@ -21,6 +31,7 @@ const samples: Record<string, object> = {
   PersonaRequest: {
     name: '', display_title: '', avatar_ref: null, voice: {}, languages: null, default_language: null, tone: null,
     qualification_fields: [], greeting: null, disclosure_text: null, booking_link: null, max_minutes: null,
+    booking_provider: null, meeting_slides: null,
   } satisfies PersonaRequest,
   KnowledgeSourceRequest: {
     app_id: null, type: '', uri: '', title: null, include_globs: null, exclude_globs: null, max_pages: null,
@@ -29,6 +40,10 @@ const samples: Record<string, object> = {
     id: '', app_id: '', channel: '', status: '', language: '', requested_at: '', started_at: null, ended_at: null,
     end_reason: null, duration_s: null, lead_score: null, visitor: null,
   } satisfies SessionSummary,
+  CredentialsRequest: { username: '', password: '', totp_secret: null } satisfies CredentialsRequest,
+  ForbiddenRuleRequest: { kind: 'element', pattern: {}, reason: '', enabled: null } satisfies ForbiddenRuleRequest,
+  LinkRequest: { app_id: '', prefill: null, expires_in_days: null, max_uses: null } satisfies LinkRequest,
+  LinkPrefill: { name: null, email: null, company: null, role: null, reason_contacted: null } satisfies LinkPrefill,
 };
 
 describe('api.models vs openapi.json', () => {

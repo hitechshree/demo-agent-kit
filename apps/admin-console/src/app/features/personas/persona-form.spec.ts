@@ -53,6 +53,12 @@ describe('persona form', () => {
       { key: 'team_size', question: 'How big is your team?', required: true, order: 2 },
     ]);
     expect(toPersonaRequest(emptyPersonaForm()).greeting).toBeNull();
+    expect(request.booking_provider).toBeNull();
+  });
+
+  it('keeps the booking provider of a loaded persona', () => {
+    const form = toPersonaForm({ ...persona, booking_link: 'https://calendly.com/ava', booking_provider: 'calendly' });
+    expect(toPersonaRequest(form)).toMatchObject({ booking_link: 'https://calendly.com/ava', booking_provider: 'calendly' });
   });
 
   it('reports validation errors like the API', () => {

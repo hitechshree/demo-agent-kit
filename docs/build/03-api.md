@@ -76,6 +76,7 @@ can publish audio only, can subscribe) -> return. p95 latency target 400 ms.
 | --- | --- | --- |
 | POST | /v1/apps | name, base_url, url_allowlist[], login_method; credentials sent once to `PUT /v1/apps/{id}/credentials` |
 | PUT | /v1/apps/{id}/credentials | `{ "username": "...", "password": "..." }` or SSO test-user details -> stored in secret store; response never echoes |
+| GET | /v1/apps/{id}/onboarding | viewer+; onboarding checklist (app, credentials, map, persona, knowledge, widget) and time to live, derived from existing data (ADR 0033) |
 | POST | /v1/apps/{id}/test-login | worker-less login check using a short-lived browser job; returns `{ ok, screenshot_url, message }` |
 | GET | /v1/apps/{id}/maps | versions list |
 | GET | /v1/apps/{id}/maps/{version} | full map: pages, features, rules |
@@ -92,6 +93,7 @@ can publish audio only, can subscribe) -> return. p95 latency target 400 ms.
 - CRUD `/v1/knowledge-sources`; `POST /v1/knowledge-sources/{id}/ingest`; `POST /v1/knowledge/upload` (multipart, max 50 MB, pdf/docx/pptx/md/txt).
 - `POST /v1/knowledge/search` `{ "query": "...", "top_k": 5, "app_id": "..." }` (used by worker and the admin test console). `top_k` 1-8; admins (viewer+) may pass `app_id` (else all sources); workers (worker JWT) always search their session's app; tenant-wide sources (no app) are always included. Response `{ "results": [ { chunk_id, source_id, doc_uri, doc_title, heading_path, text, language, score } ] }` (ADR 0017).
 - `POST /v1/links` `{ app_id, prefill: {name,email,company,role,reason_contacted}, expires_in_days: 14, max_uses: 5 }` -> `{ url, token_shown_once }`.
+- `GET /v1/links?app_id=` (editor+): links newest first, without tokens: `{id, app_id, prefill, created_at, expires_at, max_uses, uses}` (ADR 0033).
 - `POST /v1/links/bulk` CSV upload -> CSV with URLs (for sequences). Merge-field docs for HubSpot/Outreach/Apollo in Phase 2.
 
 ### 4.4 Meetings
@@ -108,9 +110,29 @@ Platform detected from URL host: `zoom.us`/`*.zoom.us` -> zoom; `teams.microsoft
 - `POST /v1/hooks/meeting-provider`: verify signature; idempotency on provider event id (Redis set, 24 h); map events:
   `bot.joining_call`->joining, `bot.in_waiting_room`->waiting_room, `bot.in_call_recording|in_call_not_recording`->in_call,
   `bot.call_ended|bot.done`->left, `bot.fatal`->failed. Unknown events logged and ignored.
+- Entry points (ADR 0034):
+  - `GET /v1/meetings/bots?limit=` (viewer): `{ "items": [bot...] }`, newest first; each bot has `source`
+    (`api|slack|calendar|widget`) and `title` (calendar event title or null). Never the meeting URL.
+  - Widget "Join my meeting instead": `POST /v1/meetings/bots` without `Authorization`, with `X-Widget-Key` and the
+    page `Origin`; body `{ "meeting_url", "app_id", "visitor_id" }`. 1 per visitor per 24 h (429 + `Retry-After`),
+    plus the Gateway's per-client daily limit. Recording is off.
+  - `GET|PUT /v1/meetings/settings` (viewer | admin): `agent_address`, `slack_team_id`, `slack_default_app_id`,
+    `slack_timezone`; the view adds `agent_address_default`, `slack_enabled`, `calendar_providers`.
+  - `POST /v1/meetings/calendar/authorize` `{ "provider": "google|outlook" }` -> `{ "authorization_url" }` (editor);
+    `POST /v1/meetings/calendar/connections` `{ "code", "state" }` (editor, from the console callback page);
+    `GET .../connections` (viewer); `PATCH .../connections/{id}` `{ "auto_join_rule", "app_id" }`,
+    `DELETE .../connections/{id}`, `POST .../connections/{id}/sync` (editor; owner or admin).
+  - `POST /v1/hooks/slack/commands`: Slack slash command `/demo-agent join <url> [at HH:MM] [app <name>]`, verified
+    with the v0 signing secret (5-minute window); ephemeral reply; status updates to the command's `response_url`.
+- `PUT /internal/v1/worker/meeting/participants` (Core.Api, worker JWT only, not routed by the Gateway; ADR 0038):
+  `{ "participants": [ { "provider_participant_id", "display_name", "email"?, "is_host", "first_seen_at", "talk_time_s" } ] }`
+  (max 200), upserted into `meetings.participants` for the token's session; 204; 409 when the session is not an active
+  meeting session.
 
 ### 4.5 Leads, analytics, usage
-- `GET /v1/leads?score=&from=&to=&q=` visitors with latest brief.
+- `GET /v1/leads?score=&from=&to=&q=&limit=` visitors with latest brief (viewer+; `score` = latest brief's score; newest `limit` <= 200, ADR 0033).
+- `GET /v1/audit-log?from=&to=&action=&entity_type=&entity_id=&cursor=&limit=` (admin+): audit rows newest first with actor and before/after; `action` is a prefix (ADR 0033).
+- `GET /v1/settings/tenant`, `PUT /v1/settings/tenant` (admin+): plan facts, widget key; PUT changes name, allowed widget origins and recording defaults only (ADR 0033).
 - `GET /v1/analytics/overview?from=&to=` -> sessions, completion_rate, avg_duration_s, meetings_booked, top_features[], unanswered_questions[].
 - `GET /v1/usage/current` -> `{ month, minutes_used, allowance, pct }`.
 

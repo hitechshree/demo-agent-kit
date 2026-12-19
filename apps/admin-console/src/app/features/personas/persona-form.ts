@@ -10,6 +10,8 @@ export interface PersonaForm {
   tone: string;
   greeting: string;
   bookingLink: string;
+  /** Kept as loaded so an edit does not reset it (ADR 0026); the console has no provider picker yet. */
+  bookingProvider: string | null;
   maxMinutes: number;
   qualificationFields: QualificationField[];
   voice: JsonObject;
@@ -38,6 +40,7 @@ export function emptyPersonaForm(): PersonaForm {
     tone: 'friendly_professional',
     greeting: '',
     bookingLink: '',
+    bookingProvider: null,
     maxMinutes: 30,
     qualificationFields: [],
     voice: {},
@@ -55,6 +58,7 @@ export function toPersonaForm(p: Persona): PersonaForm {
     tone: p.tone,
     greeting: p.greeting ?? '',
     bookingLink: p.booking_link ?? '',
+    bookingProvider: p.booking_provider ?? null,
     maxMinutes: p.max_minutes,
     qualificationFields: p.qualification_fields
       .map(asQualificationField)
@@ -114,6 +118,7 @@ export function toPersonaRequest(form: PersonaForm): PersonaRequest {
     greeting: form.greeting === '' ? null : form.greeting,
     disclosure_text: form.disclosureText,
     booking_link: form.bookingLink === '' ? null : form.bookingLink,
+    booking_provider: form.bookingProvider,
     max_minutes: form.maxMinutes,
   };
 }

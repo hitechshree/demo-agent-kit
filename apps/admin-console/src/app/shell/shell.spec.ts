@@ -14,7 +14,10 @@ describe('Shell', () => {
     const fixture = TestBed.createComponent(Shell);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect([...el.querySelectorAll('mat-nav-list a')].map((a) => a.textContent.trim())).toEqual(NAV.map((n) => n.label));
+    expect([...el.querySelectorAll('mat-nav-list a')].map((a) => a.textContent.trim())).toEqual(
+      NAV.filter((n) => n.minRole !== 'admin').map((n) => n.label),
+    );
+    expect(NAV.map((n) => n.label)).toContain('Audit log');
     expect(el.querySelector('[data-testid="user"]')?.textContent).toBe('admin@local.test (editor)');
     [...el.querySelectorAll('button')].find((b) => b.textContent.includes('Sign out'))?.click();
     expect(logout).toHaveBeenCalled();

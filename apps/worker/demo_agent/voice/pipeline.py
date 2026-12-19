@@ -29,9 +29,9 @@ from demo_agent.voice.tts.base import LocalTTS, TtsEngine
 from demo_agent.voice.turn_taking import Channel, turn_taking_for
 
 PipelineKind = Literal["cascaded", "realtime"]
-STT_PROVIDERS = ("faster_whisper", "vosk", "fake")
+STT_PROVIDERS = ("faster_whisper", "vosk", "fake", "sarvam")  # sarvam: ADR 0036
 WHISPER_MODELS = ("base", "small")
-TTS_PROVIDERS = ("piper", "kokoro", "fake")
+TTS_PROVIDERS = ("piper", "kokoro", "fake", "sarvam")
 SUPPORTED_LANGUAGES = ("en", "hi")
 CHANNELS: tuple[Channel, ...] = ("widget", "link", "meeting")
 
@@ -134,6 +134,10 @@ def build_stt_engine(cfg: VoiceConfig) -> SttEngine:
 
             dirs = {lang: root / "vosk" / VOSK_MODELS[lang] for lang in cfg.languages}
             return VoskEngine(dirs, cfg.default_language)
+        if cfg.stt_provider == "sarvam":
+            from demo_agent.voice.sarvam_factory import sarvam_stt_engine
+
+            return sarvam_stt_engine()
         from demo_agent.voice.stt.fake import FakeSttEngine
 
         return FakeSttEngine(script=[])
@@ -159,6 +163,10 @@ def build_tts_engine(cfg: VoiceConfig) -> TtsEngine:
             return KokoroEngine(
                 root / "kokoro" / "kokoro-v1.0.int8.onnx", root / "kokoro" / "voices-v1.0.bin"
             )
+        if cfg.tts_provider == "sarvam":
+            from demo_agent.voice.sarvam_factory import sarvam_tts_engine
+
+            return sarvam_tts_engine(root, cfg.languages)
         from demo_agent.voice.tts.fake import FakeTtsEngine
 
         return FakeTtsEngine()
@@ -224,4 +232,4 @@ async def assemble_session(
 
 def stt_language(cfg: VoiceConfig) -> str | None:
     """Whisper auto-detects (needed for language switching); Vosk has one model per language."""
-    return None if cfg.stt_provider == "faster_whisper" else cfg.default_language
+    return None if cfg.stt_provider in ("faster_whisper", "sarvam") else cfg.default_language

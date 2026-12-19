@@ -52,4 +52,22 @@ public sealed record CoreRecords(MeetingsDb Db)
             UPDATE core.sessions SET status = 'failed', end_reason = {endReason}, ended_at = {at}
             WHERE id = {sessionId} AND status = 'requested'
             """, ct);
+
+    public Task<string> TenantSlugAsync(Guid tenantId, CancellationToken ct) =>
+        Db.Database.SqlQuery<string>($"SELECT slug AS \"Value\" FROM core.tenants WHERE id = {tenantId}").SingleAsync(ct);
+
+    /// <summary>Target apps whose name equals <paramref name="name"/>, case-insensitively (at most 2: ambiguity check).</summary>
+    public async Task<IReadOnlyList<Guid>> AppsNamedAsync(string name, CancellationToken ct) =>
+        await Db.Database.SqlQuery<Guid>(
+                $"SELECT id AS \"Value\" FROM core.target_apps WHERE lower(name) = lower({name}) ORDER BY created_at, id LIMIT 2")
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    /// <summary>The tenant's target apps (at most 2: "is there exactly one?").</summary>
+    public async Task<IReadOnlyList<Guid>> SomeAppsAsync(CancellationToken ct) =>
+        await Db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM core.target_apps ORDER BY created_at, id LIMIT 2")
+            .ToListAsync(ct).ConfigureAwait(false);
+
+    /// <summary>The user's email (used only to compare domains; never logged).</summary>
+    public Task<string?> UserEmailAsync(Guid userId, CancellationToken ct) =>
+        Db.Database.SqlQuery<string?>($"SELECT email::text AS \"Value\" FROM core.users WHERE id = {userId}").FirstOrDefaultAsync(ct);
 }

@@ -843,6 +843,53 @@ namespace DemoAgent.Shared.Contracts
     }
 
     /// <summary>
+    /// Core.Api -&gt; Ingestion (queue slides.render): render one uploaded slide deck (PDF or PPTX) to 1280x720 PNG slides with text and notes. tenant_id comes from the admin's validated JWT.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    public partial record RenderDeck
+    {
+        [System.Text.Json.Serialization.JsonConstructor]
+        public RenderDeck(System.Guid? @correlationId, System.Guid @deckId, System.Guid @messageId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid @tenantId)
+        {
+            this.MessageId = @messageId;
+            this.CorrelationId = @correlationId;
+            this.SentAt = @sentAt;
+            this.SchemaVersion = @schemaVersion;
+            this.TenantId = @tenantId;
+            this.DeckId = @deckId;
+        }
+
+        /// <summary>
+        /// UUIDv7
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("message_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid MessageId { get; }
+
+        /// <summary>
+        /// deck_id
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("correlation_id")]
+        public System.Guid? CorrelationId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("sent_at")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.DateTimeOffset SentAt { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("schema_version")]
+        public int SchemaVersion { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("tenant_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid TenantId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("deck_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid DeckId { get; }
+
+    }
+
+    /// <summary>
     /// How a session started.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
@@ -1850,7 +1897,7 @@ namespace DemoAgent.Shared.Contracts
     public partial record Contracts
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public Contracts(AssignSession? @assignSession, BookMeetingArgs? @bookMeetingArgs, Brief? @brief, BriefReady? @briefReady, ClickArgs? @clickArgs, EndReason? @endReason, EndSessionArgs? @endSessionArgs, ErrorCode? @errorCode, HandoffToHumanArgs? @handoffToHumanArgs, HighlightArgs? @highlightArgs, HoverArgs? @hoverArgs, IngestKnowledgeSource? @ingestKnowledgeSource, LastAction? @lastAction, LeadScore? @leadScore, LeaveMeetingArgs? @leaveMeetingArgs, MeetingBotState? @meetingBotState, MeetingBotStateChanged? @meetingBotStateChanged, MeetingCommand? @meetingCommand, NavigateArgs? @navigateArgs, Observation? @observation, ObserveArgs? @observeArgs, ObservedElement? @observedElement, PresentSlidesArgs? @presentSlidesArgs, RecordQualificationArgs? @recordQualificationArgs, RunPlaybookArgs? @runPlaybookArgs, ScrollArgs? @scrollArgs, SearchKnowledgeArgs? @searchKnowledgeArgs, SelectOptionArgs? @selectOptionArgs, SendMeetingChatArgs? @sendMeetingChatArgs, SessionChannel? @sessionChannel, SessionCompleted? @sessionCompleted, SessionEvent? @sessionEvent, SessionEventBatch? @sessionEventBatch, SessionEventType? @sessionEventType, SetPresenceArgs? @setPresenceArgs, SwitchOutputArgs? @switchOutputArgs, ToolResult? @toolResult, TypeTextArgs? @typeTextArgs, Visitor? @visitor, WaitArgs? @waitArgs, WorkerHeartbeat? @workerHeartbeat)
+        public Contracts(AssignSession? @assignSession, BookMeetingArgs? @bookMeetingArgs, Brief? @brief, BriefReady? @briefReady, ClickArgs? @clickArgs, EndReason? @endReason, EndSessionArgs? @endSessionArgs, ErrorCode? @errorCode, HandoffToHumanArgs? @handoffToHumanArgs, HighlightArgs? @highlightArgs, HoverArgs? @hoverArgs, IngestKnowledgeSource? @ingestKnowledgeSource, LastAction? @lastAction, LeadScore? @leadScore, LeaveMeetingArgs? @leaveMeetingArgs, MeetingBotState? @meetingBotState, MeetingBotStateChanged? @meetingBotStateChanged, MeetingCommand? @meetingCommand, NavigateArgs? @navigateArgs, Observation? @observation, ObserveArgs? @observeArgs, ObservedElement? @observedElement, PresentSlidesArgs? @presentSlidesArgs, RecordQualificationArgs? @recordQualificationArgs, RenderDeck? @renderDeck, RunPlaybookArgs? @runPlaybookArgs, ScrollArgs? @scrollArgs, SearchKnowledgeArgs? @searchKnowledgeArgs, SelectOptionArgs? @selectOptionArgs, SendMeetingChatArgs? @sendMeetingChatArgs, SessionChannel? @sessionChannel, SessionCompleted? @sessionCompleted, SessionEvent? @sessionEvent, SessionEventBatch? @sessionEventBatch, SessionEventType? @sessionEventType, SetPresenceArgs? @setPresenceArgs, SwitchOutputArgs? @switchOutputArgs, ToolResult? @toolResult, TypeTextArgs? @typeTextArgs, Visitor? @visitor, WaitArgs? @waitArgs, WorkerHeartbeat? @workerHeartbeat)
         {
             this.AssignSession = @assignSession;
             this.BookMeetingArgs = @bookMeetingArgs;
@@ -1876,6 +1923,7 @@ namespace DemoAgent.Shared.Contracts
             this.ObservedElement = @observedElement;
             this.PresentSlidesArgs = @presentSlidesArgs;
             this.RecordQualificationArgs = @recordQualificationArgs;
+            this.RenderDeck = @renderDeck;
             this.RunPlaybookArgs = @runPlaybookArgs;
             this.ScrollArgs = @scrollArgs;
             this.SearchKnowledgeArgs = @searchKnowledgeArgs;
@@ -1970,6 +2018,9 @@ namespace DemoAgent.Shared.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("RecordQualificationArgs")]
         public RecordQualificationArgs? RecordQualificationArgs { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("RenderDeck")]
+        public RenderDeck? RenderDeck { get; }
 
         [System.Text.Json.Serialization.JsonPropertyName("RunPlaybookArgs")]
         public RunPlaybookArgs? RunPlaybookArgs { get; }

@@ -34,7 +34,10 @@ import { AppsApi } from './apps.api';
         <table mat-table [dataSource]="maps()" data-testid="map-versions">
           <ng-container matColumnDef="version">
             <th mat-header-cell *matHeaderCellDef i18n>Version</th>
-            <td mat-cell *matCellDef="let m"><a [routerLink]="['/apps', a.id, 'maps', m.version]">v{{ m.version }}</a></td>
+            <td mat-cell *matCellDef="let m">
+              <a [routerLink]="['/apps', a.id, 'maps', m.version]">v{{ m.version }}</a>
+              <a class="visual" [routerLink]="['/apps', a.id, 'maps', m.version, 'visual']" [attr.aria-label]="'Visual editor v' + m.version" i18n>visual</a>
+            </td>
           </ng-container>
           <ng-container matColumnDef="status">
             <th mat-header-cell *matHeaderCellDef i18n>Status</th>
@@ -61,7 +64,7 @@ import { AppsApi } from './apps.api';
   styles: `
     .facts { display: grid; grid-template-columns: 160px 1fr; gap: 6px 16px; }
     dt { font-weight: 600; } dd { margin: 0; }
-    table { width: 100%; } .empty { color: var(--mat-sys-on-surface-variant); }
+    table { width: 100%; } .visual { margin-left: 12px; } .empty { color: var(--mat-sys-on-surface-variant); }
   `,
 })
 export class AppOverviewPage implements OnInit {

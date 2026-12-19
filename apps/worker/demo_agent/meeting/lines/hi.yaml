@@ -1,0 +1,78 @@
+# Meeting lines, Hindi (04-worker.md sections 12.3 and 12.4; ADR 0038). Same format as en.yaml.
+# STT returns Hindi in Devanagari or in Latin script (Hinglish), so every phrase is listed in both. Replies avoid
+# first-person verb forms, which are gendered in Hindi and would not fit every persona.
+language: hi
+lead_fillers: [कृपया, अब, ज़रा, जरा, प्लीज़, please, ab, zara, ok, okay, ji, जी]
+tail_fillers: [कृपया, अब, धन्यवाद, शुक्रिया, जी, सब, लोग, please, ab, thanks, dhanyavaad, shukriya, ji]
+commands:
+  - kind: stop_recording
+    must_end: false
+    phrases:
+      - "रिकॉर्डिंग बंद करो"
+      - "रिकॉर्डिंग बंद करें"
+      - "रिकॉर्डिंग बंद कीजिए"
+      - "रिकॉर्ड मत करो"
+      - "रिकॉर्ड मत कीजिए"
+      - "recording band karo"
+      - "recording band karein"
+      - "recording band kijiye"
+      - "record mat karo"
+      - "record mat kijiye"
+  - kind: pause
+    must_end: false
+    phrases:
+      - "रुको"
+      - "रुकिए"
+      - "रुकें"
+      - "एक मिनट"
+      - "चुप रहो"
+      - "चुप रहिए"
+      - "बोलना बंद करो"
+      - "ruko"
+      - "rukiye"
+      - "ek minute"
+      - "chup raho"
+      - "chup rahiye"
+      - "bolna band karo"
+  - kind: leave
+    must_end: true
+    phrases:
+      - "आप जा सकते हैं"
+      - "आप जा सकती हैं"
+      - "जा सकते हो"
+      - "जाइए"
+      - "बस इतना ही"
+      - "मीटिंग छोड़ दो"
+      - "aap ja sakte hain"
+      - "aap ja sakti hain"
+      - "ja sakte ho"
+      - "jaiye"
+      - "bas itna hi"
+      - "meeting chhod do"
+  - kind: resume
+    must_end: true
+    phrases:
+      - "जारी रखो"
+      - "जारी रखिए"
+      - "आगे बढ़ो"
+      - "आगे बढ़िए"
+      - "jaari rakho"
+      - "jari rakho"
+      - "jaari rakhiye"
+      - "aage badho"
+      - "aage badhiye"
+replies:
+  paused: "ज़रूर, आप बोलिए।"
+  recording_stopped: "रिकॉर्डिंग बंद कर दी गई है। यह कॉल अब रिकॉर्ड नहीं हो रही है।"
+  not_recording: "यह कॉल रिकॉर्ड नहीं हो रही है।"
+  closing: "सभी का धन्यवाद। टीम आपको सारांश भेजेगी।"
+  screenshare_wait: "आप स्क्रीन शेयर कीजिए, उसके बाद डेमो आगे चलेगा।"
+  time_limit: "इस डेमो का समय पूरा हो गया है। सभी का धन्यवाद, टीम आपसे संपर्क करेगी।"
+  queued: "{name}, आपका सवाल इसके बाद लेंगे।"
+  next_question: "{name}, अब आपका सवाल।"
+disclosure:
+  chat: "नमस्ते, मैं {name} हूँ, {tenant} से एक AI असिस्टेंट। {product} का लाइव डेमो दिखाया जाएगा। यह कॉल {tenant} के लिए ट्रांसक्राइब{recording} हो रही है। '{name}, रिकॉर्डिंग बंद करो' कहें या कभी भी हटा दें।"
+  chat_recording: " और रिकॉर्ड"
+  spoken: "नमस्ते, मैं {name} हूँ, {tenant} से एक AI असिस्टेंट; यह कॉल {what} हो रही है, जानकारी चैट में है।"
+  spoken_transcribed: "ट्रांसक्राइब"
+  spoken_recorded: "ट्रांसक्राइब और रिकॉर्ड"
