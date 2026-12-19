@@ -74,6 +74,10 @@ needs native-speaker review" header.
 12. **Sarvam (ADR 0036).** Bulbul TTS speaks 11 catalog languages (bn, en, gu, hi, kn, ml, mr, or, pa, ta, te;
     tested to be a subset of the catalog) with local Piper fallback for the rest. With `TTS_PROVIDER=sarvam` the
     persona `voices[lang]` is not yet passed as the Sarvam speaker (one `SARVAM_TTS_SPEAKER` per worker).
+13. **Eval language check per sentence.** The agent speaks (and the scorer checks) one sentence at a time, so
+    the detector got more Marathi/Konkani marker words and Kashmiri copula words; a unit test now checks every
+    sentence of every scripted reply. Result in fake mode on the fixture app: languages set 265/265, smoke 100%.
+    The eval CLI writes UTF-8 to the console (cp1252 Windows consoles crashed on non-Latin failure reasons).
 
 ## Known gaps
 - `meeting/text.py::tokens` uses `\w`, which splits Indic words at vowel signs (both sides are split the same
@@ -81,4 +85,7 @@ needs native-speaker review" header.
 - Meeting replies (paused, recording stopped, closing, ...) and the non-will-confirm fixed lines are English in
   the 24 languages other than en/hi.
 - Per-language Sarvam speaker from the persona voice is not wired.
+- A tenant `disclosure_text` replaces the whole meeting disclosure (2.3's design). The dev seed's text ("This
+  conversation may be recorded.") therefore no longer mentions the "stop recording" command in meetings; tenant
+  texts should be reviewed for meeting use.
 - Cloud TTS/STT providers for languages without local models are not chosen (paid service: needs a human).
