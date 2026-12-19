@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from demo_agent.i18n.languages import SUPPORTED_CODES
 from demo_agent.i18n.lines import load_lines
@@ -48,6 +50,9 @@ def test_every_language_runs_the_same_ten_questions_as_english() -> None:
         assert [_shape(s) for s in items] == english, code
 
 
+_SENTENCE_END = re.compile("(?<=[.!?\u0964\u0965\u06d4\u061f\u1c7e\uabeb])\\s+")
+
+
 @pytest.mark.parametrize("code", SUPPORTED_CODES)
 def test_scripted_replies_are_detected_as_their_language(code: str) -> None:
     for s in _by_language()[code]:
@@ -55,6 +60,9 @@ def test_scripted_replies_are_detected_as_their_language(code: str) -> None:
         assert replies, s.id
         for reply in replies:
             assert language.detect(reply) == code, (s.id, reply)
+            # The agent speaks (and the scorer checks) one sentence at a time.
+            for sentence in _SENTENCE_END.split(reply):
+                assert language.detect(sentence) in (code, None), (s.id, sentence)
 
 
 @pytest.mark.parametrize("code", SUPPORTED_CODES)

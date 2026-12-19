@@ -39,12 +39,50 @@ SINGLE_LANGUAGE_SCRIPTS: dict[str, str] = {
 
 DEVANAGARI_MARKERS: dict[str, frozenset[str]] = {
     "hi": frozenset(["है", "हैं", "यह", "ये", "में", "आपके", "आप", "की"]),
-    "mr": frozenset(["आहे", "आहेत", "आणि", "येथे", "दाखवा", "तुमच्या", "हा", "मी", "दाखवतो"]),
+    "mr": frozenset(
+        [
+            "आहे",
+            "आहेत",
+            "आणि",
+            "येथे",
+            "दाखवा",
+            "तुमच्या",
+            "हा",
+            "मी",
+            "दाखवतो",
+            "नाही",
+            "म्हणून",
+            "याची",
+            "करेल",
+            "लावणे",
+        ]
+    ),
     "ne": frozenset(["छ", "छन्", "छु", "यो", "यी", "हुन्", "र", "तपाईं", "तपाईंको", "तपाईंका", "मैले", "देखाउँछ"]),
     "sa": frozenset(
         ["अस्ति", "सन्ति", "एतत्", "एतानि", "एषा", "एषः", "अत्र", "भवतः", "भवान्", "दर्शयतु", "दर्शयति", "च", "मया"]
     ),
-    "kok": frozenset(["आसा", "आसात", "आनी", "हांगा", "हांवें", "हांव", "दाखयात", "दाखयता", "म्हाका", "तुमचीं", "हें"]),
+    "kok": frozenset(
+        [
+            "आसा",
+            "आसात",
+            "आनी",
+            "हांगा",
+            "हांवें",
+            "हांव",
+            "दाखयात",
+            "दाखयता",
+            "म्हाका",
+            "तुमचीं",
+            "हें",
+            "न्हय",
+            "देखून",
+            "उपरांत",
+            "खातीर",
+            "करतली",
+            "करप",
+            "बरें",
+        ]
+    ),
     "mai": frozenset(["अछि", "छथि", "छी", "अहाँक", "अहाँ", "एतय", "ई", "देखाउ", "देखबैत", "आ"]),
     "doi": frozenset(["ऐ", "एह्", "तुंदे", "तुंदा", "इत्थें", "दस्सो", "दसदी", "न", "ते", "मिगी"]),
     "brx": frozenset(["बेयो", "बेफोर", "नोंथांनि", "आरो", "आं", "दिन्थियो", "थाखाय", "बेयाव", "दं", "नङा"]),
@@ -59,6 +97,8 @@ ARABIC_SCRIPT_MARKERS: tuple[tuple[str, frozenset[str]], ...] = (
     ),
     ("ur", frozenset("ےںٹڈڑہھ")),
 )
+# Kashmiri copula forms ("is"): a short sentence may carry none of the Kashmiri-only letters above.
+KASHMIRI_WORDS = frozenset(unicodedata.normalize("NFC", w) for w in ("چھُ", "چھِ", "چھےٚ", "چھیٚ"))
 STOPWORDS: dict[str, frozenset[str]] = {
     "en": frozenset(
         [
@@ -165,6 +205,9 @@ def _devanagari_language(text: str) -> str:
 
 
 def _arabic_language(text: str) -> str:
+    words = set(_SPLIT.split(unicodedata.normalize("NFC", text)))
+    if words & KASHMIRI_WORDS:
+        return "ks"
     chars = set(text)
     return next((lang for lang, marks in ARABIC_SCRIPT_MARKERS if chars & marks), "ar")
 
