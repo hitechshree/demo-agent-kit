@@ -2,15 +2,22 @@
 
 The loop, the live session and the lifecycle speak these without the LLM. When the reply language switches
 mid-session, every fixed line switches with it. Product and feature names never appear in them.
+
+The will-confirm line comes from `i18n/lines/<lang>.yaml` for all 26 languages (ADR 0039), so the spoken
+line, the system prompt and the speech filter agree. The other fixed lines exist in English and Hindi only;
+the other languages use the English ones until they are translated (ADR 0039, known gaps).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from demo_agent.agent.prompts import WILL_CONFIRM_EN
+from demo_agent.i18n import languages as catalog
+from demo_agent.i18n.lines import load_lines
+from demo_agent.voice.language import base_language
 
-LANGUAGE_NAMES = {"en": "English", "hi": "Hindi"}
+LANGUAGE_NAMES = catalog.language_names()
 
 
 @dataclass(frozen=True)
@@ -41,7 +48,7 @@ EN = Lines(
 )
 
 HI = Lines(
-    will_confirm=("अच्छा सवाल है। मैं अंदाज़ा नहीं लगाना चाहती, इसलिए डेमो के बाद टीम आपको इसकी पुष्टि कर देगी।"),
+    will_confirm=load_lines("hi").will_confirm,
     too_many_steps="चलिए, मैं दूसरे तरीके से कोशिश करती हूँ। आप किस पर ध्यान देना चाहेंगे?",
     llm_unavailable="माफ़ कीजिए, एक पल के लिए बात छूट गई। क्या आप फिर से कह सकते हैं?",
     playbook_bridge="ज़रूर, मैं आपको दिखाती हूँ।",
@@ -54,12 +61,15 @@ HI = Lines(
     ),
 )
 
-LINES: dict[str, Lines] = {"en": EN, "hi": HI}
+LINES: dict[str, Lines] = {
+    code: {"en": EN, "hi": HI}.get(code) or replace(EN, will_confirm=load_lines(code).will_confirm)
+    for code in catalog.SUPPORTED_CODES
+}
 
 
 def lines_for(language: str) -> Lines:
-    """Lines in `language`; English when the language has no translation."""
-    return LINES.get(language, EN)
+    """Lines in `language` (`hi`, `hi-IN`, ...); English when the language is not supported."""
+    return LINES.get(base_language(language), EN)
 
 
 def language_name(language: str) -> str:

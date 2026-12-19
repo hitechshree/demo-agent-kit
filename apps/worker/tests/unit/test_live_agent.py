@@ -263,6 +263,7 @@ async def test_language_switches_after_one_long_utterance_and_everything_follows
     assert system_prompts(llm)[-1].count("Hindi") >= 1
     assert rig.conversation.lines() is HI
     assert rig.agent.brain.speech_filter._will_confirm == HI.will_confirm
+    assert rig.agent.brain.speech_filter._extra_claim_check is not None  # localised claim words (ADR 0039)
     await rig.agent.say(EN.closing, closing=True)
     assert rig.data.topic("captions")[-1]["text"] == HI.closing  # fixed lines follow the language
     await rig.agent.say(EN.closing, closing=True)  # said once only

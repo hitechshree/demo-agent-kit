@@ -1,5 +1,15 @@
 import { Persona } from '../../core/api/api.models';
-import { emptyPersonaForm, personaFormErrors, splitLanguages, toPersonaForm, toPersonaRequest } from './persona-form';
+import {
+  emptyPersonaForm,
+  languageVoiceRows,
+  personaFormErrors,
+  splitLanguages,
+  toPersonaForm,
+  toPersonaRequest,
+  voicesOf,
+  withLanguageVoice,
+} from './persona-form';
+import { SUPPORTED_LANGUAGES, findLanguage, isSafeVoiceId } from './languages';
 
 const persona: Persona = {
   id: 'p1',
@@ -72,5 +82,39 @@ describe('persona form', () => {
 
   it('splits languages', () => {
     expect(splitLanguages(' en , ,hi ')).toEqual(['en', 'hi']);
+  });
+
+  it('edits per-language voices immutably and drops voices of removed languages', () => {
+    const form = { ...toPersonaForm(persona), languages: 'en, hi, ta, pt-BR' };
+    const voice = withLanguageVoice(form.voice, 'hi', ' hi_IN-pratham-medium ');
+    expect(form.voice).toEqual({ provider: 'fake' });
+    expect(voicesOf(voice)).toEqual({ hi: 'hi_IN-pratham-medium' });
+    expect(voicesOf(withLanguageVoice(voice, 'hi', ''))).toEqual({});
+    const rows = languageVoiceRows({ ...form, voice });
+    expect(rows.map((r) => [r.code, r.voiceId])).toEqual([['en', ''], ['hi', 'hi_IN-pratham-medium'], ['ta', ''], ['pt-BR', '']]);
+    expect(rows[0]?.hint).toContain('en_US-lessac-medium');
+    expect(rows[2]?.hint).toContain('cloud');
+    expect(rows[3]?.hint).toContain('not one of the 26');
+    const request = toPersonaRequest({ ...form, voice: withLanguageVoice(voice, 'ta', 'ta-IN-x'), languages: 'en, ta' });
+    expect(request.voice).toEqual({ provider: 'fake', voices: { ta: 'ta-IN-x' } });
+    expect(toPersonaRequest(form).voice).toEqual({ provider: 'fake' });
+  });
+
+  it('validates voice ids and ignores malformed voices', () => {
+    const form = { ...toPersonaForm(persona), voice: { voices: { hi: '../x' } } };
+    expect(personaFormErrors(form)['voices']).toBeDefined();
+    expect(personaFormErrors({ ...form, voice: { voices: { ta: 'ok' } } })['voices']).toBeDefined();
+    expect(personaFormErrors({ ...form, voice: { voices: { hi: 'ok' } } })['voices']).toBeUndefined();
+    expect(voicesOf({ voices: ['x'] })).toEqual({});
+    expect(voicesOf({ voices: { hi: 1, en: 'a' } })).toEqual({ en: 'a' });
+  });
+
+  it('lists the 26 supported languages', () => {
+    expect(SUPPORTED_LANGUAGES.length).toBe(26);
+    expect(new Set(SUPPORTED_LANGUAGES.map((l) => l.code)).size).toBe(26);
+    expect(findLanguage('HI-in')?.name).toBe('Hindi');
+    expect(findLanguage('fr')).toBeUndefined();
+    expect(isSafeVoiceId('en-IN-NeerjaNeural')).toBe(true);
+    expect(isSafeVoiceId('a..b')).toBe(false);
   });
 });

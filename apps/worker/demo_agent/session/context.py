@@ -14,6 +14,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from demo_agent.agent.playbooks import Playbook
+from demo_agent.i18n.voices import PersonaVoice
 from demo_agent.knowledge.map_client import (
     ElementRule,
     Feature,
@@ -134,8 +135,18 @@ class PersonaInfo(_Model):
     booking_link: str | None = None
     max_minutes: int = 30
     qualification_fields: tuple[QualificationFieldInfo, ...] = ()
-    voice: dict[str, Any] | None = None
+    voice: PersonaVoice = PersonaVoice()  # per-language TTS voices (ADR 0039)
     meeting_slides: MeetingSlidesOption | None = None
+    # Tenant-set disclosure per language ({"en": "...", "hi": "..."}); meeting mode posts it on join.
+    disclosure_text: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("disclosure_text", mode="before")
+    @classmethod
+    def _valid_disclosure(cls, value: Any) -> dict[str, str]:
+        """Tenant-authored JSON: non-string or blank entries are skipped (the localised default is used)."""
+        if not isinstance(value, dict):
+            return {}
+        return {str(k): v.strip() for k, v in value.items() if isinstance(v, str) and v.strip()}
 
     @field_validator("qualification_fields", mode="before")
     @classmethod
@@ -153,8 +164,16 @@ class PersonaInfo(_Model):
 
     @field_validator("voice", mode="before")
     @classmethod
-    def _valid_voice(cls, value: Any) -> dict[str, Any] | None:
-        return value if isinstance(value, dict) else None
+    def _valid_voice(cls, value: Any) -> PersonaVoice:
+        """Tenant-authored JSON: a missing or malformed voice falls back to the default (catalog) voices."""
+        if isinstance(value, PersonaVoice):
+            return value
+        if not isinstance(value, dict):
+            return PersonaVoice()
+        try:
+            return PersonaVoice.model_validate(value)
+        except ValidationError:
+            return PersonaVoice()
 
 
 class TenantInfo(_Model):

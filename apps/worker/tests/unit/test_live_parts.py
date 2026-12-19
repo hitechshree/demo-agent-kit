@@ -8,6 +8,7 @@ import pytest
 
 from demo_agent.agent.lines import EN, HI, language_name, lines_for, localize
 from demo_agent.contracts.models import EventActor
+from demo_agent.i18n.voices import PersonaVoice
 from demo_agent.session.agent_events import SessionEventSink, turn_ref
 from demo_agent.session.context import SessionContext
 from demo_agent.session.conversation import _chat_text, supported_languages
@@ -127,11 +128,13 @@ def test_persona_qualification_fields_and_voice_are_parsed_tolerantly() -> None:
     data["persona"]["voice"] = {"provider": "piper", "voice_id": "lessac", "speed": 1.0}
     persona = SessionContext.model_validate(data).persona
     assert [f.key for f in persona.qualification_fields] == ["team_size"]
-    assert persona.voice == {"provider": "piper", "voice_id": "lessac", "speed": 1.0}
+    assert persona.voice == PersonaVoice(provider="piper", voice_id="lessac", speed=1.0)
     data["persona"]["qualification_fields"] = {"not": "a list"}
     data["persona"]["voice"] = "x"
     persona = SessionContext.model_validate(data).persona
-    assert persona.qualification_fields == () and persona.voice is None
+    assert persona.qualification_fields == () and persona.voice == PersonaVoice()
+    data["persona"]["voice"] = {"provider": "piper", "speed": 99}
+    assert SessionContext.model_validate(data).persona.voice == PersonaVoice()
 
 
 def test_chat_text_accepts_plain_and_json_and_caps_length() -> None:

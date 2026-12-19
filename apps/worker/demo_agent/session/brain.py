@@ -31,8 +31,8 @@ from demo_agent.agent.loop import AgentLoop, AgentServices, LlmCall, Speak
 from demo_agent.agent.playbooks import BrowserActions, PlaybookMatcher, PlaybookRunner
 from demo_agent.agent.qualification import Qualification
 from demo_agent.agent.routing import ModelRouter
-from demo_agent.agent.speech_filter import SpeechFilter
 from demo_agent.browser.observation import BuiltObservation
+from demo_agent.i18n.claims import speech_filter_for
 from demo_agent.knowledge.map_client import ProductMap
 from demo_agent.knowledge.rag_client import MAX_TOP_K, MIN_TOP_K, RagClient
 from demo_agent.providers.embeddings import EmbeddingProvider
@@ -283,7 +283,8 @@ class Brain:
         self._spans = spans
         self._inflight: asyncio.Future[c.ToolResult] | None = None
         self._calls = 0
-        self.speech_filter = SpeechFilter(lines_for(language).will_confirm, channel=channel)
+        # Claims are also checked in the other persona languages (local money/percent/offer words, ADR 0039).
+        self.speech_filter = speech_filter_for(language, context.persona.languages, channel=channel)
         self.qualification = Qualification(persona_of(context).qualification_fields)
         self.control = tb.SessionControl()
         tools = for_channel(channel)

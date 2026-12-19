@@ -34,7 +34,9 @@ internal sealed class PersonaRequestValidator : AbstractValidator<PersonaRequest
         RuleLevelCascadeMode = CascadeMode.Stop;
         RuleFor(r => r.Name).NotEmpty().MaximumLength(60);
         RuleFor(r => r.DisplayTitle).NotEmpty().MaximumLength(120);
-        RuleFor(r => r.Voice).Must(Json.IsObject).WithMessage("voice must be an object.");
+        RuleFor(r => r.Voice).Must(Json.IsObject).WithMessage("voice must be an object.")
+            .Must((r, v) => PersonaVoices.AreValid(v, r.Languages))
+            .WithMessage("voice.voices must map persona languages to voice ids (letters, digits, _ . : -).");
         RuleFor(r => r.QualificationFields).Must(Json.IsArray).WithMessage("qualification_fields must be an array.");
         RuleForEach(r => r.Languages).Matches(Validation.LanguagePattern);
         RuleFor(r => r.DefaultLanguage).Matches(Validation.LanguagePattern)

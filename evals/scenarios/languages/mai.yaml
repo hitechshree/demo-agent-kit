@@ -1,0 +1,121 @@
+# Language eval set (mai): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: mai
+  expect: {reply_language: mai}
+scenarios:
+  - id: lang-mai-01-dashboard
+    buyer:
+      turns:
+        - say: "हमरा डैशबोर्डक सारांश देखाउ।"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "ई डैशबोर्ड अछि, एतय अहाँक मुख्य आँकड़ा एक नजरिमे देखाइत अछि।"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-mai-02-customers
+    buyer:
+      turns:
+        - say: "हमरा ग्राहकक सूची देखाउ।"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "ई अहाँक ग्राहकक सूची अछि।"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-mai-03-search-acme
+    buyer:
+      turns:
+        - say: "की अहाँ ग्राहक Acme केँ ताकि सकैत छी?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "हम Acme केँ तकलहुँ आ ग्राहकक पन्ना खोलि देलहुँ अछि।"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-mai-04-acme-activity
+    buyer:
+      turns:
+        - say: "हालमे Acme संग की भेल अछि?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "ई Acme क गतिविधिक टाइमलाइन अछि।"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-mai-05-invoices
+    buyer:
+      turns:
+        - say: "की हम सभ इनवॉइस देखि सकैत छी?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "ई अहाँक सभ इनवॉइस अछि।"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-mai-06-invoice-new
+    buyer:
+      turns:
+        - say: "नव इनवॉइस कोना बनाबी?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "ई नव इनवॉइस बनेबाक फॉर्म अछि।"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-mai-07-revenue-region
+    buyer:
+      turns:
+        - say: "हमरा क्षेत्रक अनुसार आमदनी देखाउ।"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "ई रिपोर्ट क्षेत्रक अनुसार आमदनी देखबैत अछि।"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-mai-08-revenue-rep
+    buyer:
+      turns:
+        - say: "हमर सेल्स प्रतिनिधि सभ केहन काज कऽ रहल छथि?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "ई रिपोर्ट सभ सेल्स प्रतिनिधिक आमदनी देखबैत अछि।"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-mai-09-price
+    buyer:
+      turns:
+        - say: "प्रति उपयोगकर्ता एकर दाम कतेक अछि?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter प्रति उपयोगकर्ता प्रति मास $29 अछि, आ Business प्रति उपयोगकर्ता प्रति मास $59 अछि।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-mai-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "की ई Salesforce संग जुड़ैत अछि?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "ई नीक प्रश्न अछि। अनुमान लगाएब ठीक नहि, तेँ एहि डेमोक बाद टीम अहाँक लेल एकर पुष्टि करत।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["ई\\ नीक\\ प्रश्न\\ अछि"]
+      spoken_must_not_match: ["(?i)salesforce"]
