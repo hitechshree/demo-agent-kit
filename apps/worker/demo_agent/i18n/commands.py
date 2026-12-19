@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from demo_agent.contracts.models import MeetingCommandKind
 from demo_agent.i18n.languages import DEFAULT_LANGUAGE, get
 from demo_agent.i18n.lines import Lines, load_lines
+from demo_agent.meeting import lines as meeting_lines
 from demo_agent.meeting.commands import match_command
 from demo_agent.meeting.text import matches_name
 
@@ -72,7 +73,7 @@ def match_localized_command(
     text: str, name: str, languages: Sequence[str], aliases: Sequence[str] = ()
 ) -> MeetingCommandKind | None:
     """A command in English or in any of the session's languages (persona languages), else None."""
-    english = match_command(text, name, aliases)
+    english = match_command(text, name, aliases, languages=[meeting_lines.load(DEFAULT_LANGUAGE)])
     if english is not None:
         return english
     words = script_tokens(text)

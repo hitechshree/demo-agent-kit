@@ -280,3 +280,82 @@ def test_admin_console_language_list_matches_the_catalog() -> None:
     assert [(c, n, v or None) for c, n, v in rows] == [
         (lang.code, lang.name, lang.piper_voice) for lang in langs.LANGUAGES
     ]
+
+
+# ------------------------------------------------------------------------------------- after merging main
+def test_agent_fixed_lines_use_the_localised_will_confirm_line() -> None:
+    from demo_agent.agent import lines as agent_lines
+
+    assert agent_lines.HI.will_confirm == load_lines("hi").will_confirm
+    assert agent_lines.EN.will_confirm == load_lines("en").will_confirm
+    assert agent_lines.lines_for("hi-IN") is agent_lines.HI
+    ta = agent_lines.lines_for("ta")
+    assert ta.will_confirm == load_lines("ta").will_confirm and ta.closing == agent_lines.EN.closing
+    assert set(agent_lines.LINES) == set(CODES)
+    assert agent_lines.language_name("kok") == "Konkani" and agent_lines.language_name("xx") == "xx"
+    assert agent_lines.localize(agent_lines.EN.will_confirm, "de") == load_lines("de").will_confirm
+
+
+def test_meeting_lines_for_languages_without_a_meeting_file_come_from_i18n() -> None:
+    from demo_agent.meeting import lines as meeting_lines
+    from demo_agent.meeting.commands import match_command
+
+    ta = meeting_lines.load("ta-IN")
+    assert ta.language == "ta" and not meeting_lines.has_own_lines("ta") and meeting_lines.has_own_lines("hi")
+    assert next(c.kind for c in ta.commands) == MeetingCommandKind.stop_recording
+    assert ta.replies == meeting_lines.load("en").replies
+    codes = [lines.language for lines in meeting_lines.all_lines()]
+    assert codes[:2] == ["en", "hi"] and sorted(codes) == sorted(CODES)
+    assert match_command("Eva, பதிவை நிறுத்து", "Eva") == MeetingCommandKind.stop_recording
+    assert match_command("Eva, நீங்கள் போகலாம் நன்றி", "Eva") == MeetingCommandKind.leave
+    assert match_command("Eva, bitte Aufnahme stoppen", "Eva") == MeetingCommandKind.stop_recording
+    assert match_command("Eva, puedes irte a la página de facturas", "Eva") is None  # leave must end it
+    assert match_command("Eva, show me the reports page", "Eva") is None
+
+
+def test_meeting_disclosure_in_languages_without_a_meeting_file() -> None:
+    ta = load_lines("ta")
+    for recorded in (False, True):
+        assert disclosure_text("Eva", "T", "P", recorded, "ta") == ta.chat_disclosure(
+            name="Eva", tenant="T", product="P", recorded=recorded
+        )
+        assert spoken_disclosure("Eva", "T", recorded, "ta") == ta.spoken_disclosure(
+            name="Eva", tenant="T", product="", recorded=recorded
+        )
+    assert disclosure_text("Eva", "T", "P", False, "ta", {"ta": " custom "}) == "custom"
+    assert disclosure_text("Eva", "T", "P", False, "hi").startswith("नमस्ते")  # the meeting file still wins
+
+
+def test_persona_disclosure_texts_reach_meeting_mode() -> None:
+    from demo_agent.session.context import SessionContext
+    from demo_agent.session.meeting_runner import meeting_persona
+    from tests.unit.conftest import context_dict
+
+    data = context_dict()
+    data["persona"]["disclosure_text"] = {"en": " Hello. ", "hi": 3, "ta": "  "}
+    ctx = SessionContext.model_validate(data)
+    assert ctx.persona.disclosure_text == {"en": "Hello."}
+    meeting: Any = type("M", (), {"bot_name": None})()
+    assert dict(meeting_persona(meeting, ctx).disclosure_texts) == {"en": "Hello."}
+    data["persona"]["disclosure_text"] = "nope"
+    assert SessionContext.model_validate(data).persona.disclosure_text == {}
+
+
+def test_persona_piper_voices_are_used_only_when_installed(tmp_path: Path) -> None:
+    from demo_agent.voice.pipeline import with_persona_voices
+
+    (tmp_path / "piper").mkdir()
+    (tmp_path / "piper" / "hi_IN-rohan-medium.onnx").write_bytes(b"")
+    cfg = VoiceConfig(models_root=tmp_path)
+    voice = PersonaVoice(voice_id="en_US-amy-medium", voices={"hi": "hi_IN-rohan-medium"})
+    assert with_persona_voices(cfg, voice).tts_voices == (("hi", "hi_IN-rohan-medium"),)  # amy not installed
+    assert with_persona_voices(cfg, PersonaVoice()).tts_voices == ()  # catalog defaults = built-in files
+    sarvam = VoiceConfig(models_root=tmp_path, tts_provider="sarvam")
+    assert with_persona_voices(sarvam, voice) is sarvam
+    assert with_persona_voices(cfg, PersonaVoice(provider="vendor", voice_id="x")) is cfg
+
+
+def test_sarvam_tts_languages_are_all_in_the_catalog() -> None:
+    from demo_agent.voice.tts.sarvam import BULBUL_LANGUAGES
+
+    assert set(BULBUL_LANGUAGES) <= set(CODES)

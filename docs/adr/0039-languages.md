@@ -24,7 +24,7 @@
    existing English matcher, then tries each session language's phrases after the persona name, with the same
    ordering rules (stop recording / pause anywhere after the name; leave / resume must end the utterance). Tokens are
    split by Unicode category (letters + marks + digits) because Python's `\w` splits Indic words at vowel signs.
-   It is **not wired into `meeting/mode.py`** (task 2.3's file); that is a one-line integration for the lead.
+   (Meeting mode now handles all 26 languages: see decision 10.)
 4. **Hard rule 8 in other languages.** The speech filter now (a) splits sentences on `। ॥ ۔ ؟ ᱾ ꯫`, (b) folds
    native digits (Devanagari, Bengali, Arabic-Indic, ...) to ASCII before checking amounts against chunks, and
    (c) accepts an optional extra claim check. `i18n/claims.py` supplies one per session language: a number next to a
@@ -49,7 +49,36 @@ Lines: `apps/worker/demo_agent/i18n/lines/{hi,as,bn,brx,doi,gu,kn,ks,kok,mai,ml,
 Evals: `evals/scenarios/languages/{same 25 codes}.yaml` (25 files). Every one carries a "DRAFT machine translation:
 needs native-speaker review" header.
 
+## After merging main (2026-12-20: 1.7 voice, 2.3 meeting mode, 2.4/2.5, 3.2, 3.3, Sarvam ADR 0036/0037)
+8. **One will-confirm line per language.** Main's `agent/lines.py` (task 1.7: fixed lines for en/hi used by the
+   live session, the brain's speech filter and meeting chat) now takes `will_confirm` from
+   `i18n/lines/<lang>.yaml` and has an entry for all 26 languages; its other fixed lines (closing, idle prompt,
+   ...) exist in en/hi only and fall back to English. The Hindi will-confirm line is the i18n one (1.7's draft
+   differed; both were unreviewed drafts). `language_name` uses the 26-language catalog.
+9. **Localised claim check in live sessions.** `session/brain.py` builds its speech filter with
+   `i18n.claims.speech_filter_for(reply language, persona languages)`, so local money/percent/offer words are
+   checked in every persona language (hard rules 8 and 9).
+10. **Meeting mode in 26 languages** (replaces "not wired" in decision 3). Task 2.3 added its own
+    `meeting/lines/{en,hi}.yaml` (commands, replies, disclosure). For the 24 languages without a meeting file,
+    `meeting/lines.load` builds the meeting lines from `i18n/lines/<lang>.yaml` (commands with 2.3's order and
+    must-end rules, `command_fillers` as fillers; replies English), and `meeting/disclosure.py` posts/speaks the
+    i18n disclosure. `all_lines()` = en, hi, then the other 24, so meeting commands work in every language.
+    `i18n/commands.match_localized_command` stays as the per-session-language matcher (English via 2.3's
+    English file only). B-015: the persona's `disclosure_text` (already in the Core.Api worker context) is now
+    parsed by the worker (`PersonaInfo.disclosure_text`, tolerant) and passed to meeting mode, where a tenant text
+    for the meeting language replaces the default disclosure (2.3's design).
+11. **Persona voices reach the voice pipeline.** Main's `PersonaInfo.voice` (a raw dict in 1.7) is the
+    `PersonaVoice` model (malformed -> defaults). `voice/pipeline.with_persona_voices` applies the persona's
+    per-language Piper voices per session, only when the model file is installed (else the default voice, so a
+    missing file never breaks speech). The pipeline still speaks en/hi only (`SUPPORTED_LANGUAGES`, task 1.7).
+12. **Sarvam (ADR 0036).** Bulbul TTS speaks 11 catalog languages (bn, en, gu, hi, kn, ml, mr, or, pa, ta, te;
+    tested to be a subset of the catalog) with local Piper fallback for the rest. With `TTS_PROVIDER=sarvam` the
+    persona `voices[lang]` is not yet passed as the Sarvam speaker (one `SARVAM_TTS_SPEAKER` per worker).
+
 ## Known gaps
-- `meeting/text.py::tokens` uses `\w`, which breaks Indic words; meeting replies (`PAUSED_REPLY`), the disclosure
-  and `LINK_LINE` are still English in `meeting/mode.py` / `speech_filter.py` (task 2.3 / later wiring).
+- `meeting/text.py::tokens` uses `\w`, which splits Indic words at vowel signs (both sides are split the same
+  way, so phrase matching works, but less strictly than `i18n/commands.script_tokens`).
+- Meeting replies (paused, recording stopped, closing, ...) and the non-will-confirm fixed lines are English in
+  the 24 languages other than en/hi.
+- Per-language Sarvam speaker from the persona voice is not wired.
 - Cloud TTS/STT providers for languages without local models are not chosen (paid service: needs a human).

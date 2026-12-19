@@ -105,6 +105,7 @@ def meeting_persona(meeting: MeetingAssignment, context: SessionContext) -> Meet
         tenant=context.tenant.name,
         product=context.app.name,
         language=context.persona.default_language,
+        disclosure_texts=dict(context.persona.disclosure_text),
     )
 
 

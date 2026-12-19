@@ -38,7 +38,13 @@ from demo_agent.session.recovery import IdleTracker
 from demo_agent.telemetry.metrics import worker_metrics
 from demo_agent.telemetry.turn_timing import TurnSpans
 from demo_agent.voice.livekit_voice import LiveKitVoice, VoiceListener
-from demo_agent.voice.pipeline import VoiceConfig, build_stt_engine, build_tts_engine, stt_language
+from demo_agent.voice.pipeline import (
+    VoiceConfig,
+    build_stt_engine,
+    build_tts_engine,
+    stt_language,
+    with_persona_voices,
+)
 from demo_agent.voice.stt.base import LocalSTT
 from demo_agent.voice.tts.base import LocalTTS
 from demo_agent.voice.turn_taking import Channel, turn_taking_for
@@ -157,7 +163,8 @@ def agent_starter(
         from livekit import rtc
 
         channel = _channel(setup.assignment.channel)
-        cfg = voice_config(settings, channel)
+        persona = setup.context.persona
+        cfg = with_persona_voices(voice_config(settings, channel), persona.voice, persona.default_language)
         token = setup.assignment.worker_token or ""
 
         async def voice(listener: VoiceListener) -> StartableVoice:

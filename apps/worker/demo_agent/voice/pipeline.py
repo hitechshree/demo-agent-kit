@@ -16,7 +16,7 @@ from typing import Literal, cast
 
 from livekit.agents import AgentSession, vad
 
-from demo_agent.i18n.voices import is_safe_voice_id
+from demo_agent.i18n.voices import PIPER, PersonaVoice, is_safe_voice_id
 from demo_agent.providers.llm import LlmProvider
 from demo_agent.voice.cascaded import DemoVoiceAgent, VoiceState, build_session, wire_session
 from demo_agent.voice.fillers import FillerCache
@@ -183,6 +183,25 @@ def piper_voice_file(cfg: VoiceConfig, lang: str) -> str:
     if not is_safe_voice_id(chosen):
         raise VoiceConfigError(f"invalid voice id for {lang!r}")
     return chosen if chosen.endswith(".onnx") else f"{chosen}.onnx"
+
+
+def with_persona_voices(cfg: VoiceConfig, voice: PersonaVoice, default_language: str = "en") -> VoiceConfig:
+    """The persona's per-language Piper voices (ADR 0039) for this session.
+
+    Only voices whose model file is installed are used, so a missing file falls back to the default voice
+    instead of failing the voice pipeline. Other TTS providers keep their configured default speaker.
+    """
+    if cfg.tts_provider != "piper" or voice.provider != PIPER:
+        return cfg
+    chosen: list[tuple[str, str]] = []
+    for lang in cfg.languages:
+        name = voice.voice_for(lang, default_language)
+        if name is None:
+            continue
+        file = name if name.endswith(".onnx") else f"{name}.onnx"
+        if file != PIPER_VOICES.get(lang) and (cfg.root / "piper" / file).is_file():
+            chosen.append((lang, name))
+    return replace(cfg, tts_voices=tuple(chosen))
 
 
 @dataclass(frozen=True)
