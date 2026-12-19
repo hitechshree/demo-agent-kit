@@ -34,8 +34,8 @@ internal sealed class KnowledgeSourceRequestValidator : AbstractValidator<Knowle
 }
 
 /// <summary>
-/// CRUD /v1/knowledge-sources, ingest and file upload (03-api.md 4.3). Reads: viewer; writes: editor. Search is task
-/// 1.8 (Ingestion service).
+/// CRUD /v1/knowledge-sources, ingest and file upload (03-api.md 4.3). Reads: viewer; writes: editor. Ingest and upload
+/// enqueue for the Ingestion service; search is <see cref="KnowledgeSearchEndpoint"/> (ADR 0017).
 /// </summary>
 internal static class KnowledgeSourceEndpoints
 {
@@ -48,6 +48,12 @@ internal static class KnowledgeSourceEndpoints
         [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         [".md"] = "text/markdown",
         [".txt"] = "text/plain",
+        // Scans and photos: read only when the Ingestion service runs with DOC_PARSER_PROVIDER=sarvam (ADR 0037).
+        [".png"] = "image/png",
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".tif"] = "image/tiff",
+        [".tiff"] = "image/tiff",
     };
 
     public static RouteGroupBuilder MapKnowledgeSources(this RouteGroupBuilder v1)
@@ -152,7 +158,7 @@ internal static class KnowledgeSourceEndpoints
         var extension = Path.GetExtension(file.FileName);
         if (!UploadTypes.TryGetValue(extension, out var contentType))
         {
-            throw ApiException.Validation("file", "Allowed types: pdf, docx, pptx, md, txt.");
+            throw ApiException.Validation("file", "Allowed types: pdf, docx, pptx, md, txt, png, jpg, tiff.");
         }
 
         if (file.Length > MaxUploadBytes)

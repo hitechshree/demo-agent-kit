@@ -65,7 +65,7 @@
     setTimeout(() => el.remove(), 350);
   }
 
-  function highlight(bbox, label, seconds) {
+  function highlight(bbox, label, seconds, fontPx) {
     const r = ensureRoot();
     const el = document.createElement('div');
     el.className = 'h';
@@ -75,6 +75,7 @@
       const pill = document.createElement('div');
       pill.className = 'l';
       pill.textContent = label;
+      if (fontPx) { pill.style.fontSize = fontPx + 'px'; pill.style.top = -(fontPx + 14) + 'px'; } // meetings: 12.6
       el.appendChild(pill);
     }
     r.appendChild(el);

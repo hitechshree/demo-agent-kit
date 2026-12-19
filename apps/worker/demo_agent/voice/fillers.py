@@ -10,10 +10,9 @@ import random
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 
-FILLER_TEXTS: dict[str, tuple[str, ...]] = {
-    "en": ("Sure,", "Okay,", "Let me check,"),
-    "hi": ("ज़रूर,", "ठीक है,", "एक पल,"),
-}
+from demo_agent.i18n.lines import filler_texts
+
+FILLER_TEXTS: dict[str, tuple[str, ...]] = filler_texts()  # per language, from i18n/lines/<lang>.yaml
 
 
 @dataclass

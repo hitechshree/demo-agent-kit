@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DemoAgent.PostProcessing.Meetings;
 using DemoAgent.PostProcessing.Sessions;
 using DemoAgent.PostProcessing.Transcripts;
 using DemoAgent.Shared.Security;
@@ -21,7 +22,7 @@ public static class BriefInputs
     public static Dictionary<string, string> Variables(BriefRequest request, string schemaJson)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return new Dictionary<string, string>(StringComparer.Ordinal)
+        var variables = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["fields_json"] = FieldsJson(request.Session.QualificationFields),
             ["visitor_json"] = VisitorJson(request.Session),
@@ -29,7 +30,34 @@ public static class BriefInputs
             ["transcript_text"] = request.Turns.Count == 0 ? "(no speech)" : TranscriptCleaner.ToText(request.Turns, MaxTranscriptChars),
             ["brief_schema_json"] = schemaJson,
         };
+        if (request.Meeting is { } meeting)
+        {
+            variables["meeting_json"] = MeetingJson(meeting);
+            variables["participants_json"] = ParticipantsJson(meeting.Participants);
+        }
+
+        return variables;
     }
+
+    /// <summary>Platform, outcome and time in the call (prompt v2).</summary>
+    public static string MeetingJson(MeetingSummary meeting)
+    {
+        ArgumentNullException.ThrowIfNull(meeting);
+        return new JsonObject
+        {
+            ["platform"] = meeting.Platform,
+            ["outcome"] = meeting.Outcome,
+            ["admitted"] = meeting.Admitted,
+            ["in_call_s"] = meeting.InCallSeconds,
+        }.ToJsonString();
+    }
+
+    /// <summary>Names, host flags, talk time and turns (prompt v2). No emails: the model does not need them.</summary>
+    public static string ParticipantsJson(IReadOnlyList<ParticipantSummary> participants) =>
+        new JsonArray([.. (participants ?? []).Select(p => (JsonNode)new JsonObject
+        {
+            ["name"] = p.Name, ["is_host"] = p.IsHost, ["talk_time_s"] = p.TalkTimeSeconds, ["turns"] = p.Turns,
+        })]).ToJsonString();
 
     public static string FieldsJson(IReadOnlyList<QualificationField> fields) =>
         new JsonArray([.. (fields ?? []).Select(f => (JsonNode)new JsonObject { ["key"] = f.Key, ["required"] = f.Required })]).ToJsonString();

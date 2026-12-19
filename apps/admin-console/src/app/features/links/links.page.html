@@ -1,0 +1,91 @@
+<h1 i18n>Links</h1>
+<da-problem-banner [problem]="problem()" />
+
+<div class="row">
+  <mat-form-field>
+    <mat-label i18n>Target app</mat-label>
+    <mat-select [value]="appId()" (valueChange)="chooseApp($event)" data-testid="link-app">
+      @for (a of appList(); track a.id) {
+        <mat-option [value]="a.id">{{ a.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label i18n>Expires in (days)</mat-label>
+    <input matInput type="number" min="1" max="90" name="days" [(ngModel)]="days" />
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label i18n>Max uses</mat-label>
+    <input matInput type="number" min="1" max="100" name="max_uses" [(ngModel)]="maxUses" />
+  </mat-form-field>
+</div>
+
+@if (auth.can('editor')) {
+  <section class="card">
+    <h2 i18n>Personal link</h2>
+    <form class="row" (ngSubmit)="create()" data-testid="link-form">
+      <mat-form-field><mat-label i18n>Name</mat-label><input matInput name="name" [(ngModel)]="name" data-testid="link-name" /></mat-form-field>
+      <mat-form-field><mat-label i18n>Email</mat-label><input matInput name="email" type="email" [(ngModel)]="email" /></mat-form-field>
+      <mat-form-field><mat-label i18n>Company</mat-label><input matInput name="company" [(ngModel)]="company" data-testid="link-company" /></mat-form-field>
+      <mat-form-field><mat-label i18n>Role</mat-label><input matInput name="role" [(ngModel)]="role" /></mat-form-field>
+      <mat-form-field><mat-label i18n>Reason contacted</mat-label><input matInput name="reason" [(ngModel)]="reason" /></mat-form-field>
+      <button mat-flat-button type="submit" [disabled]="busy() || appId() === null || !limitsValid()" data-testid="link-create" i18n>Create link</button>
+    </form>
+    @if (created(); as link) {
+      <div class="created" data-testid="created-link">
+        <p i18n>Copy this link now: it is shown only once.</p>
+        <code>{{ link.url }}</code>
+        <button mat-button type="button" (click)="copy(link.url)" data-testid="copy-link">{{ copied() ? 'Copied' : 'Copy link' }}</button>
+      </div>
+    }
+  </section>
+
+  <section class="card">
+    <h2 i18n>Bulk CSV</h2>
+    <p class="hint" i18n>Columns: name, email, company, role, reason_contacted (up to 1000 rows). You get the same CSV back with a URL per row.</p>
+    <div class="row">
+      <input type="file" accept=".csv,text/csv" (change)="pickFile($event)" aria-label="CSV file" data-testid="bulk-file" />
+      <button mat-flat-button type="button" (click)="bulk()" [disabled]="busy() || bulkFile() === null || appId() === null" data-testid="bulk-create" i18n>Create links</button>
+      <button mat-button type="button" (click)="downloadTemplate()" i18n>Download template</button>
+    </div>
+    @if (bulkDone(); as done) {
+      <p role="status" data-testid="bulk-done">{{ done }}</p>
+    }
+  </section>
+} @else {
+  <p class="hint" i18n>Links are managed by editors and admins.</p>
+}
+
+<h2 i18n>Links</h2>
+@if (loaded() && links().length === 0) {
+  <p class="empty" i18n>No links for this app yet.</p>
+} @else {
+  <table mat-table [dataSource]="links()" data-testid="links">
+    <ng-container matColumnDef="who">
+      <th mat-header-cell *matHeaderCellDef i18n>For</th>
+      <td mat-cell *matCellDef="let l">{{ label(l) }}</td>
+    </ng-container>
+    <ng-container matColumnDef="email">
+      <th mat-header-cell *matHeaderCellDef i18n>Email</th>
+      <td mat-cell *matCellDef="let l">{{ l.prefill.email }}</td>
+    </ng-container>
+    <ng-container matColumnDef="created">
+      <th mat-header-cell *matHeaderCellDef i18n>Created</th>
+      <td mat-cell *matCellDef="let l">{{ l.created_at | date: 'medium' }}</td>
+    </ng-container>
+    <ng-container matColumnDef="uses">
+      <th mat-header-cell *matHeaderCellDef i18n>Uses</th>
+      <td mat-cell *matCellDef="let l">{{ l.uses }} / {{ l.max_uses }}</td>
+    </ng-container>
+    <ng-container matColumnDef="expires">
+      <th mat-header-cell *matHeaderCellDef i18n>Expires</th>
+      <td mat-cell *matCellDef="let l">{{ l.expires_at | date: 'medium' }}</td>
+    </ng-container>
+    <ng-container matColumnDef="state">
+      <th mat-header-cell *matHeaderCellDef i18n>State</th>
+      <td mat-cell *matCellDef="let l"><mat-chip>{{ state(l) }}</mat-chip></td>
+    </ng-container>
+    <tr mat-header-row *matHeaderRowDef="columns"></tr>
+    <tr mat-row *matRowDef="let row; columns: columns"></tr>
+  </table>
+}

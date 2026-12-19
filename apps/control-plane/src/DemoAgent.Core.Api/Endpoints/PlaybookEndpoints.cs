@@ -14,7 +14,7 @@ internal sealed record PlaybookRequest(
     string Intent, string[] TriggerPhrases, JsonElement Steps, JsonElement? ParamsSchema, JsonElement SuccessCheck);
 
 internal sealed record PlaybookResponse(
-    Guid Id, Guid AppId, string Intent, string[] TriggerPhrases, JsonElement Steps, JsonElement? ParamsSchema,
+    Guid Id, Guid AppId, string? Key, string Intent, string[] TriggerPhrases, JsonElement Steps, JsonElement? ParamsSchema,
     JsonElement SuccessCheck, string Status, int Version, int Runs, int Successes, DateTimeOffset UpdatedAt);
 
 internal sealed class PlaybookRequestValidator : AbstractValidator<PlaybookRequest>
@@ -79,7 +79,7 @@ internal static class PlaybookSteps
         return null;
     }
 
-    private static bool ContainsBannedKey(JsonElement element) => element.ValueKind switch
+    internal static bool ContainsBannedKey(JsonElement element) => element.ValueKind switch
     {
         JsonValueKind.Object => element.EnumerateObject().Any(p =>
             BannedKeys.Contains(p.Name, StringComparer.OrdinalIgnoreCase) || ContainsBannedKey(p.Value)),
@@ -185,6 +185,7 @@ internal static class PlaybookEndpoints
         Id = current.Id,
         TenantId = current.TenantId,
         AppId = current.AppId,
+        Key = current.Key,
         Intent = r.Intent,
         TriggerPhrases = r.TriggerPhrases,
         IntentEmbedding = null,
@@ -199,6 +200,6 @@ internal static class PlaybookEndpoints
     };
 
     private static PlaybookResponse ToResponse(Playbook p) => new(
-        p.Id, p.AppId, p.Intent, p.TriggerPhrases, Json.El(p.Steps), Json.ElOrNull(p.ParamsSchema), Json.El(p.SuccessCheck),
+        p.Id, p.AppId, p.Key, p.Intent, p.TriggerPhrases, Json.El(p.Steps), Json.ElOrNull(p.ParamsSchema), Json.El(p.SuccessCheck),
         p.Status, p.Version, p.Runs, p.Successes, p.UpdatedAt);
 }

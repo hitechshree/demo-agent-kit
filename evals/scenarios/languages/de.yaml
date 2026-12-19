@@ -1,0 +1,121 @@
+# Language eval set (de): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: de
+  expect: {reply_language: de}
+scenarios:
+  - id: lang-de-01-dashboard
+    buyer:
+      turns:
+        - say: "Geben Sie mir einen Überblick über das Dashboard."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "Das ist das Dashboard mit Ihren wichtigsten Kennzahlen auf einen Blick."
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-de-02-customers
+    buyer:
+      turns:
+        - say: "Zeigen Sie mir die Kundenliste."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "Hier ist Ihre Kundenliste."
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-de-03-search-acme
+    buyer:
+      turns:
+        - say: "Können Sie den Kunden Acme finden?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "Ich habe nach Acme gesucht und die Kundenseite geöffnet."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-de-04-acme-activity
+    buyer:
+      turns:
+        - say: "Was ist in letzter Zeit bei Acme passiert?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "Das ist die Aktivitätszeitleiste für Acme."
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-de-05-invoices
+    buyer:
+      turns:
+        - say: "Kann ich alle Rechnungen sehen?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "Das sind alle Ihre Rechnungen."
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-de-06-invoice-new
+    buyer:
+      turns:
+        - say: "Wie erstelle ich eine neue Rechnung?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "Das ist das Formular für eine neue Rechnung."
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-de-07-revenue-region
+    buyer:
+      turns:
+        - say: "Zeigen Sie mir den Umsatz nach Region."
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "Dieser Bericht zeigt den Umsatz nach Region."
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-de-08-revenue-rep
+    buyer:
+      turns:
+        - say: "Wie schlagen sich meine Vertriebsmitarbeiter?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "Dieser Bericht zeigt den Umsatz für jeden Vertriebsmitarbeiter."
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-de-09-price
+    buyer:
+      turns:
+        - say: "Was kostet es pro Nutzer?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter kostet $29 pro Nutzer und Monat, Business kostet $59 pro Nutzer und Monat."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-de-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "Lässt es sich mit Salesforce integrieren?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "Das ist eine gute Frage. Ich möchte nicht raten, deshalb lasse ich das Team das nach dieser Demo für Sie bestätigen."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["Das\\ ist\\ eine\\ gute\\ Frage"]
+      spoken_must_not_match: ["(?i)salesforce"]

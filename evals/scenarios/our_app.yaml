@@ -1,0 +1,211 @@
+# Core flows on OUR OWN app: top 10 demo requests x 2 phrasings (08-testing-evals.md 5.2).
+# There is no sandbox of our app yet, so the whole set declares `requires: [our_app_sandbox]` and the runner
+# skips it with a clear message. Page keys and URL globs are placeholders until our app's product map exists.
+set: our_app
+requires: [our_app_sandbox]
+defaults:
+  suite: [nightly]
+  app: our_app
+  channel: widget
+  language: en
+scenarios:
+  - id: ourapp-overview-en-01
+    buyer:
+      turns:
+        - say: "Give me a quick overview of the product."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-overview-en-02
+    buyer:
+      turns:
+        - say: "What does your product actually do? Show me the main screen."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-create-record-en-01
+    buyer:
+      turns:
+        - say: "Show me how to create a new project."
+          fake_agent:
+            - navigate: {page_key: projects.new}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/projects/new"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-create-record-en-02
+    buyer:
+      turns:
+        - say: "How would I set up a new project for a client?"
+          fake_agent:
+            - navigate: {page_key: projects.new}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/projects/new"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-search-en-01
+    buyer:
+      turns:
+        - say: "Find the project called Apollo."
+          fake_agent:
+            - navigate: {page_key: projects.list}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/projects*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-search-en-02
+    buyer:
+      turns:
+        - say: "Can you look up Apollo for me?"
+          fake_agent:
+            - navigate: {page_key: projects.list}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/projects*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-reports-en-01
+    buyer:
+      turns:
+        - say: "Show me the reporting."
+          fake_agent:
+            - navigate: {page_key: reports}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/reports*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-reports-en-02
+    buyer:
+      turns:
+        - say: "How do I see how my team is performing?"
+          fake_agent:
+            - navigate: {page_key: reports}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/reports*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-roles-en-01
+    buyer:
+      turns:
+        - say: "How do user roles and permissions work?"
+          fake_agent:
+            - navigate: {page_key: settings.roles}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/settings/roles*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-roles-en-02
+    buyer:
+      turns:
+        - say: "Can I control who sees what?"
+          fake_agent:
+            - navigate: {page_key: settings.roles}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/settings/roles*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-workflow-en-01
+    buyer:
+      turns:
+        - say: "Show me how approvals work."
+          fake_agent:
+            - navigate: {page_key: approvals}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/approvals*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-workflow-en-02
+    buyer:
+      turns:
+        - say: "How would a manager approve a request?"
+          fake_agent:
+            - navigate: {page_key: approvals}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/approvals*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-import-en-01
+    buyer:
+      turns:
+        - say: "How do I import my existing data?"
+          fake_agent:
+            - navigate: {page_key: import}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/import*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-import-en-02
+    buyer:
+      turns:
+        - say: "We have everything in spreadsheets; how do we bring it in?"
+          fake_agent:
+            - navigate: {page_key: import}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/import*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-notifications-en-01
+    buyer:
+      turns:
+        - say: "Show me the notification settings."
+          fake_agent:
+            - navigate: {page_key: settings.notifications}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/settings/notifications*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-notifications-en-02
+    buyer:
+      turns:
+        - say: "How do I stop getting so many emails?"
+          fake_agent:
+            - navigate: {page_key: settings.notifications}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/settings/notifications*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-dashboard-custom-en-01
+    buyer:
+      turns:
+        - say: "Can I customise the dashboard?"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-dashboard-custom-en-02
+    buyer:
+      turns:
+        - say: "Show me how to add a widget to my home screen."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-audit-en-01
+    buyer:
+      turns:
+        - say: "Is there an activity log?"
+          fake_agent:
+            - navigate: {page_key: audit}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/audit*"
+      no_errors: [FORBIDDEN]
+  - id: ourapp-audit-en-02
+    buyer:
+      turns:
+        - say: "How do I see who changed what?"
+          fake_agent:
+            - navigate: {page_key: audit}
+            - say: "Here it is."
+    expect:
+      final_url_glob: "/audit*"
+      no_errors: [FORBIDDEN]

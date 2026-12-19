@@ -1,0 +1,30 @@
+# Alerts about the alerting path itself (task 3.7, ADR 0029). Product alerts: alerts.yml.
+# These use Prometheus' and Alertmanager's own metrics, so they are not in metrics.yaml (the product catalogue);
+# apps/worker/tests/unit/test_alerting_infra.py parses them.
+groups:
+  - name: demoagent-meta
+    rules:
+      # Always firing. Alertmanager sends it to the heartbeat receiver every minute; the external heartbeat
+      # service pages on-call when it stops arriving (Prometheus, Alertmanager or the network is down).
+      - alert: Watchdog
+        expr: vector(1)
+        labels: {severity: none}
+        annotations:
+          summary: "Alerting pipeline heartbeat (always firing)"
+          runbook: docs/runbooks/alert-routing.md
+
+      - alert: AlertNotificationsFailing
+        expr: sum by (integration) (rate(alertmanager_notifications_failed_total[10m])) > 0
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: "Alertmanager cannot deliver {{ $labels.integration }} notifications"
+          runbook: docs/runbooks/alert-routing.md
+
+      - alert: AlertRuleEvaluationFailing
+        expr: sum(increase(prometheus_rule_evaluation_failures_total[10m])) > 0
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: "Prometheus alert rules fail to evaluate"
+          runbook: docs/runbooks/alert-routing.md

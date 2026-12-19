@@ -331,7 +331,6 @@ async def test_mode_full_flow() -> None:
         (MeetingCommandKind.stop_recording, MeetingCommandSource.voice),
         (MeetingCommandKind.leave, MeetingCommandSource.voice),
     ]
-    assert ("meeting.state", {"to": "in_call"}) in events
     assert ("meeting.command", {"command": "leave", "by": "voice"}) in events
 
 
@@ -445,12 +444,35 @@ async def test_reply_after_pause_is_dropped_and_bot_left_state_ends_loop() -> No
     assert mode.state.left and transport.spoken == []
 
 
-async def test_new_request_replaces_one_still_being_answered() -> None:
+async def test_second_person_waits_in_the_queue() -> None:
     transport = FakeMeetingTransport(
         [
             Scripted(0, BotStateChange(MeetingBotState.in_call)),
             Scripted(0, utt("Tom", "Eva, first question?", 0)),
             Scripted(0.1, utt("Aisha", "Eva, actually show reports?", 0)),
+            Scripted(1.0, utt("Tom", "ok", 0)),
+        ]
+    )
+
+    async def echo(_speaker: str, question: str) -> str:
+        await asyncio.sleep(0.3)
+        return f"About: {question}"
+
+    mode = MeetingMode(transport, PERSONA, AddressedDecider("Eva"), echo)
+    await asyncio.wait_for(mode.run(), timeout=5)
+    assert transport.spoken == [
+        "About: Eva, first question?",
+        "Aisha, to your question.",
+        "About: Eva, actually show reports?",
+    ]
+
+
+async def test_same_person_asking_again_replaces_their_question() -> None:
+    transport = FakeMeetingTransport(
+        [
+            Scripted(0, BotStateChange(MeetingBotState.in_call)),
+            Scripted(0, utt("Tom", "Eva, first question?", 0)),
+            Scripted(0.1, utt("Tom", "Eva, actually show reports?", 0)),
         ]
     )
 

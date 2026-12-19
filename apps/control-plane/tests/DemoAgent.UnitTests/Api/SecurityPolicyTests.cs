@@ -12,7 +12,8 @@ public sealed class SecurityPolicyTests
 
     [Theory]
     [InlineData("https://app.acme.com/login", true)]
-    [InlineData("https://203.0.113.10/", true)]
+    [InlineData("https://1.1.1.1/", true)]
+    [InlineData("https://203.0.113.10/", false)] // documentation range (ADR 0017)
     [InlineData("http://app.acme.com/", false)]
     [InlineData("https://localhost/", false)]
     [InlineData("https://127.0.0.1/", false)]

@@ -35,6 +35,7 @@ EXAMPLE_MODELS: dict[str, type[BaseModel]] = {
     "session_event_batch": c.SessionEventBatch,
     "session_completed": c.SessionCompleted,
     "brief_ready": c.BriefReady,
+    "ingest_knowledge_source": c.IngestKnowledgeSource,
     "brief": c.Brief,
     "meeting_bot_state_changed": c.MeetingBotStateChanged,
     "meeting_command": c.MeetingCommand,

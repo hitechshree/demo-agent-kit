@@ -7,13 +7,13 @@ const SESSION_ID = '0193c6f2-0000-7000-8000-00000000b001';
 const T0 = Date.parse('2026-12-01T10:00:00Z');
 const at = (s: number) => new Date(T0 + s * 1000).toISOString();
 
-const page = (key: string, title: string) => ({
+const page = (key: string, title: string, key_elements: { role: string; name: string }[] = []) => ({
   page_key: key,
   url_pattern: `/${key.replaceAll('.', '/')}`,
   title,
   purpose: `${title} screen`,
   reach_steps: [],
-  key_elements: [],
+  key_elements,
   screenshot_ref: null,
 });
 
@@ -29,6 +29,14 @@ interface StoredMap {
   pages: unknown[];
   features: { page_keys: string[] }[];
   forbidden_rules: unknown[];
+}
+
+interface Rule {
+  id: string;
+  kind: string;
+  pattern: Record<string, unknown>;
+  reason: string;
+  enabled: boolean;
 }
 
 export const IDS = { APP_ID, SESSION_ID };
@@ -59,11 +67,16 @@ export class ApiFake {
       notes: 'initial',
       created_at: at(0),
       published_at: at(0),
-      pages: [page('home', 'Home'), page('reports.sales', 'Sales report')],
+      pages: [page('home', 'Home', [{ role: 'button', name: 'Delete account' }, { role: 'link', name: 'Reports' }]), page('reports.sales', 'Sales report')],
       features: [],
       forbidden_rules: [],
     },
   ];
+
+  /** App-level state the onboarding checklist is derived from. */
+  credentialsSet = false;
+  readonly rules: Rule[] = [];
+  readonly imports: unknown[] = [];
 
   private readonly session = {
     id: SESSION_ID,
@@ -123,6 +136,17 @@ export class ApiFake {
     if (method === 'GET' && path === `/sessions/${SESSION_ID}/events`) return this.ok(route, { items: this.events(), next_after: null });
     if (method === 'GET' && path === '/apps') return this.ok(route, [this.app()]);
     if (method === 'GET' && path === `/apps/${APP_ID}`) return this.ok(route, this.app());
+    if (method === 'GET' && path === `/apps/${APP_ID}/onboarding`) return this.ok(route, this.onboarding());
+    if (method === 'PUT' && path === `/apps/${APP_ID}/credentials`) {
+      this.credentialsSet = true;
+      return route.fulfill({ status: 204 });
+    }
+    if (method === 'POST' && path === `/apps/${APP_ID}/maps/import`) return this.importMap(route, body);
+    if (method === 'POST' && path === `/apps/${APP_ID}/forbidden-rules`) {
+      const rule = { ...(body as Omit<Rule, 'id' | 'enabled'>), id: `rule-${this.rules.length + 1}`, enabled: true };
+      this.rules.push(rule);
+      return this.ok(route, rule, undefined, 201);
+    }
     if (maps) return this.handleMaps(route, method, maps[2], maps[3], body, request.headers());
     if (method === 'GET' && path === '/personas') return this.ok(route, []);
     if (path.startsWith('/usage/')) return this.handleUsage(route, method, path, url.searchParams.get('month'), body);
@@ -144,17 +168,17 @@ export class ApiFake {
     }
     const n = Number(version);
     const existing = this.maps.find((m) => m.version === n);
-    if (method === 'GET') return existing ? this.ok(route, existing, `"etag-${n}"`) : this.problem(route, 404, 'not_found', 'Map version not found');
+    if (method === 'GET') return existing ? this.ok(route, this.withRules(existing), `"etag-${n}"`) : this.problem(route, 404, 'not_found', 'Map version not found');
     if (method === 'PUT') {
       const content = body as { notes: string | null; pages: unknown[]; features: { page_keys: string[] }[] };
       if (!existing && headers['if-none-match'] === '*') {
         const created: StoredMap = { ...content, id: `map-${n}`, app_id: APP_ID, version: n, status: 'draft', source: 'manual', created_at: at(n), published_at: null, forbidden_rules: [] };
         this.maps.push(created);
-        return this.ok(route, created, `"etag-${n}"`, 201);
+        return this.ok(route, this.withRules(created), `"etag-${n}"`, 201);
       }
       if (existing?.status === 'draft' && headers['if-match'] === `"etag-${n}"`) {
         Object.assign(existing, content);
-        return this.ok(route, existing, `"etag-${n}"`);
+        return this.ok(route, this.withRules(existing), `"etag-${n}"`);
       }
       return this.problem(route, 409, 'conflict', 'The map changed since it was read; reload and retry.');
     }
@@ -162,7 +186,7 @@ export class ApiFake {
       for (const m of this.maps) if (m.status === 'published') m.status = 'archived';
       existing.status = 'published';
       existing.published_at = at(999);
-      return this.ok(route, existing, `"etag-${n}-p"`);
+      return this.ok(route, this.withRules(existing), `"etag-${n}-p"`);
     }
     return this.problem(route, 409, 'conflict', 'Only a draft map can be published.');
   }
@@ -187,6 +211,44 @@ export class ApiFake {
       });
     }
     return this.problem(route, 400, 'validation_failed', 'Bad usage request');
+  private withRules(m: StoredMap): StoredMap {
+    return { ...m, forbidden_rules: [...this.rules] };
+  }
+
+  private onboarding() {
+    const published = this.maps.filter((m) => m.published_at !== null).map((m) => m.published_at ?? '').sort()[0] ?? null;
+    const step = (key: string, done: boolean, detail: string) => ({ key, done, done_at: done ? at(60) : null, detail });
+    const steps = [
+      step('app', true, 'Target app created.'),
+      step('credentials', this.credentialsSet, this.credentialsSet ? 'Demo account stored in the secret store.' : 'No demo account stored yet.'),
+      step('map', published !== null, published ? 'A product map is published.' : 'No product map published yet.'),
+      step('persona', true, '1 persona(s).'),
+      step('knowledge', false, '0 of 0 knowledge source(s) ready.'),
+      step('widget', false, 'No allowed widget origin and no widget session yet.'),
+    ];
+    return {
+      app_id: APP_ID, started_at: at(0), live_at: published, time_to_live_s: published ? 4 * 3600 : null, elapsed_s: 4 * 3600,
+      completed_steps: steps.filter((x) => x.done).length, total_steps: steps.length, steps,
+    };
+  }
+
+  private importMap(route: Route, body: unknown): Promise<void> {
+    const doc = body as { notes?: string | null; pages?: unknown[]; features?: { page_keys: string[] }[] };
+    if (!Array.isArray(doc.pages) || doc.pages.length === 0) {
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ type: 'https://errors.demoagent.dev/validation_failed', title: 'Map import is invalid', status: 400, detail: null, errors: { pages: ['At least one page is required.'] } }),
+      });
+    }
+    this.imports.push(body);
+    const version = Math.max(...this.maps.map((m) => m.version)) + 1;
+    const created: StoredMap = {
+      id: `map-${version}`, app_id: APP_ID, version, status: 'draft', source: 'import', notes: doc.notes ?? null,
+      created_at: at(version), published_at: null, pages: doc.pages, features: doc.features ?? [], forbidden_rules: [],
+    };
+    this.maps.push(created);
+    return this.ok(route, { map: this.withRules(created), report: { pages: doc.pages.length, features: created.features.length } }, `"etag-${version}"`, 201);
   }
 
   private app() {

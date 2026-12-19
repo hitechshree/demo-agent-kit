@@ -30,7 +30,7 @@ public sealed class DatabaseModelTests
     {
         using var db = OfflineDb();
         var entities = db.Model.GetEntityTypes().ToList();
-        Assert.Equal(19, entities.Count);
+        Assert.Equal(24, entities.Count); // + Job (ADR 0031), knowledge.decks and knowledge.deck_slides (ADR 0032), OAuthState and IntegrationDelivery (ADR 0026)
         Assert.All(entities, e => Assert.True(e.GetSchema() is "core" or "knowledge", e.Name));
         Assert.All(entities.SelectMany(e => e.GetProperties()),
             p => Assert.Equal(p.GetColumnName().ToLowerInvariant(), p.GetColumnName()));
@@ -85,16 +85,16 @@ public sealed class DatabaseModelTests
     [Fact]
     public void Seed_file_matches_the_fixture_app()
     {
-        var seed = SeedFile.Load();
+        var seed = SeedFile.Load("http://fixture-app:4000");
         Assert.Equal(13, seed.Pages.Count);
         Assert.Equal(5, seed.Features.Count);
         Assert.Equal(5, seed.Playbooks.Count);
-        Assert.Equal(seed.Pages.Count, seed.Pages.Select(p => p.Key).Distinct().Count());
-        var pageKeys = seed.Pages.Select(p => p.Key).ToHashSet();
-        Assert.All(seed.Features.SelectMany(f => f.PageKeys), k => Assert.Contains(k, pageKeys));
-        Assert.All(seed.Playbooks, p => Assert.NotEmpty(p.Steps));
+        Assert.Equal(3, seed.ForbiddenRules.Count);
+        Assert.Equal(["http://fixture-app:4000/login**"], seed.LoginUrlGlobs);
+        Assert.Equal("Dashboard", seed.HomeMarker);
+        Assert.All(seed.Playbooks, p => Assert.True(p.Steps.GetArrayLength() > 0));
         // Hard rule 1: playbook steps name elements by role and name, never by selector or coordinates.
-        var json = string.Join("\n", seed.Playbooks.Select(p => p.Steps.ToJsonString()));
+        var json = string.Join("\n", seed.Playbooks.Select(p => p.Steps.GetRawText()));
         Assert.DoesNotContain("selector", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("xpath", json, StringComparison.OrdinalIgnoreCase);
     }

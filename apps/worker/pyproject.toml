@@ -5,9 +5,11 @@ description = "AI Demo Agent worker: one container serves one demo session"
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "aio-pika==10.2.6",
+    "aiohttp==3.14.5",
     "cryptography==51.0.1",
     "httpx>=0.29.0",
     "jinja2>=3.1.6",
+    "jsonschema>=4.26.0",
     "livekit-agents==1.9.3",
     "livekit-api==2.0.1",
     "livekit-plugins-silero==1.9.3",
@@ -24,6 +26,7 @@ dependencies = [
     "pyyaml==6.0.5",
     "redis==8.2.1",
     "structlog>=26.1.0",
+    "websockets==17.4",
 ]
 
 [project.optional-dependencies]

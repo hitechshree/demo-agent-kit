@@ -131,6 +131,9 @@ public sealed class GatewayUnitTests
     [InlineData("/v1/sessions", 65536L)]
     [InlineData("/v1/sessions/", 65536L)]
     [InlineData("/v1/hooks/slack", 1048576L)]
+    [InlineData("/v1/meetings/bots", 65536L)]
+    [InlineData("/v1/meetings/bots/", 65536L)]
+    [InlineData("/v1/meetings/bots/123/leave", null)]
     [InlineData("/v1/apps", null)]
     public void Anonymous_entry_points_have_small_body_limits(string path, long? expected) =>
         Assert.Equal(expected, GatewayPaths.MaxBodyBytes(path));
@@ -192,6 +195,13 @@ public sealed class GatewayUnitTests
         var admin = RateLimitMiddleware.Select(Request("GET", "/v1/apps", user), options, hasher);
         Assert.Equal(("admin:t1:u1", 600, TimeSpan.FromMinutes(1)), (admin!.Key, admin.Limit, admin.Window));
 
+        var widgetJoin = Request("POST", "/v1/meetings/bots");
+        widgetJoin.Request.Headers["X-Widget-Key"] = "pk_test_x";
+        var join = RateLimitMiddleware.Select(widgetJoin, options, hasher);
+        Assert.Equal(("widget-meetings", 5, TimeSpan.FromDays(1)), (join!.Name, join.Limit, join.Window));
+        Assert.DoesNotContain("198.51.100.7", join.Key, StringComparison.Ordinal);
+        Assert.Equal("admin", RateLimitMiddleware.Select(Request("POST", "/v1/meetings/bots", user), options, hasher)!.Name);
+
         Assert.Null(RateLimitMiddleware.Select(Request("GET", "/v1/apps"), options, hasher));
         Assert.Null(RateLimitMiddleware.Select(Request("GET", "/stage/index.html"), options, hasher));
     }
@@ -223,6 +233,10 @@ public sealed class GatewayUnitTests
         Assert.Equal(GatewayRoutes.SignedInPolicy, routes["api"].AuthorizationPolicy);
         Assert.Equal(GatewayRoutes.SignedInPolicy, routes["meetings"].AuthorizationPolicy);
         Assert.Equal(GatewayRoutes.Anonymous, routes["sessions-create"].AuthorizationPolicy);
+        Assert.Equal(GatewayRoutes.Anonymous, routes["meetings-widget-join"].AuthorizationPolicy);
+        Assert.Equal("X-Widget-Key", routes["meetings-widget-join"].Match.Headers!.Single().Name);
+        Assert.Equal(GatewayRoutes.MeetingsCluster, routes["hooks-slack-commands"].ClusterId);
+        Assert.Equal(GatewayRoutes.Anonymous, routes["hooks-slack-commands"].AuthorizationPolicy);
         Assert.Equal(["POST"], routes["sessions-create"].Match.Methods);
         Assert.True(routes["sessions-create"].Order < routes["api"].Order);
         var clusters = GatewayRoutes.Clusters(new GatewayOptions { StageUrl = "http://s" }).ToDictionary(c => c.ClusterId);

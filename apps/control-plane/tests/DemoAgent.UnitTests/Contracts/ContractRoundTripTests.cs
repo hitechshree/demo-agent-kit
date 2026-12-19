@@ -19,6 +19,7 @@ public sealed class ContractRoundTripTests
         { "session_event_batch", typeof(SessionEventBatch) },
         { "session_completed", typeof(SessionCompleted) },
         { "brief_ready", typeof(BriefReady) },
+        { "ingest_knowledge_source", typeof(IngestKnowledgeSource) },
         { "brief", typeof(Brief) },
         { "meeting_bot_state_changed", typeof(MeetingBotStateChanged) },
         { "meeting_command", typeof(MeetingCommand) },

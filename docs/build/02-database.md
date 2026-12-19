@@ -102,6 +102,8 @@ CREATE TABLE core.product_maps (
   UNIQUE (app_id, version)
 );
 CREATE UNIQUE INDEX one_published_map_per_app ON core.product_maps(app_id) WHERE status = 'published';
+-- Migration 0003 (ADR 0021): product_maps + app_summary text, login_url_globs text[] NOT NULL DEFAULT '{}',
+--   home_marker text, sample_data jsonb NOT NULL DEFAULT '{}'; playbooks + key text (unique per app when set).
 
 CREATE TABLE core.map_pages (
   id uuid PRIMARY KEY,

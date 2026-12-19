@@ -68,7 +68,7 @@ internal static partial class SessionCreateEndpoint
 
     private static async Task<IResult> CreateAsync(CreateSessionRequest body, HttpContext http, DemoAgentDb db,
         TenantContext tenant, WidgetKeyResolver widgetKeys, OpsDataSource ops, IWorkerAssigner workers, IpHasher ipHasher,
-        ConcurrencyLimits limits, UsageQuota quota,
+        ConcurrencyLimits limits, UsageQuota quota, CaptchaPolicy captcha,
         ILoggerFactory loggers, CancellationToken ct)
     {
         var caller = body.Channel == "widget"
@@ -90,6 +90,11 @@ internal static partial class SessionCreateEndpoint
             ?? throw NotReady("The tenant has no persona.");
         var tenantRow = await db.Tenants.AsNoTracking().SingleAsync(t => t.Id == caller.TenantId, ct).ConfigureAwait(false);
         await quota.EnsureCanStartAsync(db, tenantRow, ct).ConfigureAwait(false);
+        if (body.Channel == "widget")
+        {
+            await CheckCaptchaAsync(http, db, ipHasher.Hash(http.Connection.RemoteIpAddress), captcha, ct).ConfigureAwait(false);
+        }
+
         var language = body.Language ?? persona.DefaultLanguage;
         var session = await RecordRequestAsync(http, db, caller, body, app, map, persona, tenantRow, language, ipHasher, limits, ct)
             .ConfigureAwait(false);
@@ -251,6 +256,30 @@ internal static partial class SessionCreateEndpoint
         if (mine is not null && await mine.CountAsync(ct).ConfigureAwait(false) >= limits.PerVisitor)
         {
             throw TooMany("This visitor already has the maximum number of demos open.", 60);
+        }
+    }
+
+    /// <summary>
+    /// Widget CAPTCHA (ADR 0028): the tenant's widget sessions from this address hash in the last hour (RLS scopes the
+    /// count to the tenant). Without an address hash (no IP_HASH_KEY) there is nothing to count and the rule is skipped.
+    /// Answered as 429 so the widget page can read it through the Gateway's CORS rules (only 2xx and 429 are readable).
+    /// </summary>
+    private static async Task CheckCaptchaAsync(HttpContext http, DemoAgentDb db, string? clientIpHash, CaptchaPolicy captcha,
+        CancellationToken ct)
+    {
+        if (!captcha.Enabled || clientIpHash is null)
+        {
+            return;
+        }
+
+        var since = captcha.WindowStart();
+        var recent = await db.Sessions.CountAsync(s => s.Channel == "widget" && s.ClientIpHash == clientIpHash && s.RequestedAt > since, ct)
+            .ConfigureAwait(false);
+        var token = http.Request.Headers[CaptchaPolicy.TokenHeader].ToString();
+        if (!await captcha.PassesAsync(recent, token, ct).ConfigureAwait(false))
+        {
+            throw new ApiException(ErrorCodes.CaptchaRequired, StatusCodes.Status429TooManyRequests, "CAPTCHA required",
+                "Several demos were started from this network in the last hour; complete the challenge to continue.");
         }
     }
 

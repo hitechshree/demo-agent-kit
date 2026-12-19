@@ -22,7 +22,7 @@ had `core.usage_monthly` (with `alert_80_sent_at` / `alert_100_sent_at`), `tenan
    session's cost. Shared by Core.Api and PostProcessing in `DemoAgent.Shared.Metering.UsageMath`.
 3. **Plans.** `PLAN_MINUTES_ALLOWANCE` (`plan=minutes`, both services) overrides the built-in starter 300,
    growth 1500, enterprise 10000, internal 1000. `tenants.monthly_minutes_allowance` becomes nullable: NULL = the
-   plan's value, a number = the tenant's own allowance (ops-only, like the plan). Migration `0005_usage` drops the old
+   plan's value, a number = the tenant's own allowance (ops-only, like the plan). Migration `0010_usage` drops the old
    default 1000 and turns rows still holding exactly 1000 into NULL.
 4. **Alerts.** After metering, PostProcessing compares the month with the allowance. Each threshold is claimed with
    `UPDATE ... SET alert_N_sent_at = now() WHERE alert_N_sent_at IS NULL` before the email goes out, so it is sent at
@@ -38,15 +38,26 @@ had `core.usage_monthly` (with `alert_80_sent_at` / `alert_100_sent_at`), `tenan
    prefixed with `'`). `PUT /v1/usage/settings {"hard_stop": bool}` is owner only and audit-logged
    (`usage.hard_stop_changed`); the migration grants the app role `UPDATE (hard_stop_at_allowance)` on `core.tenants`.
 6. **Hard stop.** `UsageQuota.EnsureCanStartAsync` (Core.Api) answers 402 `quota_exceeded` when the hard stop is on and
-   minutes used >= allowance; `POST /v1/sessions` (widget and link) calls it. Sessions already running are not cut off.
+   minutes used >= allowance; `POST /v1/sessions` (widget and link) calls it. The Meetings service applies the same rule
+   before it inserts a meeting session (`POST /v1/meetings/bots`, the widget's "join my meeting", calendar and Slack
+   entry points all go through `MeetingBotService.CreateAsync`), reading `core.tenants` and `core.usage_monthly` under
+   RLS with `PlanAllowances` (so Meetings also reads `PLAN_MINUTES_ALLOWANCE`). Sessions already running, and meeting
+   bots already scheduled, are not cut off.
 7. **Console banner.** `da-usage-banner` in the shell reads `/v1/usage/current` once per load: nothing below 80 %,
    a status banner from 80 %, an alert banner at 100 % saying whether new demos are blocked. It hides on errors.
-8. **Console usage page.** `/usage` ("Usage & billing", in the sidebar until the Settings screen of 06-frontend.md
-   exists): month, plan, minutes against the allowance (progress bar), sessions, provider cost and the alert times
+8. **Console usage page.** `/usage` ("Usage & billing", its own sidebar item for viewer+, placed before the admin-only
+   Settings because viewers may read usage too): month, plan, minutes against the allowance (progress bar), sessions, provider cost and the alert times
    (viewer+); the hard-stop switch (enabled for owners only, reverted on an API error); a month picker with
    "Download CSV" (admin+) that fetches `/v1/usage/export` with the bearer token and saves the blob. The UI gating is
    convenience only; Core.Api enforces the roles. The banner is read once per console load, so it reflects a changed
    hard stop after the next reload.
+
+9. **Shared row with document parsing.** `core.usage_monthly` also carries `doc_parse_pages` (Sarvam page cap, ADR 0037,
+   migration 0007). Both writers upsert the same `(tenant_id, month)` row and each only adds to its own columns, so they
+   never overwrite each other; demo minutes and parsed pages are separate meters (the page cap is not part of the plan
+   allowance). `RedisVisitorDailyQuota` (task 2.5, widget "join my meeting" per visitor) is a rate limit, unrelated.
+10. **Tenant settings.** `GET/PUT /v1/settings/tenant` (ADR 0033) report `monthly_minutes_allowance` as the effective
+   allowance (the tenant's own, else its plan's), so it stays a number.
 
 ## Assumptions
 - Plan minutes (starter 300, growth 1500, enterprise 10000, internal 1000) until billing defines them.
@@ -57,7 +68,7 @@ had `core.usage_monthly` (with `alert_80_sent_at` / `alert_100_sent_at`), `tenan
 - Usage over the allowance without the hard stop is allowed and shows in the export; there is no overage pricing.
 
 ## Consequences
-- Admin-started sessions do not exist in Core.Api yet; the meetings service (task 2.1, own service) must apply the same
-  rule before it inserts a meeting session (`UsageMath.IsExhausted` + `PlanAllowances`, or a Core.Api call).
-- Migration numbering: `0005_usage` is expected to be renumbered when merged after other migrations.
+- Migration numbering: renumbered to SQL `0010_usage` and EF `20261217000000_Usage` when merged after 0009_integrations.
+- The retention job (ADR 0028) deletes sessions past `data_retention_days`; `core.usage_monthly` keeps the totals, but a
+  CSV export of a month older than the retention window lists only the sessions still stored.
 - Metrics: `usage_meterings_total{outcome}`, `usage_metered_minutes_total`, `usage_alerts_total{level,outcome}`.
