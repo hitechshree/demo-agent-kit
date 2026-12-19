@@ -211,6 +211,8 @@ export class ApiFake {
       });
     }
     return this.problem(route, 400, 'validation_failed', 'Bad usage request');
+  }
+
   private withRules(m: StoredMap): StoredMap {
     return { ...m, forbidden_rules: [...this.rules] };
   }
