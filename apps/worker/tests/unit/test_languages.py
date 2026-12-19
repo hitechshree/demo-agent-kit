@@ -41,7 +41,30 @@ NAME = "Ava"
 # ------------------------------------------------------------------------------------------------ catalog
 def test_catalog_has_26_unique_languages_including_the_scheduled_indian_ones() -> None:
     assert len(CODES) == 26 == len(set(CODES))
-    indian = "as bn brx doi gu hi kn ks kok mai ml mni mr ne or pa sa sat sd ta te ur".split()
+    indian = [
+        "as",
+        "bn",
+        "brx",
+        "doi",
+        "gu",
+        "hi",
+        "kn",
+        "ks",
+        "kok",
+        "mai",
+        "ml",
+        "mni",
+        "mr",
+        "ne",
+        "or",
+        "pa",
+        "sa",
+        "sat",
+        "sd",
+        "ta",
+        "te",
+        "ur",
+    ]
     assert set(indian) <= set(CODES)
     assert {"en", "ar", "de", "es"} <= set(CODES)
 
@@ -95,9 +118,9 @@ def test_english_lines_match_the_existing_english_strings() -> None:
         assert en.chat_disclosure(name=NAME, tenant="T", product="P", recorded=recorded) == disclosure_text(
             NAME, "T", "P", recorded
         )
-        assert en.spoken_disclosure(name=NAME, tenant="T", product="P", recorded=recorded) == spoken_disclosure(
-            NAME, "T", recorded
-        )
+        assert en.spoken_disclosure(
+            name=NAME, tenant="T", product="P", recorded=recorded
+        ) == spoken_disclosure(NAME, "T", recorded)
     assert fillers.FILLER_TEXTS["en"] == ("Sure,", "Okay,", "Let me check,")
     assert fillers.FILLER_TEXTS["hi"] == ("ज़रूर,", "ठीक है,", "एक पल,")
     assert set(filler_texts()) == set(CODES)
@@ -171,28 +194,28 @@ def test_will_confirm_detection_per_language(code: str) -> None:
 
 
 def test_native_digits_and_symbols_are_checked_against_chunks() -> None:
-    assert ascii_digits("₹५०० ٥٠٪") == "₹500 50٪"
+    assert ascii_digits("₹५०० \u0665\u0660٪") == "₹500 50٪"
     sf = speech_filter_for("hi", ["hi"])
     sf.new_turn((SUPPORTED_CHUNK,))
     assert not sf.apply("Starter ₹५०० प्रति माह है।").filtered
     sf.new_turn(())
     assert sf.apply("Starter ₹५०० प्रति माह है।").text == load_lines("hi").will_confirm
     check = LocalizedClaimCheck.for_languages(["ar", "zz"])
-    assert check("خصم ٥٠٪", []) == "unsupported_price"
-    assert check("نسبة ٥٠٪", ["50% off"]) is None
+    assert check("خصم \u0665\u0660٪", []) == "unsupported_price"
+    assert check("نسبة \u0665\u0660٪", ["50% off"]) is None
     assert check("Acme hat 3 Rechnungen", []) is None
 
 
 def test_has_word_rules() -> None:
     assert has_word("10 euro", "euro") and not has_word("europa 10", "euro")
     assert has_word("५०० रुपये में", "रुपये") and not has_word("सोरुपये", "रुपये")
-    assert has_word("٥٠٪", "٪")
+    assert has_word("\u0665\u0660٪", "٪")
 
 
 def test_speech_filter_splits_on_other_scripts_full_stops_and_switches_line() -> None:
     sf = SpeechFilter("x")
-    sentences, rest = sf.split_sentences("یہ ہے۔ دوسرا؟ ᱱᱚᱶᱟ᱾ ꯃꯁꯤ꯫ rest")
-    assert sentences == ["یہ ہے۔", "دوسرا؟", "ᱱᱚᱶᱟ᱾", "ꯃꯁꯤ꯫"] and rest == "rest"
+    sentences, rest = sf.split_sentences("یہ ہے\u06d4 دوسرا؟ ᱱᱚᱶᱟ᱾ ꯃꯁꯤ꯫ rest")
+    assert sentences == ["یہ ہے\u06d4", "دوسرا؟", "ᱱᱚᱶᱟ᱾", "ꯃꯁꯤ꯫"] and rest == "rest"
     sf.set_will_confirm_line("NEW")
     sf.new_turn(())
     assert sf.apply("It costs $49 per seat.").text == "NEW"
@@ -201,8 +224,12 @@ def test_speech_filter_splits_on_other_scripts_full_stops_and_switches_line() ->
 # ------------------------------------------------------------------------------------------------ voices
 def test_persona_voice_per_language_resolution() -> None:
     voice = PersonaVoice.model_validate(
-        {"provider": "piper", "voice_id": "en_US-amy-medium", "voices": {"hi-IN": "hi_IN-rohan-medium",
-         "ta": "../../etc/passwd", "bn": " "}, "extra": 1}  # fmt: skip
+        {
+            "provider": "piper",
+            "voice_id": "en_US-amy-medium",
+            "voices": {"hi-IN": "hi_IN-rohan-medium", "ta": "../../etc/passwd", "bn": " "},
+            "extra": 1,
+        }
     )
     assert voice.voices == {"hi": "hi_IN-rohan-medium"}
     assert voice.voice_for("hi") == "hi_IN-rohan-medium"
@@ -212,7 +239,11 @@ def test_persona_voice_per_language_resolution() -> None:
     assert voice.voices_for(("en", "hi", "ta")) == {"en": "en_US-amy-medium", "hi": "hi_IN-rohan-medium"}
     cloud = PersonaVoice(provider="vendor", voice_id="../x")
     assert cloud.voice_id is None and cloud.voice_for("de") is None
-    assert is_safe_voice_id("en-IN-NeerjaNeural") and not is_safe_voice_id("a/b") and not is_safe_voice_id("a..b")
+    assert (
+        is_safe_voice_id("en-IN-NeerjaNeural")
+        and not is_safe_voice_id("a/b")
+        and not is_safe_voice_id("a..b")
+    )
 
 
 def test_session_context_persona_carries_the_voice() -> None:
@@ -243,5 +274,9 @@ def test_system_prompt_uses_the_reply_language_will_confirm_line() -> None:
 
 def test_admin_console_language_list_matches_the_catalog() -> None:
     ts = Path(__file__).resolve().parents[3] / "admin-console/src/app/features/personas/languages.ts"
-    rows = re.findall(r"\{ code: '([a-z]+)', name: '([^']+)', localVoice: (?:'([^']+)'|null) \}", ts.read_text("utf-8"))
-    assert [(c, n, v or None) for c, n, v in rows] == [(lang.code, lang.name, lang.piper_voice) for lang in langs.LANGUAGES]
+    rows = re.findall(
+        r"\{ code: '([a-z]+)', name: '([^']+)', localVoice: (?:'([^']+)'|null) \}", ts.read_text("utf-8")
+    )
+    assert [(c, n, v or None) for c, n, v in rows] == [
+        (lang.code, lang.name, lang.piper_voice) for lang in langs.LANGUAGES
+    ]

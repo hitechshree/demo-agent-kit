@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from demo_agent.agent.speech_filter import SpeechFilter, ascii_digits, normalize_number
 from demo_agent.i18n.languages import get
-from demo_agent.i18n.lines import load_lines, lines_for
+from demo_agent.i18n.lines import lines_for, load_lines
 
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 REASON = "unsupported_price"
@@ -87,7 +87,7 @@ class LocalizedClaimCheck:
 
 
 def speech_filter_for(language: str, languages: Sequence[str], *, channel: str = "widget") -> SpeechFilter:
-    """Speech filter speaking the will-confirm line in `language`, checking claims in all session languages."""
+    """Speech filter speaking the will-confirm line in `language`; claims checked in all session languages."""
     return SpeechFilter(
         lines_for(language).will_confirm,
         channel=channel,

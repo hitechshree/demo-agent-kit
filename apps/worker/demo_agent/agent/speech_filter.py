@@ -223,7 +223,9 @@ _SPACES = re.compile(r"\s+")
 _LETTER = re.compile(r"[^\W\d_]")
 # Sentence ends that need no following space: danda/double danda (Indic), Urdu full stop, Arabic question
 # mark, Ol Chiki and Meetei Mayek full stops (task 3.4 languages).
-_HARD_TERMINATORS = "।॥۔؟᱾꯫"
+_HARD_TERMINATORS = (
+    "\u0964\u0965\u06d4\u061f\u1c7e\uabeb"  # danda, double danda, Urdu/Arabic, Ol Chiki, Meetei
+)
 _TERMINATORS = ".!?" + _HARD_TERMINATORS
 
 # --- sentence splitting ------------------------------------------------------------------------------------
@@ -411,7 +413,7 @@ _CLAIM_BUILDERS = (_price_claim, _compliance_claim, _limit_claim, _sla_claim, _i
 
 
 def ascii_digits(text: str) -> str:
-    """Native decimal digits (Devanagari ५, Arabic-Indic ٥, ...) as ASCII, so `₹५००` matches `500` in a chunk."""
+    """Native decimal digits (Devanagari, Arabic-Indic, ...) as ASCII so they match the digits in a chunk."""
     return "".join(str(unicodedata.decimal(ch)) if ch.isdecimal() and not ch.isascii() else ch for ch in text)
 
 
@@ -566,8 +568,8 @@ class SpeechFilter:
 
         A sentence ends at `.`, `!` or `?` (plus closing quotes/brackets) followed by whitespace, or at
         a danda or another script's full stop (`_HARD_TERMINATORS`). A dot inside a number (`2.5`) or after a
-        known abbreviation (`e.g.`) does not end a sentence; a terminator at the very end of the buffer waits for
-        more text (`2.` of `2.5`).
+        known abbreviation (`e.g.`) does not end a sentence; a terminator at the very end of the buffer waits
+        for more text (`2.` of `2.5`).
         """
         sentences: list[str] = []
         start = 0

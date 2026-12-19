@@ -35,7 +35,7 @@ class PersonaVoice(BaseModel):
     @field_validator("voices")
     @classmethod
     def _voices(cls, value: dict[str, str]) -> dict[str, str]:
-        """Keys as base language codes; unsafe or empty ids are dropped (the default voice is used instead)."""
+        """Keys as base language codes; unsafe or empty ids are dropped (the default voice is used)."""
         return {
             base_language(lang): voice.strip()
             for lang, voice in value.items()

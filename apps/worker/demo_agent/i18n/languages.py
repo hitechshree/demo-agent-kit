@@ -1,7 +1,7 @@
 """The 26 supported languages (ADR 0039).
 
 No list of 26 exists in the build docs, so the set is: English, the 22 scheduled languages of India (Hindi
-included) and Arabic, German and Spanish (the foreign languages already in the eval plan, 08-testing-evals.md).
+included) and Arabic, German and Spanish (foreign languages already in the eval plan, 08-testing-evals.md).
 
 `whisper_stt`: faster-whisper can transcribe it (local STT). `piper_voice`: default local Piper voice, or None
 when no local voice exists (a cloud TTS provider and a persona voice are then needed for speech; text chat
