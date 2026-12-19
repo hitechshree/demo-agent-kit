@@ -44,6 +44,7 @@ export const routes: Routes = [
         title: 'Personas',
         loadComponent: () => import('./features/personas/personas.page').then((m) => m.PersonasPage),
       },
+      { path: 'usage', title: 'Usage & billing', loadComponent: () => import('./features/usage/usage.page').then((m) => m.UsagePage) },
     ],
   },
   { path: '**', redirectTo: '' },

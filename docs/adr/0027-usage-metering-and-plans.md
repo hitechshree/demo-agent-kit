@@ -41,6 +41,12 @@ had `core.usage_monthly` (with `alert_80_sent_at` / `alert_100_sent_at`), `tenan
    minutes used >= allowance; `POST /v1/sessions` (widget and link) calls it. Sessions already running are not cut off.
 7. **Console banner.** `da-usage-banner` in the shell reads `/v1/usage/current` once per load: nothing below 80 %,
    a status banner from 80 %, an alert banner at 100 % saying whether new demos are blocked. It hides on errors.
+8. **Console usage page.** `/usage` ("Usage & billing", in the sidebar until the Settings screen of 06-frontend.md
+   exists): month, plan, minutes against the allowance (progress bar), sessions, provider cost and the alert times
+   (viewer+); the hard-stop switch (enabled for owners only, reverted on an API error); a month picker with
+   "Download CSV" (admin+) that fetches `/v1/usage/export` with the bearer token and saves the blob. The UI gating is
+   convenience only; Core.Api enforces the roles. The banner is read once per console load, so it reflects a changed
+   hard stop after the next reload.
 
 ## Assumptions
 - Plan minutes (starter 300, growth 1500, enterprise 10000, internal 1000) until billing defines them.

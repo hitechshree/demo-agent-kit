@@ -34,6 +34,20 @@ interface StoredMap {
 export const IDS = { APP_ID, SESSION_ID };
 
 export class ApiFake {
+  /** GET /v1/usage/current; tests may replace it. `hard_stop` follows PUT /v1/usage/settings. */
+  usage = {
+    month: '2026-12',
+    plan: 'starter',
+    minutes_used: 250,
+    allowance: 300,
+    pct: 83,
+    alert_level: 'warning',
+    hard_stop: false,
+    blocked: false,
+    sessions: 9,
+    cost_usd: 1.5,
+    alert_80_sent_at: at(3600),
+  };
   readonly calls: { method: string; path: string; authorization: string | null; headers: Record<string, string>; body: unknown }[] = [];
   readonly maps: StoredMap[] = [
     {
@@ -111,6 +125,7 @@ export class ApiFake {
     if (method === 'GET' && path === `/apps/${APP_ID}`) return this.ok(route, this.app());
     if (maps) return this.handleMaps(route, method, maps[2], maps[3], body, request.headers());
     if (method === 'GET' && path === '/personas') return this.ok(route, []);
+    if (path.startsWith('/usage/')) return this.handleUsage(route, method, path, url.searchParams.get('month'), body);
     if (method === 'GET' && path === '/knowledge-sources') return this.ok(route, []);
     return this.problem(route, 404, 'not_found', 'Not found');
   }
@@ -150,6 +165,28 @@ export class ApiFake {
       return this.ok(route, existing, `"etag-${n}-p"`);
     }
     return this.problem(route, 409, 'conflict', 'Only a draft map can be published.');
+  }
+
+  private handleUsage(route: Route, method: string, path: string, month: string | null, body: unknown): Promise<void> {
+    if (method === 'GET' && path === '/usage/current') return this.ok(route, this.usage);
+    if (method === 'PUT' && path === '/usage/settings') {
+      const hardStop = (body as { hard_stop?: unknown } | null)?.hard_stop;
+      if (typeof hardStop !== 'boolean') return this.problem(route, 400, 'validation_failed', 'hard_stop is required');
+      this.usage = { ...this.usage, hard_stop: hardStop };
+      return this.ok(route, this.usage);
+    }
+    if (method === 'GET' && path === '/usage/export' && month && /^\d{4}-\d{2}$/.test(month)) {
+      const csv =
+        'month,session_id,app_id,app_name,channel,status,end_reason,started_at,ended_at,duration_s,billed_minutes,cost_usd\r\n' +
+        `${month},${SESSION_ID},${APP_ID},Fixture CRM,widget,completed,visitor_left,${at(0)},${at(300)},300,5,0.1200\r\n`;
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/csv; charset=utf-8',
+        headers: { 'Content-Disposition': `attachment; filename=usage-${month}.csv` },
+        body: csv,
+      });
+    }
+    return this.problem(route, 400, 'validation_failed', 'Bad usage request');
   }
 
   private app() {

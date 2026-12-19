@@ -5,21 +5,32 @@ import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
+import { UsageBanner } from '../features/usage/usage-banner';
 
-/** Screens built in v0, in the sidebar order of 06-frontend.md 3.1. */
+/** Screens built so far, in the sidebar order of 06-frontend.md 3.1 (Usage & billing sits under Settings there). */
 export const NAV = [
   { path: '/live', label: 'Live' },
   { path: '/sessions', label: 'Sessions' },
   { path: '/apps', label: 'Apps' },
   { path: '/knowledge', label: 'Knowledge' },
   { path: '/personas', label: 'Personas' },
+  { path: '/usage', label: 'Usage & billing' },
 ] as const;
 
 /** Signed-in layout: left sidebar, toolbar with the user and role, routed content. */
 @Component({
   selector: 'da-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, MatListModule, MatSidenavModule, MatToolbarModule, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [
+    MatButtonModule,
+    MatListModule,
+    MatSidenavModule,
+    MatToolbarModule,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    UsageBanner,
+  ],
   template: `
     <mat-sidenav-container class="container">
       <mat-sidenav mode="side" opened class="nav">
@@ -38,7 +49,7 @@ export const NAV = [
           <span data-testid="user">{{ who() }}</span>
           <button mat-button (click)="auth.logout()" i18n>Sign out</button>
         </mat-toolbar>
-        <main class="content"><router-outlet /></main>
+        <main class="content"><da-usage-banner /><router-outlet /></main>
       </mat-sidenav-content>
     </mat-sidenav-container>
   `,
