@@ -2,6 +2,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DemoAgent.Meetings.Data;
 
+/// <summary>A tenant's minutes allowance inputs for the hard stop (ADR 0027); columns are snake_case (naming convention).</summary>
+public sealed record TenantQuota(string Plan, int? OwnAllowance, bool HardStop, decimal MinutesUsed);
+
 /// <summary>What the Meetings service needs from core tables, read and written under RLS (tenant from the token).</summary>
 public sealed record CoreRecords(MeetingsDb Db)
 {
@@ -30,6 +33,15 @@ public sealed record CoreRecords(MeetingsDb Db)
     public Task<bool> MeetingRecordingEnabledAsync(Guid tenantId, CancellationToken ct) =>
         Db.Database.SqlQuery<bool>($"SELECT meeting_recording_enabled AS \"Value\" FROM core.tenants WHERE id = {tenantId}")
             .SingleAsync(ct);
+
+    /// <summary>The tenant's plan, own allowance, hard stop and the minutes metered in <paramref name="month"/> (ADR 0027).</summary>
+    public Task<TenantQuota> QuotaAsync(Guid tenantId, DateOnly month, CancellationToken ct) =>
+        Db.Database.SqlQuery<TenantQuota>($"""
+            SELECT t.plan AS plan, t.monthly_minutes_allowance AS own_allowance, t.hard_stop_at_allowance AS hard_stop,
+                   COALESCE((SELECT u.minutes FROM core.usage_monthly u WHERE u.tenant_id = t.id AND u.month = {month}), 0)
+                       AS minutes_used
+            FROM core.tenants t WHERE t.id = {tenantId}
+            """).SingleAsync(ct);
 
     public Task<string> RegionAsync(Guid tenantId, CancellationToken ct) =>
         Db.Database.SqlQuery<string>($"SELECT region AS \"Value\" FROM core.tenants WHERE id = {tenantId}").SingleAsync(ct);

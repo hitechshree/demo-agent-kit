@@ -7,6 +7,7 @@ using System.Text.Json;
 using DemoAgent.Core.Api.Seed;
 using DemoAgent.IntegrationTests.Api;
 using DemoAgent.Shared.Contracts;
+using Microsoft.EntityFrameworkCore;
 using meetings::DemoAgent.Meetings;
 using meetings::DemoAgent.Meetings.Notifications;
 using meetings::DemoAgent.Meetings.Transport;
@@ -255,6 +256,42 @@ public sealed class MeetingsApiTests(MeetingsFixture f) : IClassFixture<Meetings
         await ApiAssert.NotFound(await f.Client("owner", Guid.CreateVersion7()).GetAsync($"/v1/meetings/bots/{botId}"));
         await ApiAssert.NotFound(await client.GetAsync($"/v1/meetings/bots/{Guid.CreateVersion7()}"));
         Assert.Equal(HttpStatusCode.OK, (await f.Factory.CreateClient().GetAsync("/health/ready")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Hard_stop_with_the_allowance_used_up_refuses_new_meeting_bots()
+    {
+        // ADR 0027: the internal plan allows 1000 minutes; with the hard stop on and 1000 used, no new meeting session.
+        var now = f.Clock.GetUtcNow().ToUniversalTime();
+        var month = new DateOnly(now.Year, now.Month, 1);
+        var sessions = await f.Db.ScalarAsync<long>("SELECT count(*) FROM core.sessions");
+        await using (var ops = f.Db.CreateDb(Database.Roles.Ops, tenant: null))
+        {
+            ops.UsageMonthly.Add(new DemoAgent.Core.Api.Data.Entities.UsageMonthly { TenantId = f.TenantA, Month = month, Minutes = 1000m });
+            await ops.SaveChangesAsync();
+            await ops.Tenants.Where(t => t.Id == f.TenantA).ExecuteUpdateAsync(t => t.SetProperty(x => x.HardStopAtAllowance, true));
+        }
+
+        try
+        {
+            var response = await f.Client().PostJson("/v1/meetings/bots", new { meeting_url = UniqueUrl(), app_id = DevSeeder.FixtureAppId });
+            var problem = await ApiAssert.Problem(response, HttpStatusCode.PaymentRequired, "quota_exceeded");
+            Assert.Equal("Tenant has used 1000 of 1000 minutes this month.", problem.GetProperty("detail").GetString());
+            Assert.Equal(sessions, await f.Db.ScalarAsync<long>("SELECT count(*) FROM core.sessions"));
+
+            await using (var ops = f.Db.CreateDb(Database.Roles.Ops, tenant: null))
+            {
+                await ops.Tenants.Where(t => t.Id == f.TenantA).ExecuteUpdateAsync(t => t.SetProperty(x => x.HardStopAtAllowance, false));
+            }
+
+            Assert.Equal("joining", (await CreateAsync(UniqueUrl())).GetProperty("status").GetString());
+        }
+        finally
+        {
+            await using var ops = f.Db.CreateDb(Database.Roles.Ops, tenant: null);
+            await ops.UsageMonthly.Where(u => u.TenantId == f.TenantA).ExecuteDeleteAsync();
+            await ops.Tenants.Where(t => t.Id == f.TenantA).ExecuteUpdateAsync(t => t.SetProperty(x => x.HardStopAtAllowance, false));
+        }
     }
 
     [Fact]

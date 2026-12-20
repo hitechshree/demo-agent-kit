@@ -87,7 +87,8 @@ public sealed class LeadSettingsApiTests(ApiFixture api)
         var settings = await ApiAssert.Ok(await admin.GetAsync(new Uri("/v1/settings/tenant", UriKind.Relative)));
         Assert.Equal("Tenant B", settings.GetProperty("name").GetString());
         Assert.Equal(ApiFixture.WidgetKeyB, settings.GetProperty("widget_key").GetString());
-        Assert.Equal(1000, settings.GetProperty("monthly_minutes_allowance").GetInt32());
+        // No own allowance: the starter plan's 300 minutes (ADR 0027).
+        Assert.Equal(300, settings.GetProperty("monthly_minutes_allowance").GetInt32());
 
         var updated = await ApiAssert.Ok(await admin.PutJson("/v1/settings/tenant", new
         {

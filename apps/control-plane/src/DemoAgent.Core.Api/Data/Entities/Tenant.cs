@@ -8,7 +8,8 @@ public sealed class Tenant
     public required string Slug { get; init; }
     public string Plan { get; init; } = "starter";
     public string Region { get; init; } = "in";
-    public int MonthlyMinutesAllowance { get; init; } = 1000;
+    /// <summary>Own minutes allowance; null means the plan's (PLAN_MINUTES_ALLOWANCE, ADR 0027).</summary>
+    public int? MonthlyMinutesAllowance { get; init; }
     public bool HardStopAtAllowance { get; init; }
     public int DataRetentionDays { get; init; } = 90;
     public bool RecordingEnabled { get; init; } = true;

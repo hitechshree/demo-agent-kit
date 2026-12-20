@@ -31,4 +31,7 @@ public sealed class Session
     public decimal? CostUsd { get; init; }
     public string? ClientIpHash { get; init; }
     public string? UserAgent { get; init; }
+
+    /// <summary>When PostProcessing added the session to core.usage_monthly (once per session, ADR 0027).</summary>
+    public DateTimeOffset? MeteredAt { get; init; }
 }

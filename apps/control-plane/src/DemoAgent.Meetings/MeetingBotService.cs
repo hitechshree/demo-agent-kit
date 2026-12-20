@@ -11,6 +11,7 @@ using DemoAgent.Meetings.Transport;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Messaging;
+using DemoAgent.Shared.Metering;
 using DemoAgent.Shared.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -25,7 +26,7 @@ namespace DemoAgent.Meetings;
 public sealed partial class MeetingBotService(
     MeetingsDb db, ITenantContext tenant, IMeetingTransport transport, MeetingUrlProtector urls, IMeetingEvents events,
     INotifier notifier, IMeetingScheduler scheduler, IOptions<MeetingsOptions> options, TimeProvider clock,
-    BotStatusRelay relay, ILogger<MeetingBotService> logger)
+    BotStatusRelay relay, PlanAllowances plans, ILogger<MeetingBotService> logger)
 {
     public const string ReasonCancelled = "cancelled";
     public const string ReasonApiLeave = "api_leave";
@@ -63,6 +64,7 @@ public sealed partial class MeetingBotService(
             throw MeetingsException.Validation("recording", "Meeting recording is turned off for this tenant.");
         }
 
+        await EnsureMinutesLeftAsync(tenantId, now, ct).ConfigureAwait(false);
         var requester = requestedBy is { } user && await _core.UserExistsAsync(user, ct).ConfigureAwait(false) ? user : (Guid?)null;
         var botName = await _core.PersonaNameAsync(personaId, ct).ConfigureAwait(false);
         var language = await _core.PersonaLanguageAsync(personaId, ct).ConfigureAwait(false);
@@ -99,6 +101,21 @@ public sealed partial class MeetingBotService(
         }
 
         return new CreateBotResponse(bot.Id, sessionId, MeetingBotStates.ToWire(status));
+    }
+
+    /// <summary>
+    /// The hard stop (ADR 0027), as in Core.Api for widget and link sessions: with it on and this month's minutes used up,
+    /// no new meeting session is created (402 <c>quota_exceeded</c>). Bots already scheduled keep their session.
+    /// </summary>
+    private async Task EnsureMinutesLeftAsync(Guid tenantId, DateTimeOffset now, CancellationToken ct)
+    {
+        var quota = await _core.QuotaAsync(tenantId, UsageMath.MonthOf(now), ct).ConfigureAwait(false);
+        var allowance = plans.For(quota.Plan, quota.OwnAllowance);
+        if (quota.HardStop && UsageMath.IsExhausted(quota.MinutesUsed, allowance))
+        {
+            throw new MeetingsException(ErrorCodes.QuotaExceeded, 402, "Monthly minutes allowance reached",
+                $"Tenant has used {quota.MinutesUsed:0} of {allowance} minutes this month.");
+        }
     }
 
     /// <summary>The tenant's bots, newest first (admin console Meetings page).</summary>

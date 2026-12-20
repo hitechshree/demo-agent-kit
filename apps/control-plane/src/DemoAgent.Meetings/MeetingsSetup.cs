@@ -13,6 +13,7 @@ using DemoAgent.Shared.Data;
 using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Messaging;
+using DemoAgent.Shared.Metering;
 using DemoAgent.Shared.Redis;
 using DemoAgent.Shared.Secrets;
 using DemoAgent.Shared.Tenancy;
@@ -60,6 +61,7 @@ public static class MeetingsSetup
         AddProvider(services, options);
         AddMessaging(services, options);
         services.AddSingleton<INotifier, LoggingNotifier>();
+        services.AddSingleton(_ => new PlanAllowances(configuration[PlanAllowances.SettingName]));
         services.AddScoped<MeetingBotService>();
         services.AddSingleton<MeetingSweep>();
         services.AddSingleton<IMeetingScheduler, QuartzMeetingScheduler>();

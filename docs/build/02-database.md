@@ -45,7 +45,7 @@ CREATE TABLE core.tenants (
   slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9-]{3,40}$'),
   plan text NOT NULL DEFAULT 'starter' CHECK (plan IN ('starter','growth','enterprise','internal')),
   region text NOT NULL DEFAULT 'in' CHECK (region IN ('in','eu','us')),
-  monthly_minutes_allowance int NOT NULL DEFAULT 1000,
+  monthly_minutes_allowance int,               -- NULL = the plan's allowance (PLAN_MINUTES_ALLOWANCE, ADR 0027)
   hard_stop_at_allowance boolean NOT NULL DEFAULT false,
   data_retention_days int NOT NULL DEFAULT 90 CHECK (data_retention_days BETWEEN 7 AND 3650),
   recording_enabled boolean NOT NULL DEFAULT true,
@@ -219,7 +219,8 @@ CREATE TABLE core.sessions (
   usage jsonb,
   cost_usd numeric(10,4),
   client_ip_hash text,                          -- sha256(ip + daily salt), never raw IP
-  user_agent text
+  user_agent text,
+  metered_at timestamptz                        -- set once when added to usage_monthly (ADR 0027)
 );
 CREATE INDEX sessions_tenant_time ON core.sessions(tenant_id, requested_at DESC);
 
@@ -288,9 +289,9 @@ CREATE TABLE core.audit_log (
   at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE core.usage_monthly (
+CREATE TABLE core.usage_monthly (               -- PostProcessing meters each ended session once (ADR 0027)
   tenant_id uuid NOT NULL,
-  month date NOT NULL,                          -- first day of month
+  month date NOT NULL,                          -- first day of the UTC month the session ended in
   minutes numeric(12,2) NOT NULL DEFAULT 0,
   sessions int NOT NULL DEFAULT 0,
   meeting_minutes numeric(12,2) NOT NULL DEFAULT 0,

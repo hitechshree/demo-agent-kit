@@ -134,7 +134,14 @@ Platform detected from URL host: `zoom.us`/`*.zoom.us` -> zoom; `teams.microsoft
 - `GET /v1/audit-log?from=&to=&action=&entity_type=&entity_id=&cursor=&limit=` (admin+): audit rows newest first with actor and before/after; `action` is a prefix (ADR 0033).
 - `GET /v1/settings/tenant`, `PUT /v1/settings/tenant` (admin+): plan facts, widget key; PUT changes name, allowed widget origins and recording defaults only (ADR 0033).
 - `GET /v1/analytics/overview?from=&to=` -> sessions, completion_rate, avg_duration_s, meetings_booked, top_features[], unanswered_questions[].
-- `GET /v1/usage/current` -> `{ month, minutes_used, allowance, pct }`.
+- `GET /v1/usage/current` (viewer+) -> `{ month, minutes_used, allowance, pct }` plus `plan`, `alert_level`
+  (`none`/`warning` from 80 %/`reached` from 100 %), `hard_stop`, `blocked`, `sessions`, `cost_usd`, `alert_80_sent_at`,
+  `alert_100_sent_at` (console banner; ADR 0027).
+- `GET /v1/usage/export?month=YYYY-MM` (admin+) -> `text/csv`, one row per metered session of that UTC month
+  (`month,session_id,app_id,app_name,channel,status,end_reason,started_at,ended_at,duration_s,billed_minutes,cost_usd`);
+  no visitor data; cells guarded against formula injection.
+- `PUT /v1/usage/settings` (owner) `{ "hard_stop": true }` -> current usage; audit-logged. With the hard stop on and the
+  allowance used up, `POST /v1/sessions` answers 402 `quota_exceeded`.
 
 ### 4.6 Privacy
 - `POST /v1/privacy/delete-visitor` `{ "email": "..." }` -> 202; deletes within 24 h.

@@ -1091,6 +1091,10 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("map_version_id");
 
+                    b.Property<DateTimeOffset?>("MeteredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("metered_at");
+
                     b.Property<Guid>("PersonaId")
                         .HasColumnType("uuid")
                         .HasColumnName("persona_id");
@@ -1314,7 +1318,7 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("meeting_recording_enabled");
 
-                    b.Property<int>("MonthlyMinutesAllowance")
+                    b.Property<int?>("MonthlyMinutesAllowance")
                         .HasColumnType("integer")
                         .HasColumnName("monthly_minutes_allowance");
 

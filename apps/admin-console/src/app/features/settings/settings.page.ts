@@ -23,8 +23,9 @@ export function isOrigin(value: string): boolean {
 
 /**
  * Settings > Tenant and Security subset that has an API (ADR 0033): name, allowed widget origins, recording defaults,
- * the publishable widget key, and the read-only plan, allowance and retention. Team, SSO, PII redaction, Usage &
- * billing, Webhooks and API keys need endpoints that do not exist yet.
+ * the publishable widget key, and the read-only plan, allowance and retention (usage and the hard stop live on the
+ * Usage & billing page, ADR 0027). Team, SSO, PII redaction,
+ * Webhooks and API keys need endpoints that do not exist yet.
  */
 @Component({
   selector: 'da-settings-page',

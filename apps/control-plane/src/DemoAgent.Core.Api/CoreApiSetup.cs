@@ -24,6 +24,8 @@ using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Secrets;
 using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Telemetry;
+using DemoAgent.Shared.Metering;
+using DemoAgent.Core.Api.Metering;
 using FluentValidation;
 
 namespace DemoAgent.Core.Api;
@@ -72,6 +74,8 @@ public static class CoreApiSetup
             int.TryParse(configuration["VISITOR_CONCURRENT_SESSIONS"], NumberStyles.Integer, CultureInfo.InvariantCulture,
                 out var perVisitor) && perVisitor > 0 ? perVisitor : ConcurrencyLimits.DefaultPerVisitor,
             sp.GetService<TimeProvider>()));
+        services.AddSingleton(_ => new PlanAllowances(configuration[PlanAllowances.SettingName]));
+        services.AddSingleton(sp => new UsageQuota(sp.GetRequiredService<PlanAllowances>(), sp.GetService<TimeProvider>() ?? TimeProvider.System));
         var trusted = configuration["INTERNAL_TRUSTED_NETWORKS"];
         if (string.IsNullOrWhiteSpace(trusted) && !DeploymentEnvironment.IsDevelopmentLike(configuration))
         {
@@ -129,6 +133,7 @@ public static class CoreApiSetup
         v1.MapIntegrations();
         v1.MapWebhooks();
         v1.MapJobs();
+        v1.MapUsage();
         app.MapWorkerEndpoints();
         app.MapWorkerMeetingEndpoints();
         app.MapWorkerDeckEndpoints();

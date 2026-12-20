@@ -6,6 +6,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { Role } from '../core/auth/roles';
+import { UsageBanner } from '../features/usage/usage-banner';
 
 export interface NavItem {
   path: string;
@@ -25,6 +26,7 @@ export const NAV: readonly NavItem[] = [
   { path: '/knowledge', label: 'Knowledge', minRole: 'viewer' },
   { path: '/personas', label: 'Personas', minRole: 'viewer' },
   { path: '/links', label: 'Links', minRole: 'editor' },
+  { path: '/usage', label: 'Usage & billing', minRole: 'viewer' },
   { path: '/settings', label: 'Settings', minRole: 'admin' },
   { path: '/audit-log', label: 'Audit log', minRole: 'admin' },
 ];
@@ -33,7 +35,16 @@ export const NAV: readonly NavItem[] = [
 @Component({
   selector: 'da-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButtonModule, MatListModule, MatSidenavModule, MatToolbarModule, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [
+    MatButtonModule,
+    MatListModule,
+    MatSidenavModule,
+    MatToolbarModule,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    UsageBanner,
+  ],
   template: `
     <mat-sidenav-container class="container">
       <mat-sidenav mode="side" opened class="nav">
@@ -52,7 +63,7 @@ export const NAV: readonly NavItem[] = [
           <span data-testid="user">{{ who() }}</span>
           <button mat-button (click)="auth.logout()" i18n>Sign out</button>
         </mat-toolbar>
-        <main class="content"><router-outlet /></main>
+        <main class="content"><da-usage-banner /><router-outlet /></main>
       </mat-sidenav-content>
     </mat-sidenav-container>
   `,

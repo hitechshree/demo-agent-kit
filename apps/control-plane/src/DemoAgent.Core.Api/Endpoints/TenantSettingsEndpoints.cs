@@ -2,6 +2,7 @@ using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Data.Entities;
+using DemoAgent.Shared.Metering;
 using DemoAgent.Shared.Security;
 using DemoAgent.Shared.Tenancy;
 using FluentValidation;
@@ -11,7 +12,8 @@ namespace DemoAgent.Core.Api.Endpoints;
 
 /// <summary>
 /// The tenant settings an admin reads in Settings. Plan, quota, region and retention are read-only here (ops change
-/// them); <c>widget_key</c> is the publishable key, public by design (it is in every embedding page).
+/// them); <c>monthly_minutes_allowance</c> is the effective allowance (the tenant's own, else its plan's, ADR 0027);
+/// <c>widget_key</c> is the publishable key, public by design (it is in every embedding page).
 /// </summary>
 internal sealed record TenantSettings(
     string Name, string Slug, string Plan, string Region, int MonthlyMinutesAllowance, bool HardStopAtAllowance,
@@ -60,11 +62,11 @@ internal static class TenantSettingsEndpoints
         return v1;
     }
 
-    private static async Task<IResult> GetAsync(DemoAgentDb db, ITenantContext tenant, CancellationToken ct) =>
-        Results.Ok(ToDto(await FindAsync(db, tenant.Require(), tracked: false, ct).ConfigureAwait(false)));
+    private static async Task<IResult> GetAsync(DemoAgentDb db, ITenantContext tenant, PlanAllowances plans, CancellationToken ct) =>
+        Results.Ok(ToDto(await FindAsync(db, tenant.Require(), tracked: false, ct).ConfigureAwait(false), plans));
 
     private static async Task<IResult> UpdateAsync(TenantSettingsRequest body, HttpContext http, DemoAgentDb db,
-        ITenantContext tenant, CancellationToken ct)
+        ITenantContext tenant, PlanAllowances plans, CancellationToken ct)
     {
         var tenantId = tenant.Require();
         var existing = await FindAsync(db, tenantId, tracked: true, ct).ConfigureAwait(false);
@@ -79,7 +81,7 @@ internal static class TenantSettingsEndpoints
         await http.AuditAsync(db, tenantId, "tenant.settings.update", "tenant", tenantId, before, Editable(existing), ct)
             .ConfigureAwait(false);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        return Results.Ok(ToDto(existing));
+        return Results.Ok(ToDto(existing, plans));
     }
 
     private static async Task<Tenant> FindAsync(DemoAgentDb db, Guid tenantId, bool tracked, CancellationToken ct)
@@ -92,7 +94,8 @@ internal static class TenantSettingsEndpoints
     private static TenantSettingsRequest Editable(Tenant t) =>
         new(t.Name, t.AllowedWidgetOrigins, t.RecordingEnabled, t.MeetingRecordingEnabled);
 
-    private static TenantSettings ToDto(Tenant t) => new(t.Name, t.Slug, t.Plan, t.Region, t.MonthlyMinutesAllowance,
+    private static TenantSettings ToDto(Tenant t, PlanAllowances plans) => new(t.Name, t.Slug, t.Plan, t.Region,
+        plans.For(t.Plan, t.MonthlyMinutesAllowance),
         t.HardStopAtAllowance, t.DataRetentionDays, t.RecordingEnabled, t.MeetingRecordingEnabled, t.AllowedWidgetOrigins,
         t.WidgetKey, t.UpdatedAt);
 }

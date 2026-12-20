@@ -41,8 +41,10 @@ ON CONFLICT (id) DO NOTHING;
 ```
 - `widget_key` is the publishable key the widget sends as `X-Widget-Key` (resolved by `WidgetKeyResolver`). It is not
   a secret, but generate it randomly (e.g. `python -c "import secrets,string;print('pk_live_'+''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(32)))"`).
-- Defaults you may change in the same statement: `monthly_minutes_allowance` (1000), `hard_stop_at_allowance`
-  (false; plan enforcement is task 3.5), `data_retention_days` (90), `recording_enabled` (true),
+- Defaults you may change in the same statement: `monthly_minutes_allowance` (NULL = the plan's monthly minutes:
+  starter 300, growth 1500, enterprise 10000, internal 1000, overridable per deployment with `PLAN_MINUTES_ALLOWANCE`;
+  set a number only for a tenant-specific deal, ADR 0027), `hard_stop_at_allowance` (false; the tenant's owner can
+  switch it in the console under Usage & billing), `data_retention_days` (90), `recording_enabled` (true),
   `meeting_recording_enabled` (false).
 - Plan concurrency: built-in limits starter 2, growth 5, enterprise 20, internal 5; override per deployment with
   `PLAN_CONCURRENT_SESSIONS` (ADR 0013). `VISITOR_CONCURRENT_SESSIONS` (3) caps open sessions per visitor email.

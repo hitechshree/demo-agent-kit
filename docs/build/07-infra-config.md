@@ -54,6 +54,7 @@
 | `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
 | `VISITOR_CONCURRENT_SESSIONS` | 3 | Core.Api: open sessions per visitor email |
 | `PLAN_CONCURRENT_SESSIONS` | empty | Core.Api: `plan=limit` overrides of the built-in plan limits (starter 2, growth 5, enterprise 20, internal 5); see ADR 0013 |
+| `PLAN_MINUTES_ALLOWANCE` | empty | Core.Api, PostProcessing and Meetings (set all the same): `plan=minutes` overrides of the monthly minutes per plan (starter 300, growth 1500, enterprise 10000, internal 1000); a tenant's own `monthly_minutes_allowance` wins; see ADR 0027 |
 | `CAPTCHA_SESSIONS_PER_HOUR` | 3 | Core.Api: widget sessions per client address hash and tenant in the last hour; from that count on, `POST /v1/sessions` needs a valid `X-Captcha-Token` or answers 429 `captcha_required`. 0 = off. Needs `IP_HASH_KEY`. Fake verifier in local/dev/test (token `fake-captcha-pass`); elsewhere every token is refused until a provider adapter exists (ADR 0028) |
 | `RETENTION_JOB_ENABLED` | `false` | Core.Api: run the retention job (sessions, briefs, events and session artefacts older than the tenant's `data_retention_days`; ADR 0028). The Helm chart sets `true` |
 | `RETENTION_INTERVAL_HOURS` | 24 | Core.Api: hours between retention runs (1-168) |
@@ -91,7 +92,7 @@
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | empty | Meetings: Google Calendar connections (scope `calendar.events.readonly`); empty -> Google is not offered |
 | `MICROSOFT_OAUTH_CLIENT_ID` / `MICROSOFT_OAUTH_CLIENT_SECRET` / `MICROSOFT_OAUTH_TENANT` | empty / empty / `common` | Meetings: Outlook connections via Microsoft Graph (`offline_access Calendars.Read`) |
 | `CALENDAR_POLL_INTERVAL_MIN` / `CALENDAR_LOOKAHEAD_HOURS` | 5 / 24 | Meetings: calendar polling interval (1-60) and how far ahead events schedule bots (1-168) |
-| `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief emails (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
+| `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief and usage-alert emails (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
 | `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief emails |
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
 | `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call attempt; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, `openai/` with `OPENAI_API_KEY`, or `sarvam/<model>` such as `sarvam/sarvam-105b` on Sarvam V2 chat with `SARVAM_API_KEY`, reasoning off, for briefs in Indian languages; ADR 0037) |

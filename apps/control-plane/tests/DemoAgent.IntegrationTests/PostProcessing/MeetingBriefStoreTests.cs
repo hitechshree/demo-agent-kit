@@ -6,6 +6,7 @@ using DemoAgent.Core.Api.Seed;
 using DemoAgent.IntegrationTests.Database;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
+using DemoAgent.Shared.Metering;
 using DemoAgent.Shared.Secrets;
 using DemoAgent.Shared.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ using postprocessing::DemoAgent.PostProcessing.Briefs;
 using postprocessing::DemoAgent.PostProcessing.Delivery;
 using postprocessing::DemoAgent.PostProcessing.Llm;
 using postprocessing::DemoAgent.PostProcessing.Messaging;
+using postprocessing::DemoAgent.PostProcessing.Metering;
 using postprocessing::DemoAgent.PostProcessing.Sessions;
 using postprocessing::DemoAgent.PostProcessing.Transcripts;
 using MsOptions = Microsoft.Extensions.Options.Options;
@@ -177,6 +179,8 @@ public sealed class MeetingBriefStoreTests(TwoTenantsFixture fixture) : IClassFi
                 NullLogger<BriefService>.Instance),
             new BriefDelivery(new NoEmail(), new NoSlack(), new FileSecretStore(Path.Combine(Path.GetTempPath(), "none.json")), metrics,
                 NullLogger<BriefDelivery>.Instance),
+            new UsageMeter(new PostgresUsageStore(_app ?? throw new InvalidOperationException("Not initialised.")), new NoEmail(),
+                new PlanAllowances(null), metrics, options, TimeProvider.System, NullLogger<UsageMeter>.Instance),
             publisher, metrics, options, TimeProvider.System, NullLogger<SessionCompletedHandler>.Instance);
     }
 

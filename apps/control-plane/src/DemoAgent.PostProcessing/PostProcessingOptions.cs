@@ -62,4 +62,8 @@ public sealed class PostProcessingOptions
 
     public IReadOnlyList<string> SlackHosts =>
         [.. SlackWebhookHosts.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+    /// <summary>Plan minutes overrides, <c>plan=minutes</c> comma list (ADR 0027); same setting as Core.Api.</summary>
+    [ConfigurationKeyName("PLAN_MINUTES_ALLOWANCE")]
+    public string? PlanMinutesAllowance { get; set; }
 }
