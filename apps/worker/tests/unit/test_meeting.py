@@ -189,7 +189,10 @@ async def test_follow_up_uses_classifier_inside_window_only() -> None:
     clock.advance(25)
     assert not (await d.on_utterance(utt("Tom", "And what about refunds?", clock.now))).addressed  # > 20 s
     assert not (await d.on_utterance(utt("Tom", "Nice colours", clock.now + 30))).addressed  # not a question
-    assert events[1] == ("meeting.addressed_check", {"addressed": True, "confidence": 0.9, "speaker": "Tom"})
+    assert events[1] == (
+        "meeting.addressed_check",
+        {"addressed": True, "confidence": 0.9, "speaker": "Tom", "rule": "follow_up"},
+    )
 
 
 async def test_low_confidence_timeout_and_errors_are_not_addressed() -> None:

@@ -16,6 +16,7 @@ using DemoAgent.Shared.Messaging;
 using DemoAgent.Shared.Metering;
 using DemoAgent.Shared.Redis;
 using DemoAgent.Shared.Secrets;
+using DemoAgent.Shared.Telemetry;
 using DemoAgent.Shared.Tenancy;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption;
@@ -62,6 +63,9 @@ public static class MeetingsSetup
         AddMessaging(services, options);
         services.AddSingleton<INotifier, LoggingNotifier>();
         services.AddSingleton(_ => new PlanAllowances(configuration[PlanAllowances.SettingName]));
+        services.AddMetrics();
+        services.AddDemoAgentTelemetry(configuration, "meetings");
+        services.AddSingleton<MeetingsMetrics>();
         services.AddScoped<MeetingBotService>();
         services.AddSingleton<MeetingSweep>();
         services.AddSingleton<IMeetingScheduler, QuartzMeetingScheduler>();
