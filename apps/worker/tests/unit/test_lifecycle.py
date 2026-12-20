@@ -21,9 +21,9 @@ from demo_agent.contracts.models import (
     EndReason,
     RunTestJob,
     SessionEventType,
-    TestJobKind as JobKind,
     WorkerState,
 )
+from demo_agent.contracts.models import TestJobKind as JobKind
 from demo_agent.explore.test_jobs import TestJobOutcome
 from demo_agent.knowledge.map_client import ProductMap
 from demo_agent.providers.object_store import FakeObjectStore
@@ -538,7 +538,7 @@ async def test_the_assignment_queue_exists_before_the_worker_is_offered(
     listen = h.bus.listen_for_assignment
     mark = h.worker._d.registry.mark_ready
 
-    async def listening(worker_id: str) -> asyncio.Queue[AssignSession]:
+    async def listening(worker_id: str) -> asyncio.Queue[AssignSession | RunTestJob]:
         order.append("listen")
         return await listen(worker_id)
 
@@ -702,7 +702,9 @@ async def test_a_test_job_runs_instead_of_a_session_and_the_worker_exits_0(
     assert await h.redis.smembers("workers:ready:in") == set()
 
 
-async def test_a_crashing_or_slow_test_job_still_exits_0(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_crashing_or_slow_test_job_still_exits_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(lifecycle_module, "TEST_JOB_TIMEOUT_S", 0.05)
 
     async def slow(job: RunTestJob) -> TestJobOutcome:

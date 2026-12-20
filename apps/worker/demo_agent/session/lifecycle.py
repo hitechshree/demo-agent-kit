@@ -160,7 +160,7 @@ class WorkerDeps:
     build_sha: str = "dev"
     allow_private_hooks: bool = False
     closers: Sequence[Callable[[], Awaitable[None]]] = ()
-    # Runs one RunTestJob and reports it (ADR 0041); None = `handle_test_job` with this worker's secrets and http.
+    # Runs one RunTestJob and reports it (ADR 0041); None = `handle_test_job` with own secrets and http.
     test_job_handler: Callable[[RunTestJob], Awaitable[TestJobOutcome]] | None = None
 
 

@@ -72,7 +72,7 @@ def parse_assignment(body: bytes) -> AssignSession | None:
 
 
 def parse_worker_message(body: bytes) -> WorkerMessage | None:
-    """An AssignSession or a RunTestJob (both forbid extra fields, so a body matches at most one), else None."""
+    """An AssignSession or a RunTestJob (both forbid extra fields: a body matches one at most), else None."""
     assignment = parse_assignment(body)
     if assignment is not None or len(body) > MAX_ASSIGN_BYTES:
         return assignment

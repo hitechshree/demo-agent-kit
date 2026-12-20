@@ -8,7 +8,8 @@ playbook in the import format. The job runs through the same browser session, gu
 `POST /internal/v1/worker/jobs/result` with the job-scoped worker token. Result messages are fixed
 phrases or exception type names, never page text or credentials.
 
-Wiring: the worker's queue carries both messages (`session/bus.py` `parse_worker_message`); `session/lifecycle.py`
+Wiring: the worker's queue carries both messages (`session/bus.py` `parse_worker_message`);
+`session/lifecycle.py`
 runs a `RunTestJob` through `handle_test_job` and exits afterwards, like after a session.
 """
 
@@ -135,7 +136,7 @@ async def report(
 
 
 async def report_stopping(http: httpx.AsyncClient, core_api_url: str, message: RunTestJob) -> bool:
-    """A job that arrived as the worker was told to stop: report it failed instead of leaving it to time out."""
+    """A job that arrived as the worker was told to stop: report it failed, not left to time out."""
     log.info("test_job.refused_stopping", job_id=str(message.job_id), tenant_id=str(message.tenant_id))
     outcome = TestJobOutcome(ok=False, message="The worker was stopping; try again.")
     return await report(http, core_api_url, message, outcome)
