@@ -1,26 +1,15 @@
 extern alias postprocessing;
 
-using System.Diagnostics.Metrics;
 using System.Text.Json.Nodes;
 using DemoAgent.Core.Api.Seed;
 using DemoAgent.IntegrationTests.Database;
 using DemoAgent.Shared.Contracts;
-using DemoAgent.Shared.Messaging;
-using DemoAgent.Shared.Metering;
-using DemoAgent.Shared.Secrets;
-using DemoAgent.Shared.Storage;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using postprocessing::DemoAgent.PostProcessing;
 using postprocessing::DemoAgent.PostProcessing.Briefs;
-using postprocessing::DemoAgent.PostProcessing.Delivery;
-using postprocessing::DemoAgent.PostProcessing.Llm;
 using postprocessing::DemoAgent.PostProcessing.Messaging;
-using postprocessing::DemoAgent.PostProcessing.Metering;
 using postprocessing::DemoAgent.PostProcessing.Sessions;
 using postprocessing::DemoAgent.PostProcessing.Transcripts;
-using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace DemoAgent.IntegrationTests.PostProcessing;
 
@@ -142,10 +131,10 @@ public sealed class MeetingBriefStoreTests(TwoTenantsFixture fixture) : IClassFi
     public async Task A_worker_run_meeting_gets_participants_talk_time_and_questions_from_its_completion()
     {
         var id = await MeetingSessionAsync("completed", true, "left", "bot_kicked_from_call", true, true);
-        var pipeline = Pipeline(new ScriptedLlm("""
+        var pipeline = Pipeline("""
             {"buyer":{"name":"Dana Buyer"},"summary":"Dana asked about billing before the host removed the agent.","use_case":"Unknown",
              "lead_score":"warm","lead_score_reasons":["Asked about billing"],"language":"en"}
-            """), new CapturingPublisher());
+            """);
         var completed = new SessionCompleted(null, id, 0.1, EndReason.Removed_from_meeting, DateTimeOffset.UtcNow, Guid.CreateVersion7(), null,
             null, null, 1, DateTimeOffset.UtcNow, id, fixture.TenantB, null, new Usage(600, 1, 1, 10, 0, 1, 1, 1));
         await pipeline.HandleAsync(completed, default);
@@ -159,64 +148,12 @@ public sealed class MeetingBriefStoreTests(TwoTenantsFixture fixture) : IClassFi
         Assert.Equal((120, true), (sam["talk_time_s"]!.GetValue<int>(), sam["is_host"]!.GetValue<bool>()));
     }
 
-    private (MeetingEndedHandler Handler, CapturingPublisher Publisher, ScriptedLlm Llm) Handler()
+    private (MeetingEndedHandler Handler, MeetingBriefRig.CapturingPublisher Publisher, MeetingBriefRig.ScriptedLlm Llm) Handler()
     {
-        var llm = new ScriptedLlm("{}");
-        var publisher = new CapturingPublisher();
-        var options = MsOptions.Create(new PostProcessingOptions { SettleSeconds = 0, AdminConsoleUrl = "https://console.test" });
-        return (new MeetingEndedHandler(Store, Pipeline(llm, publisher), options, TimeProvider.System, NullLogger<MeetingEndedHandler>.Instance),
-            publisher, llm);
+        var rig = new MeetingBriefRig(_app ?? throw new InvalidOperationException("Not initialised."));
+        return (rig.MeetingEnded(), rig.Publisher, rig.Llm);
     }
 
-    private SessionCompletedHandler Pipeline(ILlmClient llm, IMessagePublisher publisher)
-    {
-        var schema = new BriefSchema();
-        var options = MsOptions.Create(new PostProcessingOptions { SettleSeconds = 0, AdminConsoleUrl = "https://console.test" });
-        var metrics = new PostProcessingMetrics(new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<IMeterFactory>());
-        return new SessionCompletedHandler(Store,
-            new BriefService(new TranscriptSource(new FileObjectStore(Path.GetTempPath()), NullLogger<TranscriptSource>.Instance),
-                new BriefGenerator(llm, schema, NullLogger<BriefGenerator>.Instance), schema, options, TimeProvider.System,
-                NullLogger<BriefService>.Instance),
-            new BriefDelivery(new NoEmail(), new NoSlack(), new FileSecretStore(Path.Combine(Path.GetTempPath(), "none.json")), metrics,
-                NullLogger<BriefDelivery>.Instance),
-            new UsageMeter(new PostgresUsageStore(_app ?? throw new InvalidOperationException("Not initialised.")), new NoEmail(),
-                new PlanAllowances(null), metrics, options, TimeProvider.System, NullLogger<UsageMeter>.Instance),
-            publisher, metrics, options, TimeProvider.System, NullLogger<SessionCompletedHandler>.Instance);
-    }
-
-    private sealed class ScriptedLlm(string answer) : ILlmClient
-    {
-        public List<int> Calls { get; } = [];
-
-        public string Model => "fake/brief-model";
-
-        public Task<string> CompleteJsonAsync(IReadOnlyList<LlmMessage> messages, CancellationToken ct)
-        {
-            Calls.Add(messages.Count);
-            return Task.FromResult(answer);
-        }
-    }
-
-    private sealed class CapturingPublisher : IMessagePublisher
-    {
-        public int Count { get; private set; }
-
-        public Task<bool> PublishAsync<T>(string exchange, string routingKey, T message, bool mandatory, TimeSpan? expiration, CancellationToken ct)
-        {
-            Count++;
-            return Task.FromResult(true);
-        }
-    }
-
-    private sealed class NoEmail : IEmailSender
-    {
-        public bool Enabled => false;
-
-        public Task SendAsync(EmailMessage message, CancellationToken ct) => throw new InvalidOperationException("no email in tests");
-    }
-
-    private sealed class NoSlack : ISlackNotifier
-    {
-        public Task PostAsync(string webhookUrl, string payloadJson, CancellationToken ct) => throw new InvalidOperationException("no slack in tests");
-    }
+    private SessionCompletedHandler Pipeline(string modelAnswer) =>
+        new MeetingBriefRig(_app ?? throw new InvalidOperationException("Not initialised."), modelAnswer).Pipeline();
 }

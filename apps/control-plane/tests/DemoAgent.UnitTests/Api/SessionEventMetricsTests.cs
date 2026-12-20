@@ -120,6 +120,26 @@ public sealed class SessionEventMetricsTests : IDisposable
     }
 
     [Fact]
+    public void Meeting_addressed_checks_and_commands_are_counted_with_bounded_labels()
+    {
+        using var checks = Collect<long>("meeting_addressed_checks_total");
+        using var confidence = Collect<double>("meeting_addressed_confidence");
+        using var commands = Collect<long>("meeting_commands_total");
+        Record(
+            Event(SessionEventType.Meeting_addressed_check, """{"addressed": true, "confidence": 1.0, "speaker": "Tom", "rule": "wake"}"""),
+            Event(SessionEventType.Meeting_addressed_check, """{"addressed": false, "confidence": 0.42, "rule": "none"}"""),
+            Event(SessionEventType.Meeting_addressed_check, """{"addressed": true, "confidence": 7, "rule": "<b>"}"""),
+            Event(SessionEventType.Meeting_addressed_check, """{"addressed": false}"""),
+            Event(SessionEventType.Meeting_command, """{"command": "pause", "by": "voice"}"""),
+            Event(SessionEventType.Meeting_command, """{"command": "stop recording!", "by": "api"}"""));
+
+        Assert.Equal(["true:wake", "false:none", "true:other", "false:unknown"],
+            checks.GetMeasurementSnapshot().Select(m => $"{m.Tags["addressed"]}:{m.Tags["rule"]}"));
+        Assert.Equal(["wake:1", "none:0.42", "other:1"], confidence.GetMeasurementSnapshot().Select(m => $"{m.Tags["rule"]}:{m.Value}"));
+        Assert.Equal(["pause:voice", "other:api"], commands.GetMeasurementSnapshot().Select(m => $"{m.Tags["command"]}:{m.Tags["by"]}"));
+    }
+
+    [Fact]
     public void Non_object_payloads_and_other_events_are_ignored()
     {
         using var sessions = Collect<long>("sessions_total");

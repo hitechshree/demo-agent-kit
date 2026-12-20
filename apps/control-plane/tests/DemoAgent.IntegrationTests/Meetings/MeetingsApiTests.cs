@@ -18,7 +18,7 @@ namespace DemoAgent.IntegrationTests.Meetings;
 /// <summary>Task 2.1 end to end with the fake transport: API, every transition, scheduling, webhook, encryption.</summary>
 [Trait("Category", "Integration")]
 [Collection(Database.PostgresTestGroup.Name)]
-public sealed class MeetingsApiTests(MeetingsFixture f) : IClassFixture<MeetingsFixture>
+public sealed partial class MeetingsApiTests(MeetingsFixture f) : IClassFixture<MeetingsFixture>
 {
     private const string Passcode = "Pz9Secret";
 

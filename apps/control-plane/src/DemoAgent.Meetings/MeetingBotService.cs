@@ -26,7 +26,7 @@ namespace DemoAgent.Meetings;
 public sealed partial class MeetingBotService(
     MeetingsDb db, ITenantContext tenant, IMeetingTransport transport, MeetingUrlProtector urls, IMeetingEvents events,
     INotifier notifier, IMeetingScheduler scheduler, IOptions<MeetingsOptions> options, TimeProvider clock,
-    BotStatusRelay relay, PlanAllowances plans, ILogger<MeetingBotService> logger)
+    BotStatusRelay relay, PlanAllowances plans, MeetingsMetrics metrics, ILogger<MeetingBotService> logger)
 {
     public const string ReasonCancelled = "cancelled";
     public const string ReasonApiLeave = "api_leave";
@@ -152,12 +152,14 @@ public sealed partial class MeetingBotService(
             var providerBotId = await transport.CreateBotAsync(request, ct).ConfigureAwait(false);
             await db.MeetingBots.Where(b => b.Id == id)
                 .ExecuteUpdateAsync(s => s.SetProperty(b => b.ProviderBotId, providerBotId), ct).ConfigureAwait(false);
+            metrics.JoinAttempted(joined: true);
             return MeetingBotState.Joining;
         }
         catch (Exception ex) when (ex is MeetingTransportException or HttpRequestException or TaskCanceledException
                                    && !ct.IsCancellationRequested)
         {
             LogProviderError(id, ex.GetType().Name);
+            metrics.JoinAttempted(joined: false);
             var joining = await LoadAsync(id, ct).ConfigureAwait(false);
             await MoveAsync(joining, MeetingBotState.Failed, ReasonProviderError, ct).ConfigureAwait(false);
             return MeetingBotState.Failed;
@@ -228,6 +230,7 @@ public sealed partial class MeetingBotService(
             return false;
         }
 
+        metrics.WaitingRoomTimedOut(bot.Platform);
         await notifier.NotifyAsync(new MeetingNotice(MeetingNotice.WaitingRoomTimeout, bot.TenantId, bot.Id, bot.SessionId,
             bot.RequestedBy, bot.Platform), ct).ConfigureAwait(false);
         return true;
@@ -278,6 +281,7 @@ public sealed partial class MeetingBotService(
         }
 
         LogMoved(bot.Id, from, to);
+        metrics.Moved(bot.Platform, from, to, now - bot.StatusChangedAt);
         await AfterMoveAsync(bot, from, to, detail, now, ct).ConfigureAwait(false);
         return true;
     }

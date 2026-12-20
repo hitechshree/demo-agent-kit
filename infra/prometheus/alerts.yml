@@ -67,4 +67,43 @@ groups:
         labels: {severity: warn, status_component: meeting-bot, status_impact: partial_outage}
         annotations:
           summary: "More than 20% of meeting joins failed in 30 minutes"
-          runbook: docs/runbooks/provider-outage.md
+          dashboard: demoagent-meetings
+          runbook: docs/runbooks/meetings.md
+
+  # Meeting alerts beyond the spec table (task 2.7, ADR 0040). Dashboard 5: demoagent-meetings.
+  - name: demoagent-meetings
+    rules:
+      - alert: MeetingBotsFailing
+        # Bots the provider failed (bot.fatal) after joining, as a share of bots that started joining.
+        expr: |
+          sum(increase(meeting_bot_states_total{state="failed"}[30m]))
+            / sum(increase(meeting_bot_states_total{state="joining"}[30m])) > 0.20
+        labels: {severity: warn, status_component: meeting-bot, status_impact: partial_outage}
+        annotations:
+          summary: "More than 20% of meeting bots failed in 30 minutes"
+          dashboard: demoagent-meetings
+          runbook: docs/runbooks/meetings.md
+
+      - alert: MeetingVoiceLatencyHigh
+        # Phase 2 target: meeting voice turn p50 <= 1.8 s.
+        expr: |
+          histogram_quantile(0.5, sum by (le) (rate(voice_turn_latency_ms_bucket{channel="meeting"}[5m]))) > 1800
+        for: 10m
+        labels: {severity: warn, status_component: meeting-bot, status_impact: degraded_performance}
+        annotations:
+          summary: "Meeting voice turn p50 above 1.8 s for 10 minutes"
+          dashboard: demoagent-meetings
+          runbook: docs/runbooks/meetings.md
+
+      - alert: MeetingWaitingRoomTimeouts
+        # Half of the bots that reached a lobby were never admitted: usually hosts not told the bot is waiting.
+        # Not customer-visible service degradation, so no status page labels.
+        expr: |
+          sum(increase(meeting_waiting_room_timeouts_total[1h]))
+            / sum(increase(meeting_bot_states_total{state="waiting_room"}[1h])) > 0.5
+          and sum(increase(meeting_waiting_room_timeouts_total[1h])) >= 3
+        labels: {severity: warn}
+        annotations:
+          summary: "More than half of the meeting bots in a waiting room timed out in the last hour"
+          dashboard: demoagent-meetings
+          runbook: docs/runbooks/meetings.md

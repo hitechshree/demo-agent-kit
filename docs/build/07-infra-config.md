@@ -145,6 +145,9 @@
 | `IDLE_PROMPT_S` / `IDLE_END_S` | 60 / 180 | |
 | `ADDRESSED_CONFIDENCE_MIN` | 0.7 | meeting classifier threshold |
 | `LIVE_TESTS` | 0 | 1 enables tests against paid providers |
+| `LIVE_MEETINGS_API_URL` / `LIVE_MEETINGS_TOKEN` / `LIVE_MEETINGS_APP_ID` | empty | live meeting tests only: Gateway base URL, editor JWT, app id (docs/runbooks/meetings-live-tests.md) |
+| `LIVE_MEETING_URL_ZOOM` / `_TEAMS` / `_MEET` | empty | live meeting tests only: one test meeting per platform; never logged |
+| `LIVE_MEETINGS_SLOW` / `LIVE_MEETINGS_RELAY` | 0 | live meeting tests only: add the 10-min lobby timeout test / the two-speaker test (needs the relay, B-015) |
 | `EVAL_BUYER_MODEL` | empty (= `LLM_FAST_MODEL`) | Eval runner, live mode only: model that writes `generate` buyer turns (ADR 0023) |
 | `PRICES_FILE` | `/app/config/prices.yaml` | cost accounting: `llm` per model, optional `stt` (per minute) / `tts` (per million chars) per provider and `meeting` (per minute); see ADR 0022 |
 
@@ -170,7 +173,7 @@ CPU/memory by the Orchestrator from heartbeats, per-call latencies by the worker
 2. **Agent reliability**: tool success rate by tool, `tool_errors_total` by code, guardrail blocks, playbook success by playbook, sessions by end_reason.
 3. **Capacity**: ready workers per region, assign wait time, session start time p90, worker CPU/mem.
 4. **Cost**: cost per session minute by tenant and component; LLM tokens by model.
-5. **Meetings**: bots by state, time-to-admit, waiting-room timeouts, addressed-check rate and confidence distribution.
+5. **Meetings** (`05-meetings.json`, ADR 0040): bots by state, time-to-admit, waiting-room timeouts, addressed-check rate and confidence distribution; also join failures, meeting commands, meeting voice turn p50/p90 and meeting sessions by end reason.
 ### Alerts (Prometheus rules)
 | Alert | Condition | Severity |
 | --- | --- | --- |
@@ -181,6 +184,9 @@ CPU/memory by the Orchestrator from heartbeats, per-call latencies by the worker
 | ProviderCircuitOpen | any provider circuit open > 5 min | warn |
 | BriefDelay | p95 brief delay > 5 min | warn |
 | MeetingJoinFailures | > 20% failed joins in 30 min | warn |
+| MeetingBotsFailing | > 20% of bots that started joining ended `failed` in 30 min | warn |
+| MeetingVoiceLatencyHigh | p50 meeting turn > 1.8 s for 10 min | warn |
+| MeetingWaitingRoomTimeouts | > half of the bots in a lobby timed out in 1 h (and >= 3) | warn (no status page) |
 Each rule also has a `runbook` annotation (`docs/runbooks/*.md`); customer-visible ones carry `status_component` /
 `status_impact` for the status page. Meta-alerts on the alerting path (`Watchdog`, `AlertNotificationsFailing`,
 `AlertRuleEvaluationFailing`) are in `infra/prometheus/meta-alerts.yml`.
