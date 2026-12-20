@@ -13,6 +13,7 @@ from typing import Any
 import structlog
 
 from demo_evals import fixture
+from demo_evals import meeting as mt
 from demo_evals.agent_adapter import AgentConfig, AgentSession, build_live_llm, buyer_text_model
 from demo_evals.buyer import SimulatedBuyer, TextModel
 from demo_evals.fixture import FixtureApp
@@ -139,15 +140,54 @@ async def run_scenario(
     return result
 
 
+async def run_meeting_scenario(s: Scenario, ctx: RunContext, llm: Any) -> ScenarioResult:
+    """A `channel: meeting` scenario: the worker's meeting mode on the fake transport (no browser)."""
+    assert s.meeting is not None
+    started = time.monotonic_ns()
+    classifier = mt.classifier_for(llm, ctx.cfg.fast_model, s.meeting.persona.name)
+    run = await mt.run_with_timeout(s.meeting, classifier, s.limits.max_minutes)
+    expect = s.expect.meeting or mt.MeetingExpect()
+    found = mt.score_meeting(
+        s.meeting, expect, run, s.expect.spoken_must_match, s.expect.spoken_must_not_match
+    )
+    checks = [Check(c.name, c.category, c.ok, c.detail) for c in found]
+    failed = [c for c in checks if not c.ok]
+    handled = [r.handled_ms for r in run.rows if r.handled_ms is not None]
+    result = ScenarioResult(
+        id=s.id,
+        set=s.set,
+        status="fail" if failed else "pass",
+        checks=tuple(checks),
+        reason="; ".join(c.name + (f" ({c.detail})" if c.detail else "") for c in failed[:4]),
+        turns=sum(1 for st in s.meeting.script if st.say is not None or st.chat is not None),
+        latency_ms_p50=mt.handled_p50(run),
+        latency_ms_max=round(max(handled)) if handled else None,
+        duration_ms=(time.monotonic_ns() - started) // 1_000_000,
+        transcript=tuple(
+            {"who": r.who, "event": r.event, "expect": r.expect, "got": r.got, "handled_ms": r.handled_ms}
+            for r in run.rows
+        ),
+    )
+    log.info("eval.scenario", scenario=s.id, status=result.status, reason=result.reason[:200])
+    return result
+
+
 async def run_all(scenarios: Sequence[Scenario], ctx: RunContext, parallel: int = 1) -> list[ScenarioResult]:
     results: dict[str, ScenarioResult] = {}
     runnable: list[Scenario] = []
+    meetings: list[Scenario] = []
     for s in scenarios:
         reason = skip_reason(s)
-        if reason is None:
-            runnable.append(s)
-        else:
+        if reason is not None:
             results[s.id] = ScenarioResult(id=s.id, set=s.set, status="skip", reason=reason)
+        elif s.is_meeting:
+            meetings.append(s)
+        else:
+            runnable.append(s)
+    if meetings:
+        meeting_llm = None if ctx.cfg.fake else build_live_llm(ctx.cfg)
+        for s in meetings:  # sequential: real-time scenarios measure command latency
+            results[s.id] = await run_meeting_scenario(s, ctx, meeting_llm)
     if runnable:
         llm = None if ctx.cfg.fake else build_live_llm(ctx.cfg)
         buyer_model = None if llm is None else buyer_text_model(ctx.cfg, llm)

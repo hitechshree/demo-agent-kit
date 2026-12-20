@@ -320,7 +320,9 @@ class MeetingMode:
             self.state.left = True
             if state is MeetingBotState.failed:
                 self.state.end_reason = EndReason.worker_error
-            elif self.tracker.humans_present > 0:
+            elif self.tracker.humans_present > 0 and self.state.joined_at is not None:
+                # Only a bot that was admitted can be removed from the call; leaving the lobby (waiting-room
+                # timeout, not admitted) is the meeting ending for the agent (task 2.7).
                 self.state.end_reason = EndReason.removed_from_meeting
             else:
                 self.state.end_reason = EndReason.meeting_ended
