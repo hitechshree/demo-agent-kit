@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading.RateLimiting;
 using DemoAgent.Core.Api.Api;
 using DemoAgent.Core.Api.Auth;
+using DemoAgent.Core.Api.Decks;
 using DemoAgent.Core.Api.Data;
 using DemoAgent.Core.Api.Endpoints;
 using DemoAgent.Core.Api.Jobs;
@@ -23,6 +24,8 @@ using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Secrets;
 using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Telemetry;
+using DemoAgent.Shared.Metering;
+using DemoAgent.Core.Api.Metering;
 using FluentValidation;
 
 namespace DemoAgent.Core.Api;
@@ -62,6 +65,8 @@ public static class CoreApiSetup
         services.AddKnowledgeSearchAuth(configuration);
         services.AddDemoAgentEmbeddings(configuration);
         services.AddScoped<KnowledgeSearch>();
+        services.AddSingleton(sp => SlideUrlSigner.Create(configuration["SLIDE_URL_SIGNING_KEY"],
+            DeploymentEnvironment.IsDevelopmentLike(configuration), sp.GetService<TimeProvider>() ?? TimeProvider.System));
         AddSessionEventIngest(services, configuration);
         services.AddSessionRateLimit(configuration);
         AddCaptcha(services, configuration);
@@ -70,6 +75,8 @@ public static class CoreApiSetup
             int.TryParse(configuration["VISITOR_CONCURRENT_SESSIONS"], NumberStyles.Integer, CultureInfo.InvariantCulture,
                 out var perVisitor) && perVisitor > 0 ? perVisitor : ConcurrencyLimits.DefaultPerVisitor,
             sp.GetService<TimeProvider>()));
+        services.AddSingleton(_ => new PlanAllowances(configuration[PlanAllowances.SettingName]));
+        services.AddSingleton(sp => new UsageQuota(sp.GetRequiredService<PlanAllowances>(), sp.GetService<TimeProvider>() ?? TimeProvider.System));
         var trusted = configuration["INTERNAL_TRUSTED_NETWORKS"];
         if (string.IsNullOrWhiteSpace(trusted) && !DeploymentEnvironment.IsDevelopmentLike(configuration))
         {
@@ -109,20 +116,31 @@ public static class CoreApiSetup
         var v1 = app.MapGroup("/v1");
         v1.MapPersonas();
         v1.MapApps();
+        v1.MapOnboarding();
         v1.MapProductMaps();
         v1.MapProductMapImport();
         v1.MapForbiddenRules();
         v1.MapPlaybooks();
         v1.MapKnowledgeSources();
         v1.MapKnowledgeSearch();
+        v1.MapDecks();
+        v1.MapSlideImages();
         v1.MapLinks();
         v1.MapSessions();
         v1.MapPrivacy();
+        v1.MapAuditLog();
+        v1.MapLeads();
+        v1.MapTenantSettings();
+        v1.MapIntegrations();
+        v1.MapWebhooks();
         v1.MapJobs();
+        v1.MapUsage();
         v1.MapUsers();
         v1.MapOpsTenants();
         app.MapWorkerEndpoints();
         app.MapWorkerJobEndpoints();
+        app.MapWorkerMeetingEndpoints();
+        app.MapWorkerDeckEndpoints();
         return app;
     }
 
@@ -143,6 +161,7 @@ public static class CoreApiSetup
         if (string.IsNullOrWhiteSpace(url))
         {
             services.AddSingleton<IIngestionQueue>(sp => sp.GetRequiredService<UnavailableServices>());
+            services.AddSingleton<IDeckRenderQueue, UnavailableDeckRenderQueue>();
             return;
         }
 
@@ -150,6 +169,7 @@ public static class CoreApiSetup
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIngestionQueue, RabbitMqIngestionQueue>();
+        services.AddSingleton<IDeckRenderQueue, RabbitMqDeckRenderQueue>();
         services.AddScoped<IMessageHandler<SessionEventBatch>, SessionEventBatchHandler>();
         services.AddHostedService(sp =>
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionEventBatch>>(sp, SessionEventsQueue));

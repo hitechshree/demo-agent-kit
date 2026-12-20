@@ -26,6 +26,7 @@ import { MapIssue } from './map-validation';
   imports: [MatButtonModule, MatChipsModule, MatProgressBarModule, RouterLink, ProblemBanner],
   template: `
     <a [routerLink]="['/apps', appId()]" i18n>&larr; App overview</a>
+    <a class="visual" [routerLink]="['/apps', appId(), 'maps', version(), 'visual']" data-testid="visual-view" i18n>Visual editor</a>
     @if (store.loading()) {
       <mat-progress-bar mode="indeterminate" />
     }
@@ -82,6 +83,7 @@ import { MapIssue } from './map-validation';
     }
   `,
   styles: `
+    .visual { margin-left: 16px; }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
     h1 { display: flex; gap: 12px; align-items: center; }
     .actions { display: flex; gap: 8px; }

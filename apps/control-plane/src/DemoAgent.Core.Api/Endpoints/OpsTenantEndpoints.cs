@@ -3,6 +3,7 @@ using DemoAgent.Core.Api.Auth;
 using DemoAgent.Core.Api.Tenants;
 using DemoAgent.Core.Api.Users;
 using DemoAgent.Shared.Auth;
+using DemoAgent.Shared.Metering;
 using DemoAgent.Shared.Security;
 using FluentValidation;
 
@@ -17,8 +18,9 @@ internal sealed record OpsPlanRequest(string Plan, int? MonthlyMinutesAllowance,
 internal sealed record OpsSuspendRequest(string Reason);
 
 internal sealed record OpsTenantResponse(
-    Guid Id, string Name, string Slug, string Plan, string Region, int MonthlyMinutesAllowance, bool HardStopAtAllowance,
-    string Status, DateTimeOffset? SuspendedAt, string? WidgetKey, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    Guid Id, string Name, string Slug, string Plan, string Region, int? MonthlyMinutesAllowance,
+    int EffectiveMonthlyMinutesAllowance, bool HardStopAtAllowance, string Status, DateTimeOffset? SuspendedAt, string? WidgetKey,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 internal sealed record OpsTenantCreated(OpsTenantResponse Tenant, Guid OwnerUserId, bool InvitationEmailSent);
 
@@ -82,44 +84,45 @@ internal static class OpsTenantEndpoints
     }
 
     private static async Task<IResult> CreateAsync(OpsTenantCreateRequest body, HttpContext http, TenantAdminStore store,
-        InvitationMailer mailer, CancellationToken ct)
+        InvitationMailer mailer, PlanAllowances plans, CancellationToken ct)
     {
-        var draft = new TenantDraft(body.Name, body.Slug, body.Plan, body.Region ?? "in", body.MonthlyMinutesAllowance ?? 1000,
+        var draft = new TenantDraft(body.Name, body.Slug, body.Plan, body.Region ?? "in", body.MonthlyMinutesAllowance,
             body.HardStopAtAllowance ?? false, body.AllowedWidgetOrigins ?? []);
         var (tenant, ownerId) = await store.CreateAsync(draft, new OwnerInvite(body.OwnerEmail, body.OwnerDisplayName), Subject(http), ct)
             .ConfigureAwait(false);
         var sent = await mailer.SendAsync(body.OwnerEmail, body.OwnerDisplayName, tenant.Name, Roles.Owner, ct).ConfigureAwait(false);
-        return Results.Created($"/v1/ops/tenants/{tenant.Id}", new OpsTenantCreated(ToResponse(tenant), ownerId, sent));
+        return Results.Created($"/v1/ops/tenants/{tenant.Id}", new OpsTenantCreated(ToResponse(tenant, plans), ownerId, sent));
     }
 
-    private static async Task<IResult> GetAsync(Guid tenantId, TenantAdminStore store, CancellationToken ct) =>
-        Results.Ok(ToResponse(await store.GetAsync(tenantId, ct).ConfigureAwait(false) ?? throw ApiException.NotFound("Tenant")));
+    private static async Task<IResult> GetAsync(Guid tenantId, TenantAdminStore store, PlanAllowances plans, CancellationToken ct) =>
+        Results.Ok(ToResponse(await store.GetAsync(tenantId, ct).ConfigureAwait(false) ?? throw ApiException.NotFound("Tenant"), plans));
 
     private static async Task<IResult> ChangePlanAsync(Guid tenantId, OpsPlanRequest body, HttpContext http, TenantAdminStore store,
-        CancellationToken ct)
+        PlanAllowances plans, CancellationToken ct)
     {
         var tenant = await store.ChangePlanAsync(tenantId, new PlanChange(body.Plan, body.MonthlyMinutesAllowance,
             body.HardStopAtAllowance), Subject(http), ct).ConfigureAwait(false) ?? throw ApiException.NotFound("Tenant");
-        return Results.Ok(ToResponse(tenant));
+        return Results.Ok(ToResponse(tenant, plans));
     }
 
     private static Task<IResult> SuspendAsync(Guid tenantId, OpsSuspendRequest body, HttpContext http, TenantAdminStore store,
-        TenantAccess access, CancellationToken ct) => SetStatusAsync(tenantId, true, body.Reason, http, store, access, ct);
+        TenantAccess access, PlanAllowances plans, CancellationToken ct) =>
+        SetStatusAsync(tenantId, true, body.Reason, http, store, access, plans, ct);
 
     private static Task<IResult> ReactivateAsync(Guid tenantId, HttpContext http, TenantAdminStore store, TenantAccess access,
-        CancellationToken ct) => SetStatusAsync(tenantId, false, null, http, store, access, ct);
+        PlanAllowances plans, CancellationToken ct) => SetStatusAsync(tenantId, false, null, http, store, access, plans, ct);
 
     private static async Task<IResult> SetStatusAsync(Guid tenantId, bool suspend, string? reason, HttpContext http,
-        TenantAdminStore store, TenantAccess access, CancellationToken ct)
+        TenantAdminStore store, TenantAccess access, PlanAllowances plans, CancellationToken ct)
     {
         var tenant = await store.SetStatusAsync(tenantId, suspend, reason, Subject(http), ct).ConfigureAwait(false)
             ?? throw ApiException.NotFound("Tenant");
         access.Invalidate(tenantId);
-        return Results.Ok(ToResponse(tenant));
+        return Results.Ok(ToResponse(tenant, plans));
     }
 
     private static string Subject(HttpContext http) => http.User.FindFirst(JwtSetup.SubjectClaim)?.Value ?? "unknown";
 
-    private static OpsTenantResponse ToResponse(TenantRecord t) => new(t.Id, t.Name, t.Slug, t.Plan, t.Region,
-        t.MonthlyMinutesAllowance, t.HardStopAtAllowance, t.Status, t.SuspendedAt, t.WidgetKey, t.CreatedAt, t.UpdatedAt);
+    private static OpsTenantResponse ToResponse(TenantRecord t, PlanAllowances plans) => new(t.Id, t.Name, t.Slug, t.Plan, t.Region,
+        t.MonthlyMinutesAllowance, plans.For(t.Plan, t.MonthlyMinutesAllowance), t.HardStopAtAllowance, t.Status, t.SuspendedAt, t.WidgetKey, t.CreatedAt, t.UpdatedAt);
 }

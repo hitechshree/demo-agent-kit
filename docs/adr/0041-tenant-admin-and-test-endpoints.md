@@ -15,8 +15,10 @@ through the API (SQL or map import only; the worker ignored `totp_secret`), and 
    carry a home `tenant_id` (the Gateway is unchanged); `/v1/ops/*` skips tenant access rules. The target tenant is
    only the `{tenantId}` path parameter (hard rule 7). SQL runs on the ops data source (BYPASSRLS) inside one
    transaction that also writes `audit_log` rows in the target tenant (`actor_user_id` NULL, operator `sub` in
-   `after.ops_subject`). Create generates a `pk_live_` widget key and invites the first owner.
-2. **Suspension.** `core.tenants.status` (`active|suspended`, migration 0006). A suspended tenant's admin calls and
+   `after.ops_subject`). Create generates a `pk_live_` widget key and invites the first owner. Allowances follow ADR 0027: `monthly_minutes_allowance` is the
+   tenant's own override, null (the default on create, and when a plan change omits it) means the plan's; responses
+   also show `effective_monthly_minutes_allowance`. A plan change keeps `hard_stop_at_allowance` unless given.
+2. **Suspension.** `core.tenants.status` (`active|suspended`, migration 0011). A suspended tenant's admin calls and
    new sessions get 403 "The tenant is suspended."; live sessions are not killed. Status is read per request through
    `TenantAccess` (ops data source, 30 s cache, invalidated locally on change), so other replicas follow within 30 s.
 3. **Users map to IdP subjects, no IdP calls.** `core.users.status` (`invited|active|removed`). Owners invite (pending
@@ -46,4 +48,6 @@ through the API (SQL or map import only; the worker ignored `totp_secret`), and 
 - Test jobs return no screenshot or recording yet.
 - The IdP must issue `ops_role` only to operators, and the `email` claim for invitation binding.
 - Removing a user does not revoke IdP sessions; Core.Api refuses the tokens instead.
+- Merged with main after tasks 3.2-3.5: the migration is 0011 (`20261218000000_TenantAdmin`, after `_Usage`); its
+  down step lifts FORCE RLS on `core.jobs` for the one DELETE of test jobs, like 0010 does.
 - Fixed on the way: a duplicate `using` in `CoreApiSetup.cs` on main that broke the build (CS0105).

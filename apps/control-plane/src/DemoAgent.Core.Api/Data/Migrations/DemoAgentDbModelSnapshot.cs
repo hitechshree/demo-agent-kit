@@ -132,6 +132,102 @@ namespace DemoAgent.Core.Api.Data.Migrations
                     b.ToTable("briefs", "core");
                 });
 
+            modelBuilder.Entity("DemoAgent.Core.Api.Data.Entities.Deck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("RenderedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rendered_at");
+
+                    b.Property<int>("SlideCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("slide_count");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source_key");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source_type");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_decks");
+
+                    b.ToTable("decks", "knowledge");
+                });
+
+            modelBuilder.Entity("DemoAgent.Core.Api.Data.Entities.DeckSlide", b =>
+                {
+                    b.Property<Guid>("DeckId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deck_id");
+
+                    b.Property<int>("SlideIndex")
+                        .HasColumnType("integer")
+                        .HasColumnName("slide_index");
+
+                    b.Property<string>("ImageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("image_key");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<string>("Title")
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.HasKey("DeckId", "SlideIndex")
+                        .HasName("pk_deck_slides");
+
+                    b.ToTable("deck_slides", "knowledge");
+                });
+
             modelBuilder.Entity("DemoAgent.Core.Api.Data.Entities.Feature", b =>
                 {
                     b.Property<Guid>("Id")
@@ -264,10 +360,98 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("type");
 
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
                     b.HasKey("Id")
                         .HasName("pk_integrations");
 
                     b.ToTable("integrations", "core");
+                });
+
+            modelBuilder.Entity("DemoAgent.Core.Api.Data.Entities.IntegrationDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("event_type");
+
+                    b.Property<string>("ExternalId")
+                        .HasColumnType("text")
+                        .HasColumnName("external_id");
+
+                    b.Property<Guid>("IntegrationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("integration_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<int?>("LastStatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_status_code");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<JsonDocument>("Payload")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_integration_deliveries");
+
+                    b.ToTable("integration_deliveries", "core");
                 });
 
             modelBuilder.Entity("DemoAgent.Core.Api.Data.Entities.Job", b =>
@@ -576,6 +760,50 @@ namespace DemoAgent.Core.Api.Data.Migrations
                     b.ToTable("map_pages", "core");
                 });
 
+            modelBuilder.Entity("DemoAgent.Core.Api.Data.Entities.OAuthState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodeVerifier")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code_verifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("StateHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state_hash");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_oauth_states");
+
+                    b.ToTable("oauth_states", "core");
+                });
+
             modelBuilder.Entity("DemoAgent.Core.Api.Data.Entities.Persona", b =>
                 {
                     b.Property<Guid>("Id")
@@ -590,6 +818,11 @@ namespace DemoAgent.Core.Api.Data.Migrations
                     b.Property<string>("BookingLink")
                         .HasColumnType("text")
                         .HasColumnName("booking_link");
+
+                    b.Property<string>("BookingProvider")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("booking_provider");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -621,6 +854,10 @@ namespace DemoAgent.Core.Api.Data.Migrations
                     b.Property<int>("MaxMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("max_minutes");
+
+                    b.Property<JsonDocument>("MeetingSlides")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("meeting_slides");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -854,6 +1091,10 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("map_version_id");
 
+                    b.Property<DateTimeOffset?>("MeteredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("metered_at");
+
                     b.Property<Guid>("PersonaId")
                         .HasColumnType("uuid")
                         .HasColumnName("persona_id");
@@ -1077,7 +1318,7 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("meeting_recording_enabled");
 
-                    b.Property<int>("MonthlyMinutesAllowance")
+                    b.Property<int?>("MonthlyMinutesAllowance")
                         .HasColumnType("integer")
                         .HasColumnName("monthly_minutes_allowance");
 
@@ -1150,6 +1391,10 @@ namespace DemoAgent.Core.Api.Data.Migrations
                         .HasPrecision(12, 4)
                         .HasColumnType("numeric(12,4)")
                         .HasColumnName("cost_usd");
+
+                    b.Property<int>("DocParsePages")
+                        .HasColumnType("integer")
+                        .HasColumnName("doc_parse_pages");
 
                     b.Property<decimal>("MeetingMinutes")
                         .HasPrecision(12, 2)

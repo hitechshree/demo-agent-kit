@@ -7,6 +7,9 @@ import { Role } from '../../core/auth/roles';
 import { fakeAuth } from '../../../testing/fakes';
 import { PersonasPage } from './personas.page';
 
+/** Full-page flow; under coverage on a loaded machine it can exceed the default 5 s (BLOCKERS B-013). */
+const SLOW_UI_TEST_MS = 15_000;
+
 const ava: Persona = {
   id: 'p1',
   name: 'Ava',
@@ -93,7 +96,7 @@ describe('PersonasPage', () => {
     buttonWith(el, 'Remove').click();
     await fixture.whenStable();
     expect(el.querySelectorAll('.question').length).toBe(0);
-  });
+  }, SLOW_UI_TEST_MS);
 
   it('blocks invalid input and creates a new persona with POST', async () => {
     const fixture = await setup('owner', []);

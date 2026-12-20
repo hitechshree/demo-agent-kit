@@ -59,6 +59,7 @@ public sealed class TenantAdminApiTests(ApiFixture api)
 
         var read = await ApiAssert.Ok(await Ops().GetAsync(new Uri($"/v1/ops/tenants/{tenant}", UriKind.Relative)));
         Assert.Equal("growth", read.GetProperty("plan").GetString());
+        Assert.Equal(500, read.GetProperty("monthly_minutes_allowance").GetInt32());
 
         await using var db = api.Db.CreateDb(Database.Roles.App, tenant);
         var actions = await db.AuditLog.Select(a => a.Action).ToListAsync();
@@ -90,6 +91,13 @@ public sealed class TenantAdminApiTests(ApiFixture api)
         var plan = await ApiAssert.Ok(await Ops().PutJson($"/v1/ops/tenants/{tenant}/plan",
             new { plan = "enterprise", monthly_minutes_allowance = 9000, hard_stop_at_allowance = true }));
         Assert.Equal(9000, plan.GetProperty("monthly_minutes_allowance").GetInt32());
+        Assert.Equal(9000, plan.GetProperty("effective_monthly_minutes_allowance").GetInt32());
+
+        // ADR 0027: no own allowance = the plan's (enterprise 10000 by default); the hard stop is kept when omitted.
+        var planDefault = await ApiAssert.Ok(await Ops().PutJson($"/v1/ops/tenants/{tenant}/plan", new { plan = "enterprise" }));
+        Assert.Equal(JsonValueKind.Null, planDefault.GetProperty("monthly_minutes_allowance").ValueKind);
+        Assert.Equal(10_000, planDefault.GetProperty("effective_monthly_minutes_allowance").GetInt32());
+        Assert.True(planDefault.GetProperty("hard_stop_at_allowance").GetBoolean());
 
         var suspended = await ApiAssert.Ok(await Ops().PostJson($"/v1/ops/tenants/{tenant}/suspend", new { reason = "unpaid" }));
         Assert.Equal("suspended", suspended.GetProperty("status").GetString());

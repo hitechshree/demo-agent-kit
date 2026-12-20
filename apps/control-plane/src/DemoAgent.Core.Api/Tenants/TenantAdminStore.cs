@@ -46,7 +46,7 @@ public sealed class TenantAdminStore(OpsDataSource ops, TimeProvider clock)
                     insert.Parameters.AddWithValue("slug", draft.Slug);
                     insert.Parameters.AddWithValue("plan", draft.Plan);
                     insert.Parameters.AddWithValue("region", draft.Region);
-                    insert.Parameters.AddWithValue("allowance", draft.MonthlyMinutesAllowance);
+                    insert.Parameters.Add(new NpgsqlParameter<int?>("allowance", draft.MonthlyMinutesAllowance));
                     insert.Parameters.AddWithValue("hard_stop", draft.HardStopAtAllowance);
                     insert.Parameters.AddWithValue("origins", draft.AllowedWidgetOrigins.ToArray());
                     insert.Parameters.AddWithValue("widget_key", NewWidgetKey());
@@ -87,13 +87,13 @@ public sealed class TenantAdminStore(OpsDataSource ops, TimeProvider clock)
         }
     }
 
-    /// <summary>Changes the plan (and allowance); null when the tenant does not exist.</summary>
+    /// <summary>Changes the plan and allowance (null = the plan's); null when the tenant does not exist.</summary>
     public Task<TenantRecord?> ChangePlanAsync(Guid tenantId, PlanChange change, string opsSubject, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(change);
         return UpdateAsync(tenantId, "tenant.plan_changed", """
             UPDATE core.tenants SET plan = @plan,
-              monthly_minutes_allowance = COALESCE(@allowance, monthly_minutes_allowance),
+              monthly_minutes_allowance = @allowance,
               hard_stop_at_allowance = COALESCE(@hard_stop, hard_stop_at_allowance), updated_at = @now
             WHERE id = @id
             """, command =>
@@ -165,7 +165,7 @@ public sealed class TenantAdminStore(OpsDataSource ops, TimeProvider clock)
                 }
 
                 return new TenantRecord(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
-                    reader.GetString(4), reader.GetInt32(5), reader.GetBoolean(6), reader.GetString(7),
+                    reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetInt32(5), reader.GetBoolean(6), reader.GetString(7),
                     reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8), reader.IsDBNull(9) ? null : reader.GetString(9),
                     reader.GetFieldValue<DateTimeOffset>(10), reader.GetFieldValue<DateTimeOffset>(11));
             }

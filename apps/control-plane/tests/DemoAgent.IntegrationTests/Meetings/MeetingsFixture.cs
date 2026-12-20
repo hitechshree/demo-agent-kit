@@ -14,9 +14,12 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using meetings::DemoAgent.Meetings;
+using meetings::DemoAgent.Meetings.EntryPoints.Calendar;
+using meetings::DemoAgent.Meetings.EntryPoints.Slack;
 using meetings::DemoAgent.Meetings.Messaging;
 using meetings::DemoAgent.Meetings.Notifications;
 using meetings::DemoAgent.Meetings.Scheduling;
@@ -47,6 +50,17 @@ public sealed class MeetingsFixture : IAsyncLifetime
     public RecordingScheduler Scheduler { get; } = new();
 
     public CapturingLogs Logs { get; } = new();
+
+    // Entry points (task 2.5): Slack signing secret, recorded Slack posts, fake calendars.
+    public const string SlackSecret = "slack-signing-secret-for-tests";
+
+    public RecordingSlackPoster Slack { get; } = new();
+
+    public FakeCalendarProvider Google => Factory.Services.GetServices<ICalendarProvider>().OfType<FakeCalendarProvider>().First(p => p.Name == "google");
+
+    public FakeCalendarProvider Outlook => Factory.Services.GetServices<ICalendarProvider>().OfType<FakeCalendarProvider>().First(p => p.Name == "outlook");
+
+    public string VaultPath => Path.Combine(_scratch, "vault.json");
 
 #pragma warning disable CA1822 // reads naturally next to the instance members
     public Guid TenantA => DevSeeder.InternalTenantId;
@@ -80,6 +94,9 @@ public sealed class MeetingsFixture : IAsyncLifetime
             web.UseSetting("RABBITMQ_URL", "");
             web.UseSetting("RECALL_API_KEY", "");
             web.UseSetting(MeetingsSetup.DisableSchedulerKey, "true");
+            web.UseSetting("SLACK_SIGNING_SECRET", SlackSecret);
+            web.UseSetting("MEETING_AGENT_EMAIL_DOMAIN", "agents.demo.test");
+            web.UseSetting("ADMIN_CONSOLE_URL", "https://console.demo.test");
             web.ConfigureLogging(l => l.AddProvider(Logs));
             web.ConfigureTestServices(services =>
             {
@@ -88,6 +105,10 @@ public sealed class MeetingsFixture : IAsyncLifetime
                 services.AddSingleton<IMeetingEvents>(Events);
                 services.AddSingleton<INotifier>(Notifier);
                 services.AddSingleton<IMeetingScheduler>(Scheduler);
+                services.AddSingleton<ISlackPoster>(Slack);
+                services.RemoveAll<ICalendarProvider>();
+                services.AddSingleton<ICalendarProvider>(sp => new FakeCalendarProvider("google", Clock));
+                services.AddSingleton<ICalendarProvider>(sp => new FakeCalendarProvider("outlook", Clock));
             });
         });
         _ = Factory.Server;
@@ -107,11 +128,11 @@ public sealed class MeetingsFixture : IAsyncLifetime
         }
     }
 
-    public HttpClient Client(string role = "admin", Guid? tenant = null)
+    public HttpClient Client(string role = "admin", Guid? tenant = null, Guid? subject = null)
     {
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", ApiFixture.Token(role, tenant ?? TenantA, DevSeeder.AdminUserId.ToString()));
+            new AuthenticationHeaderValue("Bearer", ApiFixture.Token(role, tenant ?? TenantA, (subject ?? DevSeeder.AdminUserId).ToString()));
         return client;
     }
 
@@ -127,6 +148,17 @@ public sealed class MeetingsFixture : IAsyncLifetime
 
     public Task<string?> BotColumnAsync(Guid botId, string column) =>
         Db.ScalarAsync<string>($"SELECT {column}::text FROM meetings.meeting_bots WHERE id = '{botId}'");
+}
+
+public sealed class RecordingSlackPoster : ISlackPoster
+{
+    public ConcurrentQueue<(Uri Url, string Text)> Posts { get; } = new();
+
+    public Task PostAsync(Uri responseUrl, string text, CancellationToken ct)
+    {
+        Posts.Enqueue((responseUrl, text));
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class ManualClock(DateTimeOffset start) : TimeProvider

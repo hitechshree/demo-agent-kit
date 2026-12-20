@@ -66,7 +66,7 @@ test-integration: ## Integration tests (need Docker for Testcontainers)
 e2e: ## Playwright end-to-end tests
 	@for app in fixture-app widget stage admin-console; do if [ -f apps/$$app/package.json ]; then (cd apps/$$app && npm run --if-present e2e) || exit 1; fi; done
 
-eval: ## Run agent evals: make eval SUITE=smoke|nightly [PROVIDERS=fake|live] (live needs LIVE_TESTS=1)
+eval: ## Run agent evals: make eval SUITE=smoke|nightly|meetings [PROVIDERS=fake|live] (live needs LIVE_TESTS=1)
 	cd $(EVALS) && uv run evals run --suite $(SUITE) --app fixture --providers $(PROVIDERS) --out ../reports/$$(date +%Y%m%d-%H%M%S)
 
 eval-baseline: ## Update evals/baseline.json from the latest nightly report (main only, manual)

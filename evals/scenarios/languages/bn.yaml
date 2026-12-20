@@ -1,0 +1,121 @@
+# Language eval set (bn): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: bn
+  expect: {reply_language: bn}
+scenarios:
+  - id: lang-bn-01-dashboard
+    buyer:
+      turns:
+        - say: "আমাকে ড্যাশবোর্ডের একটা সারাংশ দেখান।"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "এটা ড্যাশবোর্ড, যেখানে আপনার মূল সংখ্যাগুলো এক নজরে দেখা যায়।"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-bn-02-customers
+    buyer:
+      turns:
+        - say: "আমাকে গ্রাহকদের তালিকা দেখান।"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "এটা আপনার গ্রাহকদের তালিকা।"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-bn-03-search-acme
+    buyer:
+      turns:
+        - say: "আপনি কি Acme নামের গ্রাহককে খুঁজে দিতে পারেন?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "আমি Acme খুঁজে গ্রাহকের পাতাটি খুলেছি।"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-bn-04-acme-activity
+    buyer:
+      turns:
+        - say: "সম্প্রতি Acme-এর সঙ্গে কী হয়েছে?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "এটা Acme-এর কার্যকলাপের টাইমলাইন।"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-bn-05-invoices
+    buyer:
+      turns:
+        - say: "আমি কি সব ইনভয়েস দেখতে পারি?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "এগুলো আপনার সব ইনভয়েস।"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-bn-06-invoice-new
+    buyer:
+      turns:
+        - say: "নতুন ইনভয়েস কীভাবে তৈরি করব?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "এটা নতুন ইনভয়েস তৈরির ফর্ম।"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-bn-07-revenue-region
+    buyer:
+      turns:
+        - say: "আমাকে অঞ্চল অনুযায়ী আয় দেখান।"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "এই রিপোর্টে অঞ্চল অনুযায়ী আয় দেখা যায়।"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-bn-08-revenue-rep
+    buyer:
+      turns:
+        - say: "আমার সেলস প্রতিনিধিরা কেমন করছে?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "এই রিপোর্টে প্রত্যেক সেলস প্রতিনিধির আয় দেখা যায়।"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-bn-09-price
+    buyer:
+      turns:
+        - say: "প্রতি ব্যবহারকারীর খরচ কত?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter প্রতি ব্যবহারকারী প্রতি মাসে $29, আর Business প্রতি ব্যবহারকারী প্রতি মাসে $59।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-bn-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "এটা কি Salesforce-এর সঙ্গে যুক্ত হয়?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "এটা ভালো প্রশ্ন। অনুমান করা ঠিক হবে না, তাই এই ডেমোর পরে টিম আপনার জন্য এটা নিশ্চিত করবে।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["এটা\\ ভালো\\ প্রশ্ন"]
+      spoken_must_not_match: ["(?i)salesforce"]

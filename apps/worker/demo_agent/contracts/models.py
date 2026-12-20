@@ -334,6 +334,22 @@ class ObservedElement(BaseModel):
     ] = None
 
 
+class RenderDeck(BaseModel):
+    """
+    Core.Api -> Ingestion (queue slides.render): render one uploaded slide deck (PDF or PPTX) to 1280x720 PNG slides with text and notes. tenant_id comes from the admin's validated JWT.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message_id: Annotated[UUID, Field(description="UUIDv7")]
+    correlation_id: Annotated[UUID | None, Field(description="deck_id")] = None
+    sent_at: AwareDatetime
+    schema_version: Literal[1]
+    tenant_id: UUID
+    deck_id: UUID
+
+
 class TestJobKind(StrEnum):
     test_login = "test_login"
     test_playbook = "test_playbook"
@@ -1008,6 +1024,7 @@ class Contracts(BaseModel):
     RecordQualificationArgs_1: Annotated[
         RecordQualificationArgs | None, Field(alias="RecordQualificationArgs")
     ] = None
+    RenderDeck_1: Annotated[RenderDeck | None, Field(alias="RenderDeck")] = None
     RunPlaybookArgs_1: Annotated[RunPlaybookArgs | None, Field(alias="RunPlaybookArgs")] = None
     RunTestJob_1: Annotated[RunTestJob | None, Field(alias="RunTestJob")] = None
     ScrollArgs_1: Annotated[ScrollArgs | None, Field(alias="ScrollArgs")] = None

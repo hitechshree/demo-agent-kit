@@ -14,7 +14,10 @@ describe('parseConfig', () => {
       key: KEY, appId: APP, position: 'bottom-left', label: 'Try it', language: 'hi', theme: 'dark',
       languages: ['en', 'hi'], product: 'Acme CRM', bookingUrl: 'https://book.example.test/x', mode: 'modal',
       apiBase: 'https://cdn.example.test', appUrl: 'https://cdn.example.test/widget/v1/widget-app.js',
+      meetingJoin: false,
     });
+    expect(parseConfig({ key: KEY, app: APP, meetingJoin: 'true' }, SCRIPT).meetingJoin).toBe(true);
+    expect(parseConfig({ key: KEY, app: APP, meetingJoin: 'yes' }, SCRIPT).meetingJoin).toBe(false);
   });
 
   it('falls back to safe defaults for missing or malformed values', () => {

@@ -11,4 +11,7 @@ public sealed class UsageMonthly
     public decimal CostUsd { get; init; }
     public DateTimeOffset? Alert80SentAt { get; init; }
     public DateTimeOffset? Alert100SentAt { get; init; }
+
+    /// <summary>Pages sent to Sarvam Document AI this month (Ingestion's page cap, ADR 0037).</summary>
+    public int DocParsePages { get; init; }
 }

@@ -45,6 +45,10 @@ POST /v1/ops/tenants   (ops_role=ops)
 - Suspend (all admin calls and new sessions answer 403 "The tenant is suspended."; live sessions finish):
   `POST /v1/ops/tenants/{tenantId}/suspend {"reason": "..."}`; undo with `POST .../reactivate`. Other replicas
   notice within 30 s (membership cache).
+- `monthly_minutes_allowance` may be omitted or null: the plan's monthly minutes (starter 300, growth 1500,
+  enterprise 10000, internal 1000, overridable per deployment with `PLAN_MINUTES_ALLOWANCE`); set a number only for a
+  tenant-specific deal (ADR 0027). The tenant's owner switches `hard_stop_at_allowance` in the console under Usage &
+  billing.
 - Defaults not settable through the API (retention, recording switches): `data_retention_days` 90,
   `recording_enabled` true, `meeting_recording_enabled` false (the owner edits recording switches; retention still
   needs `demoagent_ops` SQL, reviewed by a second person).

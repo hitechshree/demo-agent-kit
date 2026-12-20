@@ -589,9 +589,11 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aio-pika" },
+    { name = "aiohttp" },
     { name = "cryptography" },
     { name = "httpx" },
     { name = "jinja2" },
+    { name = "jsonschema" },
     { name = "livekit-agents" },
     { name = "livekit-api" },
     { name = "livekit-plugins-silero" },
@@ -609,6 +611,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "redis" },
     { name = "structlog" },
+    { name = "websockets" },
 ]
 
 [package.optional-dependencies]
@@ -638,10 +641,12 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aio-pika", specifier = "==10.2.6" },
+    { name = "aiohttp", specifier = "==3.14.5" },
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "faster-whisper", marker = "extra == 'local-voice'", specifier = "==1.2.1" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "kokoro-onnx", marker = "extra == 'local-voice'", specifier = "==0.6.1" },
     { name = "livekit-agents", specifier = "==1.9.3" },
     { name = "livekit-api", specifier = "==2.0.1" },
@@ -662,6 +667,7 @@ requires-dist = [
     { name = "redis", specifier = "==8.2.1" },
     { name = "structlog", specifier = ">=26.1.0" },
     { name = "vosk", marker = "extra == 'local-voice'", specifier = "==0.3.45" },
+    { name = "websockets", specifier = "==17.4" },
 ]
 provides-extras = ["local-voice"]
 

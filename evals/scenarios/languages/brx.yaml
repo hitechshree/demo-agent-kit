@@ -1,0 +1,121 @@
+# Language eval set (brx): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: brx
+  expect: {reply_language: brx}
+scenarios:
+  - id: lang-brx-01-dashboard
+    buyer:
+      turns:
+        - say: "आंनो डेसबर्ड नि सारांश दिन्थि।"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "बेयो डेसबर्ड, बेयाव नोंथांनि गाहाय अनजिमाफोर मोनसे नायनायआव नुयो।"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-brx-02-customers
+    buyer:
+      turns:
+        - say: "आंनो बाइग्रा फोरनि लिस्ट दिन्थि।"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "बेयो नोंथांनि बाइग्रा फोरनि लिस्ट।"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-brx-03-search-acme
+    buyer:
+      turns:
+        - say: "नों Acme बाइग्राखौ नागिरनो हागौ नामा?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "आं Acme खौ नागिरबाय आरो बाइग्रा नि बिलाइखौ खेवबाय।"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-brx-04-acme-activity
+    buyer:
+      turns:
+        - say: "गोदानै Acme जों मा जादों?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "बेयो Acme नि हाबाफारि टाइमलाइन।"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-brx-05-invoices
+    buyer:
+      turns:
+        - say: "आं गासै इनभयेसफोरखौ नुनो हागौ नामा?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "बेफोर नोंथांनि गासै इनभयेस।"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-brx-06-invoice-new
+    buyer:
+      turns:
+        - say: "गोदान इनभयेस माबोरै सोरजिगोन?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "बेयो गोदान इनभयेस सोरजिनाय फर्म।"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-brx-07-revenue-region
+    buyer:
+      turns:
+        - say: "आंनो थावनि बादि मोननाय दिन्थि।"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "बेयो रिपर्टआ थावनि बादि मोननाय दिन्थियो।"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-brx-08-revenue-rep
+    buyer:
+      turns:
+        - say: "आंनि सेल्स प्रतिनिधिफोरा माबोरै खामानि मावगासिनो दं?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "बेयो रिपर्टआ मोनफ्रोम सेल्स प्रतिनिधिनि मोननाय दिन्थियो।"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-brx-09-price
+    buyer:
+      turns:
+        - say: "मोनफ्रोम बाहायग्रानि थाखाय बेनि बेसेन बेसेबां?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter मोनफ्रोम बाहायग्रानि थाखाय दानफ्रोमबो $29, आरो Business दानफ्रोमबो $59।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-brx-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "बेयो Salesforce जों गोरोबो नामा?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "बेयो मोजां सोंथि। आनदाज खालामनाय मोजां नङा, बेनिखायनो बे डेमोनि उनाव टीमआ नोंथांनि थाखाय बेखौ थार खालामगोन।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["बेयो\\ मोजां\\ सोंथि"]
+      spoken_must_not_match: ["(?i)salesforce"]

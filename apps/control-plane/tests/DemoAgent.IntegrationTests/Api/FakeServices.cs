@@ -1,11 +1,12 @@
 using DemoAgent.Core.Api.Data.Entities;
+using DemoAgent.Core.Api.Decks;
 using DemoAgent.Core.Api.Services;
 
 namespace DemoAgent.IntegrationTests.Api;
 
 /// <summary>Fakes for the services Core.Api calls but does not own; each records its calls.</summary>
-internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue, ITestJobDispatcher,
-    DemoAgent.Shared.Email.IEmailSender
+internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue, IDeckRenderQueue,
+    ITestJobDispatcher, DemoAgent.Shared.Email.IEmailSender
 {
     public bool HasCapacity { get; set; } = true;
 
@@ -14,6 +15,11 @@ internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJob
     public List<(Guid Session, string Reason)> Ended { get; } = [];
 
     public List<Guid> Enqueued { get; } = [];
+
+    public List<Guid> DecksQueued { get; } = [];
+
+    /// <summary>When set, deck rendering answers like a broker that is down (503).</summary>
+    public bool DeckQueueDown { get; set; }
 
     public Task<WorkerAssignment?> AssignAsync(WorkerRequest request, CancellationToken ct)
     {
@@ -73,6 +79,21 @@ internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJob
         lock (Enqueued)
         {
             Enqueued.Add(sourceId);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task EnqueueRenderAsync(Guid tenantId, Guid deckId, CancellationToken ct)
+    {
+        if (DeckQueueDown)
+        {
+            throw UnavailableDeckRenderQueue.Unavailable();
+        }
+
+        lock (DecksQueued)
+        {
+            DecksQueued.Add(deckId);
         }
 
         return Task.CompletedTask;
