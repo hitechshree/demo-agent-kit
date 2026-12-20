@@ -256,3 +256,11 @@
     - Set `PLAN_MINUTES_ALLOWANCE` identically for Core.Api, PostProcessing and Meetings, and add it to the Helm chart
       (`infra/helm/demo-agent`, not there yet).
     - On a Docker machine, verify real SMTP delivery of the usage-alert emails.
+50. **Meeting tests and evals / Phase 2 exit (task 2.7, ADR 0040)**, needs the Recall key (item 33) and the meeting relay
+    (BLOCKERS B-015):
+    - Hold 30 real meetings (10 each on Zoom, Teams and Meet) with a sales rep present.
+    - From Grafana dashboard 5: meeting voice response p50 <= 1.8 s.
+    - Review the recordings: wrong interruptions < 5%; the disclosure was posted in 100% of real meetings.
+    - Per platform run `cd apps/worker && LIVE_TESTS=1 uv run pytest -m live tests/live/test_meetings_live.py -s`
+      (steps in `docs/runbooks/meetings-live-tests.md`).
+    - Add `promtool check rules` and `amtool check-config` steps to CI (not installed locally).

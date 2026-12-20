@@ -122,6 +122,8 @@
 - Persona aliases and tenant-user emails are not in the worker session context. Per-language disclosure texts:
   partly resolved by task 3.4 (2026-12-20), which passes the per-language disclosure to meeting mode.
 - Zoom is not re-applied after browser-crash recovery (BrowserWatch reload).
+- Grafana dashboard 5 (meetings, task 2.7) and the meeting alerts were not tried under docker compose (no Docker here);
+  promtool/amtool are not installed locally, so the rules were only parsed by the repo tests.
 - Next: build the relay; extend the Core.Api worker context and the worker models; re-apply zoom in recovery, with tests.
 
 ## B-016 Meeting entry point test gaps (open, code follow-up, not a human blocker)

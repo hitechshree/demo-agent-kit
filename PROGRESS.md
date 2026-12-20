@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 12 done (3.5 usage metering); paused follow-up worktrees in .worktrees/ to be resumed
+Current task: merge batch 13 done (2.7 meeting tests and evals); 37 of 38 build tasks merged (0.10 left); paused follow-up worktrees in .worktrees/ to be resumed
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -51,8 +51,8 @@ Last updated: 2026-12-16T12:00:00Z
 | 2 | 2.4 Slides | DONE (LibreOffice/PDFium in Docker SKIPPED-NEEDS-HUMAN, HUMAN-TODO 40; follow-ups B-013) | 05f3369 | deck upload/render API (/v1/decks), signed slide URLs (/v1/slides/{token}, HMAC 3 h), RenderDeck queue slides.render, Ingestion soffice converter + PDFium renderer, persona meeting_slides, worker present_slides tool; renumbered to migration 0006_slides at merge (EF 20261216120000_Slides after ExploreJobs, designer = snapshot); ADR 0032 |
 | 2 | 2.5 Entry points | DONE (OAuth apps, Slack app and real-meeting joins SKIPPED-NEEDS-HUMAN, HUMAN-TODO 45; test gaps B-016) | 30e84a3 | meeting entry points: Slack /demo-agent command (signed, replay-safe), Google/Microsoft calendar connect + sync + auto-join for invited agent address, widget "Join my meeting instead", bot list; admin console Meetings page; migration 0008_meeting_entry_points (EF 20261216140000_MeetingEntryPoints, no model change); ADR 0034 |
 | 2 | 2.6 Meeting briefs | DONE (live Zoom/Teams/Meet SKIPPED-NEEDS-HUMAN, HUMAN-TODO 35; follow-ups B-012) | e42c786 | meeting briefs with participants, talk time and questions; queue meeting.state.postprocessing; brief prompt v2; MeetingBotStateChanged carries tenant_id; ADR 0035 |
-| 2 | 2.7 Tests and evals | TODO | | |
-| 2 | Exit: 30 real meetings | TODO | | human |
+| 2 | 2.7 Tests and evals | DONE (merged; real-meeting exit criteria SKIPPED-NEEDS-HUMAN, HUMAN-TODO 50) | d9535aa | meeting replay/unit/integration tests, meetings eval suite (11/11, gate meetings_100, fake mode), Grafana dashboard 5 (meetings) and meeting alerts, live meeting test runbook (docs/runbooks/meetings-live-tests.md); ADR 0040 |
+| 2 | Exit: 30 real meetings | SKIPPED-NEEDS-HUMAN (30 real meetings, voice p50 <= 1.8 s, interruptions < 5%, disclosure 100%: HUMAN-TODO 50) | | human |
 | 3 | 3.1 Explorer | DONE (our-app throughput + real model + RabbitMQ hand-off SKIPPED-NEEDS-HUMAN, HUMAN-TODO 38; follow-ups B-010) | c51f0c9 | worker explorer mode (BFS crawl, page patterns, draft map, diff, playbook replay), explore jobs API + core.jobs with RLS (renumbered to migration 0005_explore_jobs, EF 20261216100000_ExploreJobs at merge), schedule skeleton; fixture 12 pages / 9 patterns in 12.6 s (~3,426 pages/h vs 150 target), 0 guardrail blocks; ADR 0031 |
 | 3 | 3.2 Admin console onboarding and editors | DONE (merged; pages tested only against a stubbed API; decisions HUMAN-TODO 47; not built B-018) | 87897c2 | onboarding wizard, visual product map editor, persona/playbook/forbidden-rule editors, leads list, audit log view; admin console 128 unit + 6 Playwright e2e (API stubbed); ADR 0033 |
 | 3 | 3.3 Integrations | DONE (CRM OAuth apps, live sandbox syncs and compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 46; delivery-log UI not built, B-017) | 1102fa0 | integrations service: HubSpot, Salesforce, Zoho and Freshsales CRM connectors (fake by default, CRM_CONNECTORS=live), outbound webhooks, delivery log, persona booking_provider (admin console form keeps it); migration 0009_integrations (EF 20261216235900_Integrations); new C# code coverage 96.5%; ADR 0026 |
@@ -114,6 +114,13 @@ main; no conflicts, no fixes; EF designer = snapshot). After batch 12: `make lin
 evals 119, C# unit 979 (incl. OpenAPI drift), fixture 31, widget 97, stage 26, admin console 150 unit + 8 Playwright
 e2e; C# integration incl. migration up/down 234/234 (ConcurrencyApiTests plan-limit test passed in the full run);
 eval smoke (fake) all gates ok.
+Merge batch 13 (2026-12-21): 2.7 meeting tests and evals (d9535aa, branch phase2/task-2.7-meeting-tests-evals,
+already contained main; no conflicts). Fix d97c664: worker integration test_fixture_reset_hook called the local
+http fixture hook without allow_private, so the https rule (kept unchanged) refused it; the test now calls it as a
+dev environment does and also asserts the refusal. It had never run in `make test` (unit only). After batch 13:
+`make lint` passes; worker unit 1227 + 1 skipped, worker integration 46/46, evals 135 (+1 deselected), eval smoke
+and meetings (11/11, gate meetings_100) ok in fake mode, C# unit 981, C# integration incl. migration up/down
+238/238, admin console 150 unit + 8 e2e, widget 97, stage 26, fixture 31.
 Still paused: worktrees in .worktrees/ (fu-hardening,
 fu-tenant-admin, fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
