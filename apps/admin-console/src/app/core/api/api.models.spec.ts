@@ -25,7 +25,7 @@ function contractKeys(name: string): string[] {
 const samples: Record<string, object> = {
   AppRequest: {
     name: '', base_url: '', url_allowlist: [], login_method: '', reset_method: null, reset_hook_url: null,
-    zoom_percent: null, viewport_width: null, viewport_height: null,
+    zoom_percent: null, viewport_width: null, viewport_height: null, login_url_globs: null, home_marker: null,
   } satisfies AppRequest,
   MapRequest: { notes: null, pages: [], features: [] } satisfies MapRequest,
   PersonaRequest: {
