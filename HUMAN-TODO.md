@@ -247,3 +247,12 @@
     - Decide whether a tenant's `disclosure_text` replaces the default meeting disclosure or is appended to it (the dev
       seed text no longer mentions "stop recording").
     - Choose a paid cloud TTS/STT provider for the languages without a local model (BLOCKERS B-019).
+49. **Usage metering and plans (task 3.5, ADR 0027)**:
+    - Confirm the plan allowances (assumptions in ADR 0027): starter 300, growth 1500, enterprise 10000, internal 1000
+      minutes per month.
+    - Decide the overage policy: today usage over the allowance with the hard stop off is allowed, exported in the
+      billing CSV and not priced.
+    - Acknowledge that exports for old months list only retained sessions (the monthly totals are kept).
+    - Set `PLAN_MINUTES_ALLOWANCE` identically for Core.Api, PostProcessing and Meetings, and add it to the Helm chart
+      (`infra/helm/demo-agent`, not there yet).
+    - On a Docker machine, verify real SMTP delivery of the usage-alert emails.

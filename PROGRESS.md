@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 11 done (3.4 languages); paused worktrees in .worktrees/ to be resumed
+Current task: merge batch 12 done (3.5 usage metering); paused follow-up worktrees in .worktrees/ to be resumed
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -57,7 +57,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 3 | 3.2 Admin console onboarding and editors | DONE (merged; pages tested only against a stubbed API; decisions HUMAN-TODO 47; not built B-018) | 87897c2 | onboarding wizard, visual product map editor, persona/playbook/forbidden-rule editors, leads list, audit log view; admin console 128 unit + 6 Playwright e2e (API stubbed); ADR 0033 |
 | 3 | 3.3 Integrations | DONE (CRM OAuth apps, live sandbox syncs and compose run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 46; delivery-log UI not built, B-017) | 1102fa0 | integrations service: HubSpot, Salesforce, Zoho and Freshsales CRM connectors (fake by default, CRM_CONNECTORS=live), outbound webhooks, delivery log, persona booking_provider (admin console form keeps it); migration 0009_integrations (EF 20261216235900_Integrations); new C# code coverage 96.5%; ADR 0026 |
 | 3 | 3.4 Languages | DONE (merged; native-speaker review and paid TTS/STT choice SKIPPED-NEEDS-HUMAN, HUMAN-TODO 48; gaps B-019) | 66c5542 | 26-language catalog, spoken lines and claim phrases per language, voice selection, per-language meeting disclosure passed to meeting mode, language eval scenarios (evals 119 tests, smoke suite 100% in fake mode); ADR 0039 |
-| 3 | 3.5 Usage metering and plans | IN PROGRESS, PAUSED (worktree .worktrees/task-3.5) | | |
+| 3 | 3.5 Usage metering and plans | DONE (merged; plan allowances/overage policy decisions and real SMTP check SKIPPED-NEEDS-HUMAN, HUMAN-TODO 49) | 3f76c69 | usage metering per tenant/month, plans with minute allowances, usage alerts, hard stop, billing CSV export, admin console usage page; migration 0010_usage (EF 20261217000000_Usage); ADR 0027 |
 | 3 | 3.6 Security hardening | DONE (cluster install SKIPPED-NEEDS-HUMAN, HUMAN-TODO 37; KEDA ScaledJob decision B-008; follow-ups B-009) | 02fcec2 | Helm chart (restricted pods, NetworkPolicies, lint/template in CI), Squid egress proxy + helper, widget CAPTCHA (429 captcha_required after 3 sessions/IP-hash/tenant/hour, fake verifier), retention job (RETENTION_JOB_ENABLED=false default), STRIDE threat model, security overview, red_team.yaml (20 scenarios, unrun); ADR 0028 |
 | 3 | 3.7 Pilot readiness | DONE (Alertmanager run, pager/status-page choice SKIPPED-NEEDS-HUMAN, HUMAN-TODO 36; gaps B-011) | 72f8bc7 | Alertmanager on-call routing (page/warn/status page/heartbeat), meta-alerts, CI `alerting` job (amtool/promtool), pilot runbooks (onboarding, credentials, LOGIN_FAILED, provider outage, visitor deletion, alert routing); ADR 0029 |
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
@@ -109,7 +109,12 @@ Merge batch 11 (2026-12-20): 3.4 languages (66c5542, branch phase3/task-3.4-lang
 conflicts, no migrations, no fixes). After batch 11: `make lint` passes; worker 1218 + 1 skipped, evals 119, C# unit
 949, fixture 31, widget 97, stage 26, admin console 131 unit + 6 Playwright e2e; C# integration incl. migration
 up/down 224/224; `make eval SUITE=smoke PROVIDERS=fake` passes all gates (guardrails 100%, smoke 100%, baseline ok).
-Still paused: worktrees in .worktrees/ (task-3.5, fu-hardening,
+Merge batch 12 (2026-12-20): 3.5 usage metering (3f76c69, branch phase3/task-3.5-usage-metering, already contained
+main; no conflicts, no fixes; EF designer = snapshot). After batch 12: `make lint` passes; worker 1218 + 1 skipped,
+evals 119, C# unit 979 (incl. OpenAPI drift), fixture 31, widget 97, stage 26, admin console 150 unit + 8 Playwright
+e2e; C# integration incl. migration up/down 234/234 (ConcurrencyApiTests plan-limit test passed in the full run);
+eval smoke (fake) all gates ok.
+Still paused: worktrees in .worktrees/ (fu-hardening,
 fu-tenant-admin, fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 
