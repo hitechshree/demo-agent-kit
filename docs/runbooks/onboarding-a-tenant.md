@@ -115,9 +115,9 @@ PUT /v1/apps/{app_id}/credentials   (admin)
 `succeeded` or `failed`; `result.report` is `{ok, message}` and `error` repeats a failure message (e.g. "Login
 failed: home page marker not found after login"; meanings in [login-failed.md](login-failed.md)). No screenshot is
 returned yet. 503 `no_capacity` (Retry-After 5) means no ready worker, or no Orchestrator/broker; a job without a
-result after 5 minutes becomes `failed` ("No worker reported a result in time."). Until the worker's assignment loop
-routes `RunTestJob` messages (ADR 0041 follow-up), jobs end that way: then finish steps 6-7, start one widget or link
-session yourself (step 9) and watch for `LOGIN_FAILED`.
+result after 5 minutes becomes `failed` ("No worker reported a result in time."); then check the worker logs
+(`test_job.*` events), or finish steps 6-7, start one widget or link session yourself (step 9) and watch for
+`LOGIN_FAILED`.
 
 ## 6. Product map, forbidden rules, playbooks
 1. Import a map: `POST /v1/apps/{app_id}/maps/import` (editor) with pages, features and talking points (or build it

@@ -42,9 +42,11 @@ through the API (SQL or map import only; the worker ignored `totp_secret`), and 
    Orchestrator's internal body cap rose from 16 KB to 64 KB for job specs.
 
 ## Consequences
-- Worker routing of `RunTestJob` inside the assignment loop (`session/bus.py`, `lifecycle.py`) is a follow-up: those
-  files are owned by another task. `demo_agent/explore/test_jobs.py` holds the handler (`handle_test_job`); until it
-  is wired, dispatched test jobs time out to `failed` after 5 minutes.
+- The worker's queue carries `AssignSession` or `RunTestJob` (`session/bus.py` `parse_worker_message`; both forbid
+  extra fields). `session/lifecycle.py` runs a test job through `handle_test_job` (`explore/test_jobs.py`) within
+  240 s, then exits like after a session (READY -> ASSIGNED -> LIVE -> ENDING -> EXITED, no `SessionCompleted`). A
+  job that arrives while the worker is stopping is reported failed at once. The job opens its own browser through the
+  explorer's `browser_session`, not the warmed one.
 - Test jobs return no screenshot or recording yet.
 - The IdP must issue `ops_role` only to operators, and the `email` claim for invitation binding.
 - Removing a user does not revoke IdP sessions; Core.Api refuses the tokens instead.

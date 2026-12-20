@@ -36,19 +36,21 @@ from demo_agent.contracts.models import (
     AssignSession,
     EndReason,
     EventActor,
+    RunTestJob,
     SessionChannel,
     SessionCompleted,
     SessionEventType,
     WorkerHeartbeat,
     WorkerState,
 )
+from demo_agent.explore.test_jobs import TestJobOutcome, handle_test_job, report_stopping
 from demo_agent.knowledge.map_client import ProductMap
 from demo_agent.meeting import readability
 from demo_agent.providers.object_store import ObjectStore
 from demo_agent.providers.secrets import SecretNotFoundError, SecretStore
 from demo_agent.session.artefacts import ArtefactRefs, upload_artefacts
 from demo_agent.session.browser_watch import BrowserWatch
-from demo_agent.session.bus import Bus
+from demo_agent.session.bus import Bus, WorkerMessage
 from demo_agent.session.context import ContextError, SessionContext, fetch_context
 from demo_agent.session.costs import PriceTable, UsageMeter
 from demo_agent.session.events import EventBatcher
@@ -66,6 +68,8 @@ log = structlog.get_logger(__name__)
 EventSink = Callable[[str, dict[str, Any]], None]
 
 STEP_TIMEOUT_S = 5.0
+# A test job must finish well inside Core.Api's 5-minute result window (ADR 0041).
+TEST_JOB_TIMEOUT_S = 240.0
 
 
 async def _guarded[T](step: str, work: Awaitable[T], timeout_s: float | None) -> T | None:
@@ -156,6 +160,8 @@ class WorkerDeps:
     build_sha: str = "dev"
     allow_private_hooks: bool = False
     closers: Sequence[Callable[[], Awaitable[None]]] = ()
+    # Runs one RunTestJob and reports it (ADR 0041); None = `handle_test_job` with this worker's secrets and http.
+    test_job_handler: Callable[[RunTestJob], Awaitable[TestJobOutcome]] | None = None
 
 
 class ProcessStats:
@@ -202,7 +208,9 @@ class Worker:
             await self._starting()
             await self._warming()
             assignment = await self._ready()
-            if assignment is not None:
+            if isinstance(assignment, RunTestJob):
+                await self._run_test_job(assignment)
+            elif assignment is not None:
                 await self._serve(assignment)
         except SessionFailedError as exc:
             log.error("worker.failed", phase=self.state.phase.value, code=exc.code)
@@ -245,7 +253,7 @@ class Worker:
             raise SessionFailedError("WARM_FAILED", type(exc).__name__) from None
         self.state.go(Phase.READY)
 
-    async def _ready(self) -> AssignSession | None:
+    async def _ready(self) -> WorkerMessage | None:
         inbox = await self._d.bus.listen_for_assignment(self._d.registry.worker_id)
         self._heartbeat_state = WorkerState.ready
         await self._d.registry.mark_ready()
@@ -265,13 +273,33 @@ class Worker:
                 return None
             # The assignment arrived as SIGTERM won: it was acked, so close the session, never drop it.
             late = inbox.get_nowait()
+            if isinstance(late, RunTestJob):
+                await report_stopping(self._d.http, self._d.core_api_url, late)
+                raise SessionFailedError("WORKER_STOPPING", "stopped while a test job arrived")
             self._begin(late)
             await self._fail_bounded(late, "WORKER_STOPPING", time.monotonic())
             raise SessionFailedError("WORKER_STOPPING", "stopped while an assignment arrived")
         assignment = get.result()
-        self._begin(assignment)
+        if isinstance(assignment, RunTestJob):
+            self._heartbeat_state = WorkerState.busy
+            self.state.go(Phase.ASSIGNED)
+        else:
+            self._begin(assignment)
         await self._send_heartbeat()
         return assignment
+
+    async def _run_test_job(self, job: RunTestJob) -> None:
+        """One test job instead of a session (ADR 0041); the worker exits afterwards like after a session."""
+        handler = self._d.test_job_handler or (
+            lambda message: handle_test_job(message, self._d.secrets, self._d.http, self._d.core_api_url)
+        )
+        self.state.go(Phase.LIVE)
+        try:
+            await asyncio.wait_for(handler(job), TEST_JOB_TIMEOUT_S)
+        except Exception as exc:  # timeout or a bug: Core.Api marks the job failed when no result comes
+            log.error("test_job.crashed", job_id=str(job.job_id), reason=type(exc).__name__)
+        self.state.go(Phase.ENDING)
+        self.state.go(Phase.EXITED)
 
     def _begin(self, assignment: AssignSession) -> None:
         self._session_id = assignment.session_id

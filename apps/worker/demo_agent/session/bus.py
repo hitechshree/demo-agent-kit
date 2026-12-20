@@ -4,7 +4,8 @@ Topology (ADR 0014, infra/rabbitmq/definitions.json): `worker.<id>` is declared 
 auto-delete,
 on the default exchange; heartbeats go to exchange `demo.sessions` with routing key `worker.heartbeat`, event
 batches with `session.events`, SessionCompleted with `session.completed`. Publishes are confirmed and
-persistent. Meeting sessions also bind an exclusive auto-delete queue to `meeting.command.<session_id>`
+persistent. The same queue also carries `RunTestJob` (a login check or playbook test instead of a session,
+ADR 0041). Meeting sessions also bind an exclusive auto-delete queue to `meeting.command.<session_id>`
 for the control plane's `MeetingCommand` (ADR 0038).
 """
 
@@ -25,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 from demo_agent.contracts.models import (
     AssignSession,
     MeetingCommand,
+    RunTestJob,
     SessionCompleted,
     SessionEventBatch,
     WorkerHeartbeat,
@@ -41,9 +43,12 @@ MAX_ASSIGN_BYTES = 64 * 1024
 MEETING_COMMAND_KEY = "meeting.command.{session_id}"
 MAX_COMMAND_BYTES = 4 * 1024
 
+# What a ready worker can be handed on its own queue: a session, or one short test job (ADR 0041).
+WorkerMessage = AssignSession | RunTestJob
+
 
 class Bus(Protocol):
-    async def listen_for_assignment(self, worker_id: str) -> asyncio.Queue[AssignSession]: ...
+    async def listen_for_assignment(self, worker_id: str) -> asyncio.Queue[WorkerMessage]: ...
 
     async def stop_listening(self) -> None: ...
 
@@ -62,6 +67,17 @@ def parse_assignment(body: bytes) -> AssignSession | None:
         return None
     try:
         return AssignSession.model_validate_json(body)
+    except ValidationError:
+        return None
+
+
+def parse_worker_message(body: bytes) -> WorkerMessage | None:
+    """An AssignSession or a RunTestJob (both forbid extra fields, so a body matches at most one), else None."""
+    assignment = parse_assignment(body)
+    if assignment is not None or len(body) > MAX_ASSIGN_BYTES:
+        return assignment
+    try:
+        return RunTestJob.model_validate_json(body)
     except ValidationError:
         return None
 
@@ -86,16 +102,16 @@ class FakeBus:
     fail_publish: bool = False
     listening: str | None = None
     closed: bool = False
-    _queue: asyncio.Queue[AssignSession] = field(default_factory=asyncio.Queue)
+    _queue: asyncio.Queue[WorkerMessage] = field(default_factory=asyncio.Queue)
 
-    async def listen_for_assignment(self, worker_id: str) -> asyncio.Queue[AssignSession]:
+    async def listen_for_assignment(self, worker_id: str) -> asyncio.Queue[WorkerMessage]:
         self.listening = worker_id
         return self._queue
 
     async def stop_listening(self) -> None:
         self.listening = None
 
-    def deliver(self, message: AssignSession) -> None:
+    def deliver(self, message: WorkerMessage) -> None:
         self._queue.put_nowait(message)
 
     async def _check(self) -> None:
@@ -135,15 +151,15 @@ class RabbitBus:  # pragma: no cover - needs a broker; covered by the Docker int
         await self._channel.set_qos(prefetch_count=1)
         self._exchange = await self._channel.get_exchange(EXCHANGE, ensure=True)
 
-    async def listen_for_assignment(self, worker_id: str) -> asyncio.Queue[AssignSession]:
+    async def listen_for_assignment(self, worker_id: str) -> asyncio.Queue[WorkerMessage]:
         assert self._channel is not None
-        inbox: asyncio.Queue[AssignSession] = asyncio.Queue()
+        inbox: asyncio.Queue[WorkerMessage] = asyncio.Queue()
         self._queue = await self._channel.declare_queue(
             f"worker.{worker_id}", exclusive=True, auto_delete=True
         )
 
         async def on_message(message: AbstractIncomingMessage) -> None:
-            assignment = parse_assignment(message.body)
+            assignment = parse_worker_message(message.body)
             if assignment is None or not inbox.empty():
                 log.warning(
                     "assignment.rejected", reason="invalid" if assignment is None else "already assigned"

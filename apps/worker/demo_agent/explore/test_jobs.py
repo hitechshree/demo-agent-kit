@@ -8,8 +8,8 @@ playbook in the import format. The job runs through the same browser session, gu
 `POST /internal/v1/worker/jobs/result` with the job-scoped worker token. Result messages are fixed
 phrases or exception type names, never page text or credentials.
 
-Wiring: the worker's assignment loop (`session/bus.py`, `session/lifecycle.py`) must route a `RunTestJob` to
-`handle_test_job` and exit afterwards; see ADR 0041 (follow-up, owned with the session/* changes).
+Wiring: the worker's queue carries both messages (`session/bus.py` `parse_worker_message`); `session/lifecycle.py`
+runs a `RunTestJob` through `handle_test_job` and exits afterwards, like after a session.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ from demo_agent.providers.secrets import LoginCredential, SecretNotFoundError, S
 log = structlog.get_logger(__name__)
 
 RESULT_PATH = "/internal/v1/worker/jobs/result"
-MAX_MESSAGE_BYTES = 64 * 1024
 REPORT_TIMEOUT_S = 10.0
 
 
@@ -38,6 +37,7 @@ class _Model(BaseModel):
 
 
 class TestJobSpec(_Model):
+    __test__ = False  # not a pytest test class
     app: AppSpec
     credential_ref: str | None = None
     forbidden_rules: tuple[dict[str, Any], ...] = ()
@@ -45,6 +45,7 @@ class TestJobSpec(_Model):
 
 
 class TestJobOutcome(_Model):
+    __test__ = False  # not a pytest test class
     ok: bool
     message: str = Field(max_length=500)
     failed_step: int | None = None
@@ -53,16 +54,6 @@ class TestJobOutcome(_Model):
 
 # A runner gets the job in the explorer's shape and the credential and returns the outcome (fakes in tests).
 Runner = Callable[[ExploreJob, LoginCredential | None], Awaitable[TestJobOutcome]]
-
-
-def parse_test_job(body: bytes) -> RunTestJob | None:
-    """A valid RunTestJob or None (oversized, malformed or another message type)."""
-    if len(body) > MAX_MESSAGE_BYTES:
-        return None
-    try:
-        return RunTestJob.model_validate_json(body)
-    except ValidationError:
-        return None
 
 
 def to_explore_job(message: RunTestJob, spec: TestJobSpec) -> ExploreJob:
@@ -141,6 +132,13 @@ async def report(
         log.warning("test_job.report_refused", job_id=str(message.job_id), status=response.status_code)
         return False
     return True
+
+
+async def report_stopping(http: httpx.AsyncClient, core_api_url: str, message: RunTestJob) -> bool:
+    """A job that arrived as the worker was told to stop: report it failed instead of leaving it to time out."""
+    log.info("test_job.refused_stopping", job_id=str(message.job_id), tenant_id=str(message.tenant_id))
+    outcome = TestJobOutcome(ok=False, message="The worker was stopping; try again.")
+    return await report(http, core_api_url, message, outcome)
 
 
 async def handle_test_job(

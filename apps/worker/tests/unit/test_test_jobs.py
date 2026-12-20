@@ -16,19 +16,22 @@ from playwright.async_api import Error as PlaywrightError
 
 from demo_agent.browser import login as login_module
 from demo_agent.browser.login import LoginFailedError, enter_totp, totp_code
-from demo_agent.contracts.models import RunTestJob, TestJobKind
+from demo_agent.contracts.models import RunTestJob
+from demo_agent.contracts.models import TestJobKind as JobKind
 from demo_agent.explore import test_jobs as tj
 from demo_agent.explore.replay import ReplayReport, ReplayResult
 from demo_agent.explore.run import ExploreJob
 from demo_agent.explore.test_jobs import (
     TestJobOutcome,
     handle_test_job,
-    parse_test_job,
     report,
+    report_stopping,
     run_test_job,
     to_explore_job,
 )
 from demo_agent.providers.secrets import FakeSecretStore, FileSecretStore, LoginCredential
+from demo_agent.session import bus
+from demo_agent.session.bus import parse_worker_message
 
 CORE = "http://core.test"
 SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
@@ -54,7 +57,7 @@ def spec(**overrides: Any) -> dict[str, Any]:
     return base
 
 
-def message(kind: TestJobKind = TestJobKind.test_login, **spec_overrides: Any) -> RunTestJob:
+def message(kind: JobKind = JobKind.test_login, **spec_overrides: Any) -> RunTestJob:
     return RunTestJob(
         message_id=uuid4(),
         sent_at=datetime.now(UTC),
@@ -78,15 +81,15 @@ PLAYBOOK = {
 }
 
 
-def test_parse_accepts_a_run_test_job_and_rejects_other_bodies() -> None:
+def test_the_worker_queue_accepts_a_run_test_job_and_rejects_other_bodies() -> None:
     m = message()
-    assert parse_test_job(m.model_dump_json().encode()) == m
-    assert parse_test_job(b"{}") is None
-    assert parse_test_job(b"x" * (tj.MAX_MESSAGE_BYTES + 1)) is None
+    assert parse_worker_message(m.model_dump_json().encode()) == m
+    assert parse_worker_message(b"{}") is None
+    assert parse_worker_message(b"x" * (bus.MAX_ASSIGN_BYTES + 1)) is None
 
 
 def test_explore_job_carries_app_rules_and_playbook() -> None:
-    m = message(TestJobKind.test_playbook, playbook=PLAYBOOK)
+    m = message(JobKind.test_playbook, playbook=PLAYBOOK)
     job = to_explore_job(m, tj.TestJobSpec.model_validate(m.spec))
     assert job.app.home_marker == "Dashboard"
     assert job.credential_ref == REF
@@ -101,7 +104,7 @@ async def test_login_job_uses_the_stored_credential_with_totp() -> None:
         seen.append(credential)
         return TestJobOutcome(ok=True, message="ok")
 
-    outcome = await run_test_job(message(), SECRETS, {TestJobKind.test_login: runner})
+    outcome = await run_test_job(message(), SECRETS, {JobKind.test_login: runner})
     assert outcome.ok
     assert seen[0] is not None and seen[0].totp_secret == SECRET
 
@@ -110,7 +113,7 @@ async def test_login_job_uses_the_stored_credential_with_totp() -> None:
     ("msg", "expected"),
     [
         (lambda: message(app={"name": "x"}), "The job spec is not valid."),
-        (lambda: message(TestJobKind.test_playbook), "The job names no playbook."),
+        (lambda: message(JobKind.test_playbook), "The job names no playbook."),
         (lambda: message(credential_ref="missing"), "No credentials are stored for this app."),
     ],
 )
@@ -127,9 +130,9 @@ async def test_runner_errors_are_reported_without_details() -> None:
     async def crashes(job: ExploreJob, credential: LoginCredential | None) -> TestJobOutcome:
         raise RuntimeError("secret page text")
 
-    failed = await run_test_job(message(), SECRETS, {TestJobKind.test_login: login_fails})
+    failed = await run_test_job(message(), SECRETS, {JobKind.test_login: login_fails})
     assert failed.message == "Login failed: still on the login page after submitting"
-    crashed = await run_test_job(message(), SECRETS, {TestJobKind.test_login: crashes})
+    crashed = await run_test_job(message(), SECRETS, {JobKind.test_login: crashes})
     assert crashed.message == "The job failed (RuntimeError)."
     assert "secret" not in crashed.message
 
@@ -141,7 +144,7 @@ async def test_login_job_without_credential_ref_runs_anonymously() -> None:
         seen.append(credential)
         return TestJobOutcome(ok=True, message="ok")
 
-    await run_test_job(message(credential_ref=None), SECRETS, {TestJobKind.test_login: runner})
+    await run_test_job(message(credential_ref=None), SECRETS, {JobKind.test_login: runner})
     assert seen == [None]
 
 
@@ -210,7 +213,7 @@ async def test_handle_runs_and_reports() -> None:
         return TestJobOutcome(ok=True, message="Signed in.")
 
     async with httpx.AsyncClient() as http:
-        outcome = await handle_test_job(message(), SECRETS, http, CORE, {TestJobKind.test_login: runner})
+        outcome = await handle_test_job(message(), SECRETS, http, CORE, {JobKind.test_login: runner})
     assert outcome.ok and route.called
 
 
@@ -292,3 +295,12 @@ async def test_enter_totp_falls_back_to_a_code_textbox_and_skips_when_absent() -
     none = FakePage(set())
     assert not await enter_totp(none, SECRET)  # type: ignore[arg-type]
     assert none.filled == []
+
+
+@respx.mock
+async def test_report_stopping_posts_a_failed_outcome() -> None:
+    route = respx.post(f"{CORE}/internal/v1/worker/jobs/result").mock(return_value=httpx.Response(204))
+    async with httpx.AsyncClient() as http:
+        assert await report_stopping(http, CORE, message())
+    body = json.loads(route.calls[0].request.content)
+    assert body["ok"] is False and body["message"] == "The worker was stopping; try again."

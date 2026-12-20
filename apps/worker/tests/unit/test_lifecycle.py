@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import fakeredis
 import httpx
@@ -13,7 +16,15 @@ import pytest
 import respx
 
 from demo_agent.browser.login import LoginFailedError
-from demo_agent.contracts.models import AssignSession, EndReason, SessionEventType, WorkerState
+from demo_agent.contracts.models import (
+    AssignSession,
+    EndReason,
+    RunTestJob,
+    SessionEventType,
+    TestJobKind as JobKind,
+    WorkerState,
+)
+from demo_agent.explore.test_jobs import TestJobOutcome
 from demo_agent.knowledge.map_client import ProductMap
 from demo_agent.providers.object_store import FakeObjectStore
 from demo_agent.providers.secrets import FakeSecretStore, LoginCredential
@@ -217,7 +228,7 @@ async def _failing_warmup() -> None:
     raise ConnectionError("tts warm-up failed")
 
 
-async def deliver_when_ready(h: Harness, assignment: AssignSession) -> None:
+async def deliver_when_ready(h: Harness, assignment: AssignSession | RunTestJob) -> None:
     for _ in range(200):
         if h.bus.listening:
             h.bus.deliver(assignment)
@@ -232,7 +243,7 @@ def mock_context(**app: Any) -> respx.Route:
     )
 
 
-async def run_with(h: Harness, assignment: AssignSession | None) -> int:
+async def run_with(h: Harness, assignment: AssignSession | RunTestJob | None) -> int:
     feeder = asyncio.create_task(deliver_when_ready(h, assignment)) if assignment else None
     code = await asyncio.wait_for(h.worker.run(), 10)
     if feeder is not None:
@@ -651,3 +662,99 @@ async def test_agent_start_failure_fails_the_session(
     mock_context()
     h = make(tmp_path, monkeypatch, runner=AgentRunner(fail=True))
     await _expect_failed_session(h, assignment, "AGENT_FAILED")
+
+
+# ----- test jobs (ADR 0041): RunTestJob on the worker queue instead of AssignSession -----
+
+
+def make_test_job(spec: dict[str, Any] | None = None) -> RunTestJob:
+    return RunTestJob(
+        message_id=uuid4(),
+        sent_at=datetime.now(UTC),
+        schema_version=1,
+        job_id=uuid4(),
+        tenant_id=TENANT_ID,
+        app_id=uuid4(),
+        kind=JobKind.test_login,
+        worker_token="job-jwt",
+        spec=spec if spec is not None else {},
+    )
+
+
+async def test_a_test_job_runs_instead_of_a_session_and_the_worker_exits_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    h = make(tmp_path, monkeypatch)
+    handled: list[RunTestJob] = []
+
+    async def handler(job: RunTestJob) -> TestJobOutcome:
+        handled.append(job)
+        return TestJobOutcome(ok=True, message="ok")
+
+    h.worker._d.test_job_handler = handler
+    job = make_test_job()
+    assert await run_with(h, job) == 0
+    assert handled == [job]
+    assert h.worker.state.history[-4:] == (Phase.ASSIGNED, Phase.LIVE, Phase.ENDING, Phase.EXITED)
+    assert not h.bus.completed and not h.bus.batches and not h.runtimes
+    assert WorkerState.busy in [hb.state for hb in h.bus.heartbeats]
+    assert h.host.closed and h.bus.closed
+    assert await h.redis.smembers("workers:ready:in") == set()
+
+
+async def test_a_crashing_or_slow_test_job_still_exits_0(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lifecycle_module, "TEST_JOB_TIMEOUT_S", 0.05)
+
+    async def slow(job: RunTestJob) -> TestJobOutcome:
+        await asyncio.sleep(5)
+        return TestJobOutcome(ok=True, message="late")
+
+    async def crash(job: RunTestJob) -> TestJobOutcome:
+        raise RuntimeError("bug")
+
+    for handler in (slow, crash):
+        h = make(tmp_path, monkeypatch)
+        h.worker._d.test_job_handler = handler
+        assert await run_with(h, make_test_job()) == 0
+        assert h.worker.state.phase is Phase.EXITED
+
+
+@respx.mock
+async def test_the_default_handler_reports_the_outcome_to_core_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    route = respx.post(f"{CORE}/internal/v1/worker/jobs/result").mock(return_value=httpx.Response(204))
+    h = make(tmp_path, monkeypatch)
+    assert await run_with(h, make_test_job({"app": {"name": "no base url"}})) == 0
+    assert route.calls[0].request.headers["Authorization"] == "Bearer job-jwt"
+    assert json.loads(route.calls[0].request.content) == {
+        "ok": False,
+        "message": "The job spec is not valid.",
+        "failed_step": None,
+        "steps_done": None,
+    }
+
+
+@respx.mock
+async def test_a_test_job_that_races_sigterm_is_reported_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    route = respx.post(f"{CORE}/internal/v1/worker/jobs/result").mock(return_value=httpx.Response(204))
+    h = make(tmp_path, monkeypatch)
+    real_stop = h.bus.stop_listening
+
+    async def stop_after_delivery() -> None:
+        h.bus.deliver(make_test_job())
+        await real_stop()
+
+    async def stop_when_ready() -> None:
+        while not h.bus.listening:  # noqa: ASYNC110 - polling a fake
+            await asyncio.sleep(0.01)
+        monkeypatch.setattr(h.bus, "stop_listening", stop_after_delivery)
+        h.worker.request_stop()
+
+    stopper = asyncio.create_task(stop_when_ready())
+    assert await run_with(h, None) == 1
+    await stopper
+    assert json.loads(route.calls[0].request.content)["message"] == "The worker was stopping; try again."
+    assert not h.bus.completed
