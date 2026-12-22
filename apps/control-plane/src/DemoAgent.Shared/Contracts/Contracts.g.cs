@@ -890,6 +890,80 @@ namespace DemoAgent.Shared.Contracts
     }
 
     /// <summary>
+    /// Orchestrator -&gt; one ready worker (its queue worker.&lt;id&gt;): run one short test job instead of a session, report the result to Core.Api with worker_token, then exit (ADR 0041). tenant_id comes from the admin's validated JWT in Core.Api.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    public partial record RunTestJob
+    {
+        [System.Text.Json.Serialization.JsonConstructor]
+        public RunTestJob(System.Guid @appId, System.Guid? @correlationId, System.Guid @jobId, RunTestJobKind @kind, System.Guid @messageId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Text.Json.JsonElement @spec, System.Guid @tenantId, string @workerToken)
+        {
+            this.MessageId = @messageId;
+            this.CorrelationId = @correlationId;
+            this.SentAt = @sentAt;
+            this.SchemaVersion = @schemaVersion;
+            this.JobId = @jobId;
+            this.TenantId = @tenantId;
+            this.AppId = @appId;
+            this.Kind = @kind;
+            this.WorkerToken = @workerToken;
+            this.Spec = @spec;
+        }
+
+        /// <summary>
+        /// UUIDv7
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("message_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid MessageId { get; }
+
+        /// <summary>
+        /// job_id
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("correlation_id")]
+        public System.Guid? CorrelationId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("sent_at")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.DateTimeOffset SentAt { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("schema_version")]
+        public int SchemaVersion { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("job_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid JobId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("tenant_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid TenantId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("app_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid AppId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("kind")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<RunTestJobKind>))]
+        public RunTestJobKind Kind { get; }
+
+        /// <summary>
+        /// Short-lived worker JWT scoped to this job (claims job_id, tenant_id, scope=worker).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("worker_token")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public string WorkerToken { get; }
+
+        /// <summary>
+        /// The job spec built by Core.Api and validated by the worker: app (name, base_url, url_allowlist, login_url_globs, home_marker, viewport), credential_ref (a secret-store ref, never a credential), forbidden_rules (import format) and, for test_playbook, the playbook (import format).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("spec")]
+        [System.ComponentModel.DataAnnotations.Required]
+        public System.Text.Json.JsonElement Spec { get; }
+
+    }
+
+    /// <summary>
     /// How a session started.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
@@ -1897,7 +1971,7 @@ namespace DemoAgent.Shared.Contracts
     public partial record Contracts
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public Contracts(AssignSession? @assignSession, BookMeetingArgs? @bookMeetingArgs, Brief? @brief, BriefReady? @briefReady, ClickArgs? @clickArgs, EndReason? @endReason, EndSessionArgs? @endSessionArgs, ErrorCode? @errorCode, HandoffToHumanArgs? @handoffToHumanArgs, HighlightArgs? @highlightArgs, HoverArgs? @hoverArgs, IngestKnowledgeSource? @ingestKnowledgeSource, LastAction? @lastAction, LeadScore? @leadScore, LeaveMeetingArgs? @leaveMeetingArgs, MeetingBotState? @meetingBotState, MeetingBotStateChanged? @meetingBotStateChanged, MeetingCommand? @meetingCommand, NavigateArgs? @navigateArgs, Observation? @observation, ObserveArgs? @observeArgs, ObservedElement? @observedElement, PresentSlidesArgs? @presentSlidesArgs, RecordQualificationArgs? @recordQualificationArgs, RenderDeck? @renderDeck, RunPlaybookArgs? @runPlaybookArgs, ScrollArgs? @scrollArgs, SearchKnowledgeArgs? @searchKnowledgeArgs, SelectOptionArgs? @selectOptionArgs, SendMeetingChatArgs? @sendMeetingChatArgs, SessionChannel? @sessionChannel, SessionCompleted? @sessionCompleted, SessionEvent? @sessionEvent, SessionEventBatch? @sessionEventBatch, SessionEventType? @sessionEventType, SetPresenceArgs? @setPresenceArgs, SwitchOutputArgs? @switchOutputArgs, ToolResult? @toolResult, TypeTextArgs? @typeTextArgs, Visitor? @visitor, WaitArgs? @waitArgs, WorkerHeartbeat? @workerHeartbeat)
+        public Contracts(AssignSession? @assignSession, BookMeetingArgs? @bookMeetingArgs, Brief? @brief, BriefReady? @briefReady, ClickArgs? @clickArgs, EndReason? @endReason, EndSessionArgs? @endSessionArgs, ErrorCode? @errorCode, HandoffToHumanArgs? @handoffToHumanArgs, HighlightArgs? @highlightArgs, HoverArgs? @hoverArgs, IngestKnowledgeSource? @ingestKnowledgeSource, LastAction? @lastAction, LeadScore? @leadScore, LeaveMeetingArgs? @leaveMeetingArgs, MeetingBotState? @meetingBotState, MeetingBotStateChanged? @meetingBotStateChanged, MeetingCommand? @meetingCommand, NavigateArgs? @navigateArgs, Observation? @observation, ObserveArgs? @observeArgs, ObservedElement? @observedElement, PresentSlidesArgs? @presentSlidesArgs, RecordQualificationArgs? @recordQualificationArgs, RenderDeck? @renderDeck, RunPlaybookArgs? @runPlaybookArgs, RunTestJob? @runTestJob, ScrollArgs? @scrollArgs, SearchKnowledgeArgs? @searchKnowledgeArgs, SelectOptionArgs? @selectOptionArgs, SendMeetingChatArgs? @sendMeetingChatArgs, SessionChannel? @sessionChannel, SessionCompleted? @sessionCompleted, SessionEvent? @sessionEvent, SessionEventBatch? @sessionEventBatch, SessionEventType? @sessionEventType, SetPresenceArgs? @setPresenceArgs, SwitchOutputArgs? @switchOutputArgs, ToolResult? @toolResult, TypeTextArgs? @typeTextArgs, Visitor? @visitor, WaitArgs? @waitArgs, WorkerHeartbeat? @workerHeartbeat)
         {
             this.AssignSession = @assignSession;
             this.BookMeetingArgs = @bookMeetingArgs;
@@ -1925,6 +1999,7 @@ namespace DemoAgent.Shared.Contracts
             this.RecordQualificationArgs = @recordQualificationArgs;
             this.RenderDeck = @renderDeck;
             this.RunPlaybookArgs = @runPlaybookArgs;
+            this.RunTestJob = @runTestJob;
             this.ScrollArgs = @scrollArgs;
             this.SearchKnowledgeArgs = @searchKnowledgeArgs;
             this.SelectOptionArgs = @selectOptionArgs;
@@ -2024,6 +2099,9 @@ namespace DemoAgent.Shared.Contracts
 
         [System.Text.Json.Serialization.JsonPropertyName("RunPlaybookArgs")]
         public RunPlaybookArgs? RunPlaybookArgs { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("RunTestJob")]
+        public RunTestJob? RunTestJob { get; }
 
         [System.Text.Json.Serialization.JsonPropertyName("ScrollArgs")]
         public ScrollArgs? ScrollArgs { get; }
@@ -2448,6 +2526,23 @@ namespace DemoAgent.Shared.Contracts
         [System.Runtime.Serialization.EnumMember(Value = @"invalid")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("invalid")]
         Invalid = 6,
+
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<RunTestJobKind>))]
+    public enum RunTestJobKind
+    {
+
+        [System.Runtime.Serialization.EnumMember(Value = @"test_login")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("test_login")]
+        Test_login = 0,
+
+
+        [System.Runtime.Serialization.EnumMember(Value = @"test_playbook")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("test_playbook")]
+        Test_playbook = 1,
 
 
     }

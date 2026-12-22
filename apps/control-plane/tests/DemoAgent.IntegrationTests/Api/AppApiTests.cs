@@ -98,12 +98,14 @@ public sealed class AppApiTests(ApiFixture api)
     }
 
     [Fact]
-    public async Task Test_login_reports_the_job_result()
+    public async Task Test_login_is_queued_as_a_job_and_viewers_are_refused()
     {
-        var body = await ApiAssert.Ok(await api.Client(R.Admin)
-            .PostAsync(new Uri($"/v1/apps/{DevSeeder.FixtureAppId}/test-login", UriKind.Relative), null));
-        Assert.True(body.GetProperty("ok").GetBoolean());
-        await ApiAssert.Forbidden(await api.Client(R.Viewer)
-            .PostAsync(new Uri($"/v1/apps/{DevSeeder.FixtureAppId}/test-login", UriKind.Relative), null));
+        var created = await ApiAssert.Ok(await api.Client(R.Admin).PostJson("/v1/apps", NewApp("Login check")), HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        var response = await api.Client(R.Admin).PostAsync(new Uri($"/v1/apps/{id}/test-login", UriKind.Relative), null);
+        var body = await ApiAssert.Ok(response, HttpStatusCode.Accepted);
+        Assert.Equal("test_login", body.GetProperty("kind").GetString());
+        Assert.Equal($"/v1/jobs/{body.GetProperty("job_id").GetGuid()}", response.Headers.Location?.ToString());
+        await ApiAssert.Forbidden(await api.Client(R.Viewer).PostAsync(new Uri($"/v1/apps/{id}/test-login", UriKind.Relative), null));
     }
 }

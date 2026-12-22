@@ -1,4 +1,5 @@
 using DemoAgent.PostProcessing.Delivery;
+using DemoAgent.Shared.Email;
 using DemoAgent.Shared.Metering;
 using Microsoft.Extensions.Options;
 

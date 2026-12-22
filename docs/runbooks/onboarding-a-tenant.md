@@ -26,38 +26,51 @@ body or query string (hard rule 7): the token decides the tenant.
 Start the clock for "time to live" when you receive this list (the wizard tracker is not built yet: task 3.2;
 record start and finish times in the pilot tracker meanwhile).
 
-## 1. Create the tenant row (not built yet as an API or wizard: task 3.2)
-There is no tenant sign-up endpoint. Tenant rows are created by the `demoagent_ops` role (the app role may not
-insert into `core.tenants`, ADR 0011; code path `TenantProvisioner` in `DemoAgent.Core.Api/Data`). Until the
-wizard exists, an operator runs this once with `POSTGRES_OPS_CONNECTION` (BYPASSRLS, so it is reviewed by a second
-person before running):
+## 1. Create the tenant (ops API, ADR 0041)
+An operator whose IdP token carries the separate claim `ops_role=ops` (never granted through the tenant `role`
+claim) creates the tenant and invites its first owner in one call:
 
-```sql
--- id: a fresh UUID v7 (e.g. `python -c "import uuid; print(uuid.uuid7())"` on Python 3.14+, or any v7 generator)
-INSERT INTO core.tenants (id, name, slug, plan, region, allowed_widget_origins, widget_key)
-VALUES ('<tenant-uuid>', 'Acme Inc', 'acme', 'growth', 'eu',
-        ARRAY['https://www.acme.com'], 'pk_live_<32 random alphanumerics>')
-ON CONFLICT (id) DO NOTHING;
+```http
+POST /v1/ops/tenants   (ops_role=ops)
+{ "name": "Acme Inc", "slug": "acme", "plan": "growth", "region": "eu", "monthly_minutes_allowance": 1000,
+  "hard_stop_at_allowance": false, "allowed_widget_origins": ["https://www.acme.com"],
+  "owner_email": "it-lead@acme.com", "owner_display_name": "Ira Lead" }
 ```
-- `widget_key` is the publishable key the widget sends as `X-Widget-Key` (resolved by `WidgetKeyResolver`). It is not
-  a secret, but generate it randomly (e.g. `python -c "import secrets,string;print('pk_live_'+''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(32)))"`).
-- Defaults you may change in the same statement: `monthly_minutes_allowance` (NULL = the plan's monthly minutes:
-  starter 300, growth 1500, enterprise 10000, internal 1000, overridable per deployment with `PLAN_MINUTES_ALLOWANCE`;
-  set a number only for a tenant-specific deal, ADR 0027), `hard_stop_at_allowance` (false; the tenant's owner can
-  switch it in the console under Usage & billing), `data_retention_days` (90), `recording_enabled` (true),
-  `meeting_recording_enabled` (false).
+- Response `201 { tenant: {id, ..., widget_key, status}, owner_user_id, invitation_email_sent }`. The tenant id is the
+  `tenant.id`; `widget_key` (`pk_live_...`, publishable, not secret) goes into the embed snippet.
+- Every ops write is audit-logged in the new tenant (`tenant.created`, `user.invited`; `after.ops_subject` names the
+  operator). Plan changes: `PUT /v1/ops/tenants/{tenantId}/plan {plan, monthly_minutes_allowance?,
+  hard_stop_at_allowance?}`; read: `GET /v1/ops/tenants/{tenantId}`. The tenant is only ever the path parameter
+  (hard rule 7).
+- Suspend (all admin calls and new sessions answer 403 "The tenant is suspended."; live sessions finish):
+  `POST /v1/ops/tenants/{tenantId}/suspend {"reason": "..."}`; undo with `POST .../reactivate`. Other replicas
+  notice within 30 s (membership cache).
+- `monthly_minutes_allowance` may be omitted or null: the plan's monthly minutes (starter 300, growth 1500,
+  enterprise 10000, internal 1000, overridable per deployment with `PLAN_MINUTES_ALLOWANCE`); set a number only for a
+  tenant-specific deal (ADR 0027). The tenant's owner switches `hard_stop_at_allowance` in the console under Usage &
+  billing.
+- Defaults not settable through the API (retention, recording switches): `data_retention_days` 90,
+  `recording_enabled` true, `meeting_recording_enabled` false (the owner edits recording switches; retention still
+  needs `demoagent_ops` SQL, reviewed by a second person).
 - Plan concurrency: built-in limits starter 2, growth 5, enterprise 20, internal 5; override per deployment with
   `PLAN_CONCURRENT_SESSIONS` (ADR 0013). `VISITOR_CONCURRENT_SESSIONS` (3) caps open sessions per visitor email.
 
-## 2. Create the tenant's admin users in the identity provider
-Core.Api trusts only the validated token: `tenant_id` and `role` claims (Auth/AuthSetup.cs,
-`UseTenantFromToken`; a token without `tenant_id` gets 401). Per-tenant SSO (SAML/OIDC) is not built yet (task 3.6),
-and there is no users API yet (task 3.2). Today: add each user to our IdP with claims
-`tenant_id=<tenant-uuid>`, `role=<owner|admin|editor|viewer>`, `email=<email>`. (Locally the fake IdP's users are
-configured in `infra/docker-compose.yml`, service `fake-idp`.) At least one `owner` (visitor data export is owner-only)
-and one `admin` (credentials, publishing, forbidden rules, visitor deletion).
+## 2. Users: invite through the API, sign in through the IdP
+Core.Api trusts only the validated token (`tenant_id`, `role`, `sub`, `email` claims). There are no IdP API calls
+(ADR 0041): each user still needs an IdP account with claims `tenant_id=<tenant-uuid>`, `role=<role>`,
+`email=<email>` (locally: the fake IdP's users in `infra/docker-compose.yml`, service `fake-idp`; per-tenant SSO is
+task 3.6). What the API adds:
+- The owner invites colleagues: `POST /v1/users/invitations {email, display_name, role}` (owner) creates a pending
+  user and sends the invitation email (`SMTP_URL`; Mailpit locally on :8025; `email_sent: false` when email is off).
+- At first sign-in the console calls `GET /v1/users/me`; it binds the pending row to the token's `sub` (matched on
+  the `email` claim). From then on the row is authoritative: `PUT /v1/users/{id}/role` caps the token's role (a
+  demoted user loses rights at once, even with an older token) and `DELETE /v1/users/{id}` refuses the user's tokens
+  with 403. Keep the IdP's `role` claim in step anyway. The tenant always keeps one owner (409 otherwise).
+- `GET /v1/users` (admin) lists the users. Keep at least one `owner` (visitor data export is owner-only) and one
+  `admin` (credentials, publishing, forbidden rules, visitor deletion).
 
-Check: sign in to the admin console (`ADMIN_CONSOLE_URL`) as the owner; `GET /v1/apps` returns `[]` (not 401/403).
+Check: the owner signs in to the admin console (`ADMIN_CONSOLE_URL`); `GET /v1/users/me` shows `status: active`;
+`GET /v1/apps` returns `[]` (not 401/403).
 
 ## 3. Register the target app
 ```http
@@ -73,17 +86,10 @@ POST /v1/apps                      (admin)
   username/password form (`browser/login.py`); SSO login-script replay is not built yet (task 1.9 recorded login
   scripts). For an SSO tenant, ask for a password test account on the sandbox, or stop here.
 - The response's `id` is the `app_id`. The secret ref is fixed: `tenant/<tenant_id>/app/<app_id>/login`.
-- Login detection hints (`login_url_globs`, `home_marker`) live in `core.target_apps.login_script` and have no API
-  yet (not built yet: task 3.2 editor). Without them the worker treats any visible password field as the login page
-  and skips the home-page check; for apps whose login page is on another host or path, an operator sets them as
-  the tenant (RLS-safe):
-  ```sql
-  BEGIN; SELECT set_config('app.tenant_id', '<tenant-uuid>', true);
-  UPDATE core.target_apps SET login_script = '{"login_url_globs":["https://sandbox.acme.com/login**"],"home_marker":"Dashboard"}'
-  WHERE id = '<app-uuid>';
-  COMMIT;
-  ```
-  (run as `demoagent_app`, `POSTGRES_CONNECTION`).
+- Login detection hints: send `login_url_globs` (e.g. `["https://sandbox.acme.com/login**"]`) and `home_marker`
+  (e.g. `"Dashboard"`) in `POST`/`PUT /v1/apps/{id}` (admin, ADR 0041). They are stored on the app and win over the
+  published map's hints field by field; `GET /v1/apps/{id}` shows them. Without any, the worker treats any visible
+  password field as the login page and skips the home-page check.
 
 ## 4. Store the test-account credentials
 ```http
@@ -94,16 +100,24 @@ PUT /v1/apps/{app_id}/credentials   (admin)
   shows `has_credentials: true`.
 - Never paste the password into tickets, chat or logs (hard rules 4 and 12). Ask the tenant to type it into the
   console form themselves when possible.
-- `totp_secret` is stored but the worker does not use it yet (TOTP login not built yet); do not onboard a test
-  account that requires MFA.
+- TOTP: if the test account has an authenticator step, send the base32 `totp_secret` with the credentials, or set,
+  rotate or clear it alone with `PUT /v1/apps/{app_id}/credentials/totp {"totp_secret": "..."|null}` (admin; 409
+  before credentials exist). It is stored only in the secret store; `GET /v1/apps/{id}` shows `has_totp`. The worker
+  fills a one-time-code field (`autocomplete=one-time-code`, or a textbox named like "code"/"OTP") after the
+  password step (ADR 0041). SMS/e-mail codes and push approvals are not supported: ask for a TOTP or password-only
+  test account.
 - Staging/prod: Core.Api refuses the file secret store outside local/dev/test; a vault adapter
   (`SECRET_STORE_KIND=azure_kv|aws_sm`) is required (HUMAN-TODO item 19; not built yet: task 3.6).
 
 ## 5. Check the login
-`POST /v1/apps/{app_id}/test-login` should return `{ ok, screenshot_url, message }`, but the worker-less login job
-is not built yet: today it answers 503 `no_capacity` "Login testing is not available yet (task 1.5)". Workaround:
-finish steps 6-7, start one widget or link session yourself (step 9) and watch for `LOGIN_FAILED`
-([login-failed.md](login-failed.md)).
+`POST /v1/apps/{app_id}/test-login` (admin) queues a short login check in a ready worker (ADR 0041) and answers
+`202 {job_id, kind, status}` with `Location: /v1/jobs/{job_id}`. Poll `GET /v1/jobs/{job_id}` until `status` is
+`succeeded` or `failed`; `result.report` is `{ok, message}` and `error` repeats a failure message (e.g. "Login
+failed: home page marker not found after login"; meanings in [login-failed.md](login-failed.md)). No screenshot is
+returned yet. 503 `no_capacity` (Retry-After 5) means no ready worker, or no Orchestrator/broker; a job without a
+result after 5 minutes becomes `failed` ("No worker reported a result in time."); then check the worker logs
+(`test_job.*` events), or finish steps 6-7, start one widget or link session yourself (step 9) and watch for
+`LOGIN_FAILED`.
 
 ## 6. Product map, forbidden rules, playbooks
 1. Import a map: `POST /v1/apps/{app_id}/maps/import` (editor) with pages, features and talking points (or build it
@@ -114,7 +128,8 @@ finish steps 6-7, start one widget or link session yourself (step 9) and watch f
    `{"kind":"request","pattern":{"method":"DELETE","url_glob":"**"},"reason":"No destructive requests."}`.
    Add one per item the tenant listed. Review them with the tenant.
 3. Playbooks (optional for a pilot): `POST /v1/apps/{app_id}/playbooks`, then `POST .../{id}/publish` (admin).
-   `POST .../{id}/test` is not available yet (503, task 1.5).
+   `POST .../{id}/test` (editor) runs the playbook once in a worker like the login check above (202 + job to poll;
+   `result.report.failed_step` names the failing step).
 4. Publish the map: `POST /v1/apps/{app_id}/maps/{version}/publish` (admin). Publishing fails with 400 when the map
    has no page or a feature/published playbook uses an unknown `page_key` (`MapPublishRules`). Publishing moves the
    app from `draft` to `ready`. Without a published map `POST /v1/sessions` returns 409 `app_not_ready`.

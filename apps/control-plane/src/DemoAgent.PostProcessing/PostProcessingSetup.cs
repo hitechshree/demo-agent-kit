@@ -1,3 +1,4 @@
+using DemoAgent.Shared.Email;
 using DemoAgent.PostProcessing.Briefs;
 using DemoAgent.PostProcessing.Delivery;
 using DemoAgent.PostProcessing.Llm;

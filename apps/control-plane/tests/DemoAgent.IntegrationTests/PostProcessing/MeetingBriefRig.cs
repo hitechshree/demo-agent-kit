@@ -1,6 +1,7 @@
 extern alias postprocessing;
 
 using System.Diagnostics.Metrics;
+using DemoAgent.Shared.Email;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Shared.Metering;
 using DemoAgent.Shared.Secrets;

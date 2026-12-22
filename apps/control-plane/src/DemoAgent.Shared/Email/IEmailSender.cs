@@ -1,4 +1,4 @@
-namespace DemoAgent.PostProcessing.Delivery;
+namespace DemoAgent.Shared.Email;
 
 /// <summary>Sends email (hard rule 11: SMTP adapter, Mailpit locally; a fake in tests).</summary>
 public interface IEmailSender

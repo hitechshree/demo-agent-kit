@@ -99,6 +99,9 @@ export interface AppRequest {
   zoom_percent: number | null;
   viewport_width: number | null;
   viewport_height: number | null;
+  /** App login hints (ADR 0041); omitted or null keeps the stored value. */
+  login_url_globs?: string[] | null;
+  home_marker?: string | null;
 }
 
 export interface TargetApp {

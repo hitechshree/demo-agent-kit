@@ -24,11 +24,22 @@ internal sealed record WorkerVisitor(Guid? VisitorId, string? Name, string? Emai
 /// <summary>A worker accepted the session: the room to join and the visitor's LiveKit token.</summary>
 internal sealed record WorkerAssignment(string WorkerId, string LiveKitUrl, string VisitorToken);
 
-/// <summary>Result of a worker-less login check of a target app.</summary>
-internal sealed record LoginTestResult(bool Ok, string? ScreenshotUrl, string Message);
+/// <summary>A queued test job (login check or playbook test): poll <c>GET /v1/jobs/{job_id}</c> for the result.</summary>
+internal sealed record TestJobStarted(Guid JobId, string Kind, string Status);
 
-/// <summary>Result of running a playbook once in a worker.</summary>
-internal sealed record PlaybookTestResult(bool Ok, string? RecordingUrl, string Message);
+/// <summary>What the Orchestrator needs to hand a test job to a ready worker (ADR 0041).</summary>
+internal sealed record TestJobRequest(Guid JobId, Guid TenantId, Guid AppId, string Kind, string Region,
+    System.Text.Json.JsonElement Spec);
+
+/// <summary>Hands a test job to a ready worker through the Orchestrator (ADR 0041).</summary>
+internal interface ITestJobDispatcher
+{
+    /// <summary>False when no Orchestrator is configured (local/dev/test only).</summary>
+    bool Available { get; }
+
+    /// <summary>True when a worker took the job; false when none was ready or the Orchestrator/broker is down.</summary>
+    Task<bool> DispatchAsync(TestJobRequest request, CancellationToken ct);
+}
 
 /// <summary>Orchestrator: AssignWorkerAsync with a 3 s timeout; null when no warm worker is free.</summary>
 internal interface IWorkerAssigner
@@ -42,13 +53,9 @@ internal interface ISessionControl
     Task EndAsync(Guid tenantId, Guid sessionId, string reason, CancellationToken ct);
 }
 
-/// <summary>Short-lived browser jobs and media previews run outside Core.Api.</summary>
+/// <summary>Media previews run outside Core.Api (test jobs: <see cref="ITestJobDispatcher"/>).</summary>
 internal interface IAgentJobs
 {
-    Task<LoginTestResult> TestLoginAsync(TargetApp app, CancellationToken ct);
-
-    Task<PlaybookTestResult> TestPlaybookAsync(Playbook playbook, CancellationToken ct);
-
     Task<Uri> PreviewVoiceAsync(Persona persona, string text, string language, CancellationToken ct);
 }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using DemoAgent.PostProcessing.Delivery;
+using DemoAgent.Shared.Email;
 using DemoAgent.Shared.Metering;
 
 namespace DemoAgent.PostProcessing.Metering;

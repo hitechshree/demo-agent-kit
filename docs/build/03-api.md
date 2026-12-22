@@ -14,9 +14,13 @@ the merged file is committed at `packages/contracts/schemas/api/openapi.json` an
 | Worker | Short-lived JWT minted by Orchestrator inside `AssignSession`, scoped to one session | `session_id`, `tenant_id`, `scope=worker` |
 | Provider webhooks | HMAC-SHA256 signature header verified with provider secret; reject if timestamp > 5 min old | `X-Signature`, `X-Timestamp` |
 | Tenant API keys (Phase 3) | `Authorization: Bearer sk_live_...`, hashed at rest, scoped | `scopes[]` |
+| Platform operators | Same IdP JWT plus a separate `ops_role=ops` claim; only `/v1/ops/*` accepts it (ADR 0041) | `sub`, `ops_role` |
+| Worker test job | Short-lived JWT minted by Orchestrator inside `RunTestJob`, scoped to one job (ADR 0041) | `job_id`, `tenant_id`, `scope=worker` |
 
 Roles: `owner` (everything incl. billing, users), `admin` (config + publish), `editor` (edit drafts, cannot publish or
 change forbidden rules), `viewer` (read only, sessions and briefs).
+A `core.users` row bound to the token's `sub` caps the token's role, a removed user is refused (403) and every call of
+a suspended tenant is refused (403 `forbidden`, "The tenant is suspended."); see section 4.7 (ADR 0041).
 
 ## 2. Rate limits (Gateway, Redis sliding window)
 | Route group | Limit |
@@ -74,10 +78,11 @@ can publish audio only, can subscribe) -> return. p95 latency target 400 ms.
 ### 4.2 Target apps and product maps
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | /v1/apps | name, base_url, url_allowlist[], login_method; credentials sent once to `PUT /v1/apps/{id}/credentials` |
-| PUT | /v1/apps/{id}/credentials | `{ "username": "...", "password": "..." }` or SSO test-user details -> stored in secret store; response never echoes |
+| POST | /v1/apps | name, base_url, url_allowlist[], login_method, optional `login_url_globs[]`, `home_marker` (the app's login hints win over the map's, ADR 0041); credentials sent once to `PUT /v1/apps/{id}/credentials`. Responses show `has_credentials`, `has_totp`, `login_url_globs`, `home_marker` |
+| PUT | /v1/apps/{id}/credentials | `{ "username": "...", "password": "...", "totp_secret": null }` or SSO test-user details -> stored in secret store; response never echoes |
+| PUT | /v1/apps/{id}/credentials/totp | admin; `{ "totp_secret": "<base32>" \| null }` sets or clears only the TOTP secret (secret store only); 409 before credentials exist |
 | GET | /v1/apps/{id}/onboarding | viewer+; onboarding checklist (app, credentials, map, persona, knowledge, widget) and time to live, derived from existing data (ADR 0033) |
-| POST | /v1/apps/{id}/test-login | worker-less login check using a short-lived browser job; returns `{ ok, screenshot_url, message }` |
+| POST | /v1/apps/{id}/test-login | admin; queues a short login check in a ready worker (`RunTestJob` via the Orchestrator) -> `202 { job_id, kind, status }`, `Location: /v1/jobs/{job_id}`; poll for `status` `succeeded`/`failed` and `result.report = { ok, message }`. 503 `no_capacity` without a worker/Orchestrator/broker; 409 while one runs; no result in 5 min -> `failed` (ADR 0041) |
 | GET | /v1/apps/{id}/maps | versions list |
 | GET | /v1/apps/{id}/maps/{version} | full map: pages, features, rules |
 | PUT | /v1/apps/{id}/maps/{version} | draft only; `If-Match` required |
@@ -86,7 +91,8 @@ can publish audio only, can subscribe) -> return. p95 latency target 400 ms.
 | GET | /v1/apps/{id}/maps/{version}/export | the import format, for round trips (ADR 0021) |
 | POST | /v1/apps/{id}/explore | starts explorer job -> `{ job_id }`; progress via `GET /v1/jobs/{job_id}` |
 | CRUD | /v1/apps/{id}/forbidden-rules | admin+ only; every change audit-logged |
-| CRUD | /v1/apps/{id}/playbooks | `POST .../{pid}/publish`, `POST .../{pid}/test` (runs once in a worker, returns result + recording) |
+| CRUD | /v1/apps/{id}/playbooks | `POST .../{pid}/publish`, `POST .../{pid}/test` (editor; runs once in a worker like test-login: 202 + job, `result.report = { ok, message, failed_step }`) |
+| GET | /v1/jobs/{id} | viewer; explorer, replay and test jobs: status, progress, result, error (ADR 0031, 0041) |
 
 ### 4.3 Personas, knowledge, links
 - CRUD `/v1/personas`; `POST /v1/personas/{id}/preview-voice` `{ "text": "...", "language": "hi" }` -> audio URL.
@@ -146,6 +152,27 @@ Platform detected from URL host: `zoom.us`/`*.zoom.us` -> zoom; `teams.microsoft
 ### 4.6 Privacy
 - `POST /v1/privacy/delete-visitor` `{ "email": "..." }` -> 202; deletes within 24 h.
 - `GET /v1/privacy/export-visitor?email=` -> JSON export (owner only).
+
+### 4.7 Users (tenant admin, ADR 0041)
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | /v1/users | admin; users except removed ones: `id, email, display_name, role, status (invited\|active), invited_at, last_login_at` |
+| GET | /v1/users/me | viewer; the caller's row; at first sign-in binds an `invited` row with the token's `email` to its `sub` (`active`) |
+| POST | /v1/users/invitations | owner; `{ email, display_name, role }` -> `201 { user, email_sent }`; invitation email via SMTP; 409 if the email is already a user |
+| PUT | /v1/users/{id}/role | owner; `{ role }`; 409 when it would leave the tenant without an owner |
+| DELETE | /v1/users/{id} | owner; marks the user `removed` (kept for audit; their tokens get 403); 409 for the last owner |
+No IdP calls are made: users still need an IdP account with the tenant's claims. All changes are audit-logged.
+
+### 4.8 Ops tenants (platform operators only, ADR 0041)
+Requires the `ops_role=ops` claim. The tenant is the `{tenantId}` path parameter only (never body or query, hard rule 7).
+Every write adds an `audit_log` row in that tenant with the operator's `sub`.
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | /v1/ops/tenants | `{ name, slug, plan, region?, monthly_minutes_allowance?, hard_stop_at_allowance?, allowed_widget_origins?, owner_email, owner_display_name }` -> `201 { tenant, owner_user_id, invitation_email_sent }`; generates the widget key; invites the first owner |
+| GET | /v1/ops/tenants/{tenantId} | the tenant (plan, quota, status, widget key) |
+| PUT | /v1/ops/tenants/{tenantId}/plan | `{ plan, monthly_minutes_allowance?, hard_stop_at_allowance? }` |
+| POST | /v1/ops/tenants/{tenantId}/suspend | `{ reason }`; admin calls and new sessions of the tenant get 403 (other replicas within 30 s) |
+| POST | /v1/ops/tenants/{tenantId}/reactivate | |
 
 ## 5. Outbound webhooks to tenants
 Events: `session.started`, `session.ended`, `brief.ready`, `meeting.booked`, `meeting.bot_state`.

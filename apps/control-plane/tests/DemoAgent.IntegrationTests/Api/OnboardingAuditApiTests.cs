@@ -91,7 +91,10 @@ public sealed class OnboardingAuditApiTests(ApiFixture api)
         Assert.Equal(JsonValueKind.Null, second.GetProperty("next_cursor").ValueKind);
 
         var filtered = await ApiAssert.Ok(await admin.GetAsync(new Uri("/v1/audit-log?action=app.credentials&entity_type=target_app", UriKind.Relative)));
-        Assert.All(filtered.GetProperty("items").EnumerateArray(), i => Assert.Equal("app.credentials.set", i.GetProperty("action").GetString()));
+        // The action filter is a prefix: other tests of the shared tenant add app.credentials.totp_* entries (ADR 0041).
+        var actions = filtered.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("action").GetString()).ToList();
+        Assert.Contains("app.credentials.set", actions);
+        Assert.All(actions, a => Assert.StartsWith("app.credentials", a, StringComparison.Ordinal));
         Assert.DoesNotContain("secret-1", filtered.ToString(), StringComparison.Ordinal);
     }
 

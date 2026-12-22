@@ -12,6 +12,9 @@ public static class WorkerAuth
     public const string Scheme = "Worker";
     public const string Policy = "worker";
 
+    /// <summary>Test-job tokens (ADR 0041): <c>job_id</c> instead of <c>session_id</c>; only the job result route accepts them.</summary>
+    public const string JobPolicy = "worker-job";
+
     public static IServiceCollection AddWorkerAuth(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -19,7 +22,8 @@ public static class WorkerAuth
         if (string.IsNullOrWhiteSpace(key))
         {
             // No key (allowed in local/dev/test only, CoreApiSetup checks): the route exists but nobody can pass it.
-            services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireAssertion(_ => false));
+            services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireAssertion(_ => false))
+                .AddPolicy(JobPolicy, p => p.RequireAssertion(_ => false));
             return services;
         }
 
@@ -36,7 +40,23 @@ public static class WorkerAuth
             .RequireClaim(WorkerTokens.ScopeClaim, WorkerTokens.Scope)
             .RequireClaim(WorkerTokens.SessionClaim)
             .RequireClaim(WorkerTokens.TenantClaim));
+        services.AddAuthorizationBuilder().AddPolicy(JobPolicy, p => p
+            .AddAuthenticationSchemes(Scheme)
+            .RequireAuthenticatedUser()
+            .RequireClaim(WorkerTokens.ScopeClaim, WorkerTokens.Scope)
+            .RequireClaim(WorkerTokens.JobClaim)
+            .RequireClaim(WorkerTokens.TenantClaim));
         return services;
+    }
+
+    /// <summary>The job and tenant a validated test-job token is for.</summary>
+    public static (Guid Job, Guid Tenant)? JobClaims(System.Security.Claims.ClaimsPrincipal user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return Guid.TryParse(user.FindFirst(WorkerTokens.JobClaim)?.Value, out var job) && job != Guid.Empty
+            && Guid.TryParse(user.FindFirst(WorkerTokens.TenantClaim)?.Value, out var tenant) && tenant != Guid.Empty
+            ? (job, tenant)
+            : null;
     }
 
     /// <summary>The session and tenant a validated worker token is for.</summary>

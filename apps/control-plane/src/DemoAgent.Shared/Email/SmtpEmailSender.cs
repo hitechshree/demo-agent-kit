@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Mail;
 using System.Net.Mime;
 
-namespace DemoAgent.PostProcessing.Delivery;
+namespace DemoAgent.Shared.Email;
 
 /// <summary>
 /// <see cref="IEmailSender"/> over SMTP (<c>SMTP_URL</c>: <c>smtp://host:port</c>, or <c>smtps://user:pass@host:port</c>

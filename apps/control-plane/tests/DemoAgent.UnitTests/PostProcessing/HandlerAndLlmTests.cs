@@ -1,4 +1,5 @@
 extern alias postprocessing;
+using DemoAgent.Shared.Email;
 
 using System.Net;
 using System.Text.Json;

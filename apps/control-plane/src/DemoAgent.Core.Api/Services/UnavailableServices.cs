@@ -8,7 +8,7 @@ namespace DemoAgent.Core.Api.Services;
 /// Defaults until the owning service exists (ADR 0012): each call fails with 503 <c>no_capacity</c> and names the
 /// task that provides it. The real adapters replace these registrations; tests use fakes.
 /// </summary>
-internal sealed class UnavailableServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue
+internal sealed class UnavailableServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue, ITestJobDispatcher
 {
     public Task<WorkerAssignment?> AssignAsync(WorkerRequest request, CancellationToken ct) =>
         Task.FromResult<WorkerAssignment?>(null);
@@ -16,11 +16,10 @@ internal sealed class UnavailableServices : IWorkerAssigner, ISessionControl, IA
     public Task EndAsync(Guid tenantId, Guid sessionId, string reason, CancellationToken ct) =>
         throw Unavailable("Session control", "1.4");
 
-    public Task<LoginTestResult> TestLoginAsync(TargetApp app, CancellationToken ct) =>
-        throw Unavailable("Login testing", "1.5");
+    /// <summary>No Orchestrator configured: test jobs answer 503 (TestJobs explains why).</summary>
+    public bool Available => false;
 
-    public Task<PlaybookTestResult> TestPlaybookAsync(Playbook playbook, CancellationToken ct) =>
-        throw Unavailable("Playbook testing", "1.5");
+    public Task<bool> DispatchAsync(TestJobRequest request, CancellationToken ct) => Task.FromResult(false);
 
     public Task<Uri> PreviewVoiceAsync(Persona persona, string text, string language, CancellationToken ct) =>
         throw Unavailable("Voice preview", "1.7");
