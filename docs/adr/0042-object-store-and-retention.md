@@ -40,7 +40,8 @@ purged at all: `meetings.meeting_bots` references `core.sessions` without a casc
    unchanged (no contract change).
 6. **Retention job (Core.Api, ops role, explicit tenant in every statement)**:
    - expired sessions: the whole session folder (not only the three refs) is deleted; the delete statement also
-     removes `meetings.participants` and `meetings.meeting_bots`;
+     removes `meetings.participants`, `meetings.meeting_bots` and `core.integration_deliveries` (webhook payloads
+     carry the brief; main's delete-visitor already removed them, ADR 0026);
    - visitors without sessions last seen before the tenant's cutoff (max 1000 per tenant and run), audited
      `retention.visitors_purged`;
    - orphan folders: folders under `tenants/<tenant>/sessions/` whose session row does not exist and whose newest
@@ -48,6 +49,9 @@ purged at all: `meetings.meeting_bots` references `core.sessions` without a casc
      listed per tenant and run; audited `retention.orphan_artefacts_purged`; failures are logged and retried next run;
    - meeting URLs: `meeting_url_enc` nulled 24 h after `left_at`, audited per tenant (`retention.meeting_urls_purged`).
      The Meetings sweep already does this; the job is the backstop when Meetings is not running;
+   - expired OAuth install states (`core.oauth_states.expires_at` passed) are deleted every run, all tenants at once;
+   - a tenant whose purge fails is logged (tenant id and exception type only) and skipped; the other tenants and the
+     cross-tenant steps still run, and the failed tenant is retried next run;
    - partitions: migration 0013 (EF `20261220000000_RetentionPartitions`) adds `core.drop_session_event_partitions(older_than)` (SECURITY DEFINER, like partition
      creation; refuses a cutoff less than 7 days ago; reads the range from the partition bound). The job calls it with
      `now - max(data_retention_days)`. Partition drops are logged, not audited (`audit_log` rows need a tenant).
@@ -58,6 +62,13 @@ purged at all: `meetings.meeting_bots` references `core.sessions` without a casc
 - Events of a session kept for retry (artefact delete failed) can still disappear with their partition: they are
   past every tenant's retention anyway.
 - Visitors are not yet deleted when only their `link_tokens.prefill` names them (prefill is emptied by delete-visitor).
+
+## Merge notes
+- Written as migration 0006 / EF `20261216120000`; renumbered to 0013 / `20261220000000` when main reached 0011
+  (0012 / `20261219000000_IngestSweeper` is reserved for the fu-hardening branch). The migration is SQL only, so the
+  model snapshot is unchanged; whichever branch merges second only checks that the snapshot equals main's.
+- Main's task 3.6 already had the retention job, the delete-visitor endpoint and the ops data source: this ADR extends
+  them rather than adding a second job or endpoint.
 
 ## Consequences
 - Compose: control-plane services wait for `minio-init`; the `objectdata` volume is used only with

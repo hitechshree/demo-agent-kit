@@ -115,6 +115,16 @@ public sealed class PostgresRetentionStore(OpsDataSource ops) : IRetentionStore
         }
     }
 
+    public async Task<int> DeleteExpiredOAuthStatesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var command = ops.CreateCommand("DELETE FROM core.oauth_states WHERE expires_at < @now");
+        await using (command.ConfigureAwait(false))
+        {
+            command.Parameters.AddWithValue("now", now);
+            return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+    }
+
     public async Task AuditOrphanArtefactsAsync(Guid tenantId, int sessions, int artefacts, CancellationToken ct)
     {
         var command = ops.CreateCommand("""

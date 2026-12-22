@@ -32,15 +32,20 @@ public sealed partial class RetentionJob(IRetentionStore store, IObjectStore obj
         var totals = new RetentionResult(0, 0, 0, 0);
         foreach (var tenant in tenants)
         {
-            var cutoff = clock.GetUtcNow() - TimeSpan.FromDays(tenant.RetentionDays);
-            totals = totals.Add(await PurgeTenantAsync(tenant.TenantId, cutoff, ct).ConfigureAwait(false));
-            var visitors = await store.DeleteOrphanVisitorsAsync(tenant.TenantId, cutoff, MaxVisitorsPerTenant, ct).ConfigureAwait(false);
-            totals = totals.Add(new RetentionResult(0, 0, 0, 0, Visitors: visitors));
-            totals = totals.Add(await _orphans.RunAsync(tenant.TenantId, ct).ConfigureAwait(false));
+            // One failing tenant must not stop the purge of the others; it is retried next run.
+            try
+            {
+                totals = totals.Add(await PurgeTenantFullyAsync(tenant, ct).ConfigureAwait(false));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogTenantFailed(tenant.TenantId, ex.GetType().Name);
+            }
         }
 
         var now = clock.GetUtcNow();
         var meetingUrls = await store.PurgeMeetingUrlsAsync(now - MeetingUrlRetention, ct).ConfigureAwait(false);
+        await store.DeleteExpiredOAuthStatesAsync(now, ct).ConfigureAwait(false);
         IReadOnlyList<string> partitions = tenants.Count == 0
             ? []
             : await store.DropSessionEventPartitionsAsync(now - TimeSpan.FromDays(tenants.Max(t => t.RetentionDays)), ct)
@@ -50,6 +55,15 @@ public sealed partial class RetentionJob(IRetentionStore store, IObjectStore obj
         LogRun(totals.Tenants, totals.Sessions, totals.Artefacts, totals.SkippedSessions);
         LogRunExtra(totals.Visitors, totals.OrphanSessions, totals.OrphanArtefacts, totals.MeetingUrls, totals.Partitions);
         return totals;
+    }
+
+    private async Task<RetentionResult> PurgeTenantFullyAsync(TenantRetention tenant, CancellationToken ct)
+    {
+        var cutoff = clock.GetUtcNow() - TimeSpan.FromDays(tenant.RetentionDays);
+        var totals = await PurgeTenantAsync(tenant.TenantId, cutoff, ct).ConfigureAwait(false);
+        var visitors = await store.DeleteOrphanVisitorsAsync(tenant.TenantId, cutoff, MaxVisitorsPerTenant, ct).ConfigureAwait(false);
+        totals = totals.Add(new RetentionResult(0, 0, 0, 0, Visitors: visitors));
+        return totals.Add(await _orphans.RunAsync(tenant.TenantId, ct).ConfigureAwait(false));
     }
 
     private async Task<RetentionResult> PurgeTenantAsync(Guid tenantId, DateTimeOffset cutoff, CancellationToken ct)
@@ -129,6 +143,9 @@ public sealed partial class RetentionJob(IRetentionStore store, IObjectStore obj
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Retention: artefacts of session {SessionId} could not be deleted ({Error}); kept for retry")]
     private partial void LogArtefactFailed(Guid sessionId, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Retention: tenant {TenantId} failed ({Error}); retried next run")]
+    private partial void LogTenantFailed(Guid tenantId, string error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Retention: session {SessionId} has an artefact ref outside its folder; not deleted")]
     private partial void LogForeignRef(Guid sessionId);

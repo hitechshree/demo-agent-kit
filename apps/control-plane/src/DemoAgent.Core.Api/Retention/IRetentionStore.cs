@@ -9,7 +9,7 @@ public interface IRetentionStore
     Task<IReadOnlyList<ExpiredSession>> ListExpiredSessionsAsync(Guid tenantId, DateTimeOffset cutoff, int limit, CancellationToken ct);
 
     /// <summary>
-    /// Deletes the sessions with their briefs, events, meeting bots and participants in one statement and writes one
+    /// Deletes the sessions with their briefs, events, webhook deliveries, meeting bots and participants in one statement and writes one
     /// audit_log entry.
     /// </summary>
     Task<int> DeleteSessionsAsync(Guid tenantId, IReadOnlyList<Guid> sessionIds, int artefacts, CancellationToken ct);
@@ -25,6 +25,9 @@ public interface IRetentionStore
 
     /// <summary>Nulls meeting_url_enc of bots that left at or before <paramref name="leftBefore"/>; audited per tenant.</summary>
     Task<int> PurgeMeetingUrlsAsync(DateTimeOffset leftBefore, CancellationToken ct);
+
+    /// <summary>Deletes OAuth install states (all tenants) that expired before <paramref name="now"/>.</summary>
+    Task<int> DeleteExpiredOAuthStatesAsync(DateTimeOffset now, CancellationToken ct);
 
     /// <summary>Drops the monthly session_events partitions that end at or before <paramref name="olderThan"/>; returns their names.</summary>
     Task<IReadOnlyList<string>> DropSessionEventPartitionsAsync(DateTimeOffset olderThan, CancellationToken ct);

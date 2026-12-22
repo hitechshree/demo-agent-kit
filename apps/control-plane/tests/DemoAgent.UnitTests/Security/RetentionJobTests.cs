@@ -31,6 +31,10 @@ public sealed class RetentionJobTests
 
         public int OrphanVisitors { get; set; }
 
+        public Guid? FailingTenant { get; init; }
+
+        public List<DateTimeOffset> OAuthCutoffs { get; } = [];
+
         public int MeetingUrls { get; set; }
 
         public void Add(Guid tenant, DateTimeOffset requestedAt, params string[] refs)
@@ -48,6 +52,11 @@ public sealed class RetentionJobTests
 
         public Task<IReadOnlyList<ExpiredSession>> ListExpiredSessionsAsync(Guid tenantId, DateTimeOffset cutoff, int limit, CancellationToken ct)
         {
+            if (tenantId == FailingTenant)
+            {
+                throw new InvalidOperationException("fk violation for someone@acme.test");
+            }
+
             Cutoffs.Add(cutoff);
             var list = Sessions.GetValueOrDefault(tenantId) ?? [];
             return Task.FromResult<IReadOnlyList<ExpiredSession>>(
@@ -84,6 +93,12 @@ public sealed class RetentionJobTests
             return Task.FromResult(MeetingUrls);
         }
 
+        public Task<int> DeleteExpiredOAuthStatesAsync(DateTimeOffset now, CancellationToken ct)
+        {
+            OAuthCutoffs.Add(now);
+            return Task.FromResult(0);
+        }
+
         public Task<IReadOnlyList<string>> DropSessionEventPartitionsAsync(DateTimeOffset olderThan, CancellationToken ct)
         {
             PartitionCutoffs.Add(olderThan);
@@ -113,6 +128,25 @@ public sealed class RetentionJobTests
         Assert.Single(store.Sessions[longT]);
         Assert.Contains(Now.AddDays(-7), store.Cutoffs);
         Assert.Contains(Now.AddDays(-365), store.Cutoffs);
+    }
+
+    [Fact]
+    public async Task A_failing_tenant_is_logged_without_details_and_the_others_are_still_purged()
+    {
+        var failing = Guid.CreateVersion7();
+        var other = Guid.CreateVersion7();
+        var store = new FakeStore(new TenantRetention(failing, 7), new TenantRetention(other, 7)) { FailingTenant = failing };
+        store.Add(other, Now.AddDays(-8));
+        var logger = new FakeLogger<RetentionJob>();
+
+        await Job(store, new InMemoryObjectStore(), logger).RunAsync(default);
+
+        Assert.Empty(store.Sessions[other]);
+        Assert.Equal([Now], store.OAuthCutoffs);
+        Assert.Single(store.PartitionCutoffs);
+        var records = logger.Collector.GetSnapshot();
+        Assert.Single(records, r => r.Message.Contains($"tenant {failing} failed", StringComparison.Ordinal));
+        Assert.All(records, r => Assert.DoesNotContain("acme.test", r.Message, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -283,6 +317,8 @@ public sealed class RetentionJobTests
             throw new NotSupportedException();
 
         public Task<int> PurgeMeetingUrlsAsync(DateTimeOffset leftBefore, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<int> DeleteExpiredOAuthStatesAsync(DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<string>> DropSessionEventPartitionsAsync(DateTimeOffset olderThan, CancellationToken ct) =>
             throw new NotSupportedException();

@@ -81,6 +81,26 @@ public sealed class RetentionGapsTests(TwoTenantsFixture fx) : IClassFixture<Two
     }
 
     [Fact]
+    public async Task Only_expired_oauth_states_are_deleted()
+    {
+        var expired = Guid.CreateVersion7();
+        var live = Guid.CreateVersion7();
+        const string Insert = """
+            INSERT INTO core.oauth_states (id, tenant_id, type, state_hash, code_verifier, expires_at)
+            VALUES (@id, @t, 'hubspot', @hash, repeat('v', 43), @at)
+            """;
+        await OpsAsync(Insert, ("id", expired), ("t", fx.TenantB), ("hash", expired.ToString("N") + expired.ToString("N")),
+            ("at", DateTimeOffset.UtcNow.AddMinutes(-1)));
+        await OpsAsync(Insert, ("id", live), ("t", fx.TenantB), ("hash", live.ToString("N") + live.ToString("N")),
+            ("at", DateTimeOffset.UtcNow.AddMinutes(10)));
+
+        Assert.True(await Store.DeleteExpiredOAuthStatesAsync(DateTimeOffset.UtcNow, default) >= 1);
+
+        Assert.Equal(0L, await fx.Db.ScalarAsync<long>($"SELECT count(*) FROM core.oauth_states WHERE id = '{expired}'"));
+        Assert.Equal(1L, await fx.Db.ScalarAsync<long>($"SELECT count(*) FROM core.oauth_states WHERE id = '{live}'"));
+    }
+
+    [Fact]
     public async Task Only_old_visitors_without_sessions_are_deleted_and_audited()
     {
         var orphan = await AddVisitorAsync(DateTimeOffset.UtcNow.AddDays(-200));
