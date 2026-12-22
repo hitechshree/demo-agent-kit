@@ -48,7 +48,9 @@
 | `OIDC_AUTHORITY` / `OIDC_AUDIENCE` | fake-idp | |
 | `WIDGET_RATE_LIMIT_PER_HOUR` | 10 | anonymous `POST /v1/sessions` per client address; Core.Api enforces it per instance, the Gateway (task 1.3) across instances |
 | `ADMIN_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: authenticated `/v1` calls per tenant and user (sliding window in Redis) |
-| `WEBHOOK_RATE_LIMIT_PER_SECOND` | 100 | Gateway: inbound `/v1/hooks/<provider>` calls per provider |
+| `WEBHOOK_RATE_LIMIT_PER_SECOND` | 100 | Gateway: inbound `/v1/hooks/<provider>` calls per provider; charged only for calls carrying the provider's signature headers (or providers without a header scheme), ADR 0046 |
+| `WEBHOOK_CLIENT_RATE_LIMIT_PER_SECOND` | 50 | Gateway: webhook calls per client address (IPv6 grouped by /64) per provider, checked before the provider bucket |
+| `WEBHOOK_UNSIGNED_RATE_LIMIT_PER_SECOND` | 5 | Gateway: webhook calls per provider (all addresses together) that lack the provider's signature headers; they never use the provider bucket |
 | `WEBHOOK_PROVIDERS` | `meeting-provider,hubspot,salesforce,slack,google,microsoft` | providers with their own webhook bucket; any other name shares one `other` bucket |
 | `WIDGET_MEETING_RATE_LIMIT_PER_DAY` | 5 | Gateway: widget "Join my meeting instead" (`POST /v1/meetings/bots` with `X-Widget-Key`) per client address per day; Meetings also allows 1 per visitor per day (ADR 0034) |
 | `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
@@ -95,6 +97,7 @@
 | `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief and usage-alert emails and Core.Api user invitations (ADR 0041) (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
 | `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief, usage-alert and invitation emails |
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
+| `BRIEF_MASK_TRANSCRIPT` | true | PostProcessing masks emails and phone numbers, written or spoken ("jane at acme dot com", "nine eight seven ..."), in the transcript sent to the brief model (ADR 0046) |
 | `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call attempt; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, `openai/` with `OPENAI_API_KEY`, or `sarvam/<model>` such as `sarvam/sarvam-105b` on Sarvam V2 chat with `SARVAM_API_KEY`, reasoning off, for briefs in Indian languages; ADR 0037) |
 | `BRIEF_LLM_MAX_RETRIES` | 2 | Polly retries (0-5) of a transient brief model failure (connection, timeout, 408/429/5xx); 402 (credits exhausted) and other 4xx are not retried and the facts-only fallback brief is stored |
 | `SARVAM_API_KEY` | empty | Sarvam AI key (ADR 0037, ADR 0036), used by the worker (`sarvam/<model>` LLM ids, `STT_PROVIDER`/`TTS_PROVIDER=sarvam`, `EMBEDDING_MODEL=sarvam/...`), Ingestion/Core.Api (`EMBEDDING_MODEL=sarvam/...`, `DOC_PARSER_PROVIDER=sarvam`) and PostProcessing (`LLM_STRONG_MODEL=sarvam/...`); read from the environment only, never logged |

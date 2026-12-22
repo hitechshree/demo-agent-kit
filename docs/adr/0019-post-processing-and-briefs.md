@@ -50,7 +50,8 @@ publishes `BriefReady`, and delivers the brief by email and Slack (target p95 <=
    30+, else **cold**; no buyer speech = cold. The model's `disqualified` (explicit no fit, abuse) overrides, since no
    count can see it. The model's reasons are kept when it reached the same band, otherwise the formula's reasons
    (booking, timeline, pricing, "n of m qualification questions answered", "n buyer turns in m min"). Qualification
-   answers come from `qualification.recorded` events, overridden by `SessionCompleted.qualification`, then the model.
+   answers come from `qualification.recorded` events, overridden by `SessionCompleted.qualification`, then the model. *Amended by ADR 0046:* model-only answers count for at most 10 points, a model-only timeline is no buying
+   signal, and pricing is detected in buyer turns only.
 8. **Personal data.** The prompt gets the visitor's email masked; the brief's `buyer.email_masked` is always set by
    code; every string in the brief is passed through `PiiMask.Text` (emails, digit runs of 10+ digits) before storing
    and sending. Logs carry ids, counts and error type names only; never addresses, webhook URLs or brief text.

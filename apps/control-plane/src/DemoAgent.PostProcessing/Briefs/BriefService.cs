@@ -23,7 +23,7 @@ public sealed partial class BriefService(TranscriptSource transcripts, BriefGene
         var (utterances, interruptions) = await transcripts.LoadAsync(session, ct).ConfigureAwait(false);
         var turns = TranscriptCleaner.Clean(utterances, interruptions, new SpeakerLabels(session.PersonaName, session.Visitor?.Name));
         var request = new BriefRequest(session, turns, KnownQualification(completed, session.Events), OpenQuestions(completed, session.Events),
-            session.IsMeeting ? Meeting(session, utterances, completed.EndReason) : null);
+            session.IsMeeting ? Meeting(session, utterances, completed.EndReason) : null, options.Value.BriefMaskTranscript);
         var draft = await generator.GenerateAsync(request, ct).ConfigureAwait(false);
         var briefId = Guid.CreateVersion7();
 
@@ -69,6 +69,7 @@ public sealed partial class BriefService(TranscriptSource transcripts, BriefGene
     internal static LeadSignals Signals(BriefDraft draft, BriefRequest request, SessionCompleted completed)
     {
         var qualification = new Dictionary<string, string?>(request.Qualification, StringComparer.Ordinal);
+        var modelOnly = new HashSet<string>(StringComparer.Ordinal);
         if (draft.FromModel && draft.Body["qualification"] is JsonObject fromModel)
         {
             foreach (var (key, value) in fromModel)
@@ -76,17 +77,16 @@ public sealed partial class BriefService(TranscriptSource transcripts, BriefGene
                 if (!qualification.TryGetValue(key, out var known) || string.IsNullOrWhiteSpace(known))
                 {
                     qualification[key] = value?.GetValue<string>();
+                    modelOnly.Add(key);
                 }
             }
         }
 
-        var modelQuestions = draft.Body["questions"] is JsonArray questions
-            ? questions.Select(q => q?["text"]?.GetValue<string>() ?? "")
-            : [];
-        var pricing = request.Turns.Where(t => t.IsBuyer).Select(t => t.Text).Concat(modelQuestions).Any(LeadScorer.MentionsPricing);
+        // Pricing is detected in what the buyer said, not in the model's paraphrase (ADR 0046).
+        var pricing = request.Turns.Where(t => t.IsBuyer).Select(t => t.Text).Any(LeadScorer.MentionsPricing);
         var duration = request.Session.DurationSeconds ?? (int)Math.Clamp(completed.Usage.DurationS, 0, 86_400);
         var booked = request.Session.Events.Any(e => e.Type == "booking.made");
-        return new LeadSignals(request.Session.QualificationFields, qualification, request.BuyerTurns, duration, booked, pricing);
+        return new LeadSignals(request.Session.QualificationFields, qualification, request.BuyerTurns, duration, booked, pricing, modelOnly);
     }
 
     /// <summary>Answers from <c>qualification.recorded</c> events, overridden by the worker's final SessionCompleted values.</summary>

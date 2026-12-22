@@ -37,6 +37,14 @@ public sealed class GatewayOptions
     [ConfigurationKeyName("WEBHOOK_RATE_LIMIT_PER_SECOND")]
     public int WebhookRateLimitPerSecond { get; set; } = 100;
 
+    /// <summary>Inbound webhook calls per client address (IPv6 by /64) per provider per second, checked first (ADR 0046).</summary>
+    [ConfigurationKeyName("WEBHOOK_CLIENT_RATE_LIMIT_PER_SECOND")]
+    public int WebhookClientRateLimitPerSecond { get; set; } = 50;
+
+    /// <summary>Calls per second, per provider, without the provider's signature headers (all addresses share it).</summary>
+    [ConfigurationKeyName("WEBHOOK_UNSIGNED_RATE_LIMIT_PER_SECOND")]
+    public int WebhookUnsignedRateLimitPerSecond { get; set; } = 5;
+
     /// <summary>Requests per client address per minute on any route, before authentication.</summary>
     [ConfigurationKeyName("CLIENT_RATE_LIMIT_PER_MINUTE")]
     public int ClientRateLimitPerMinute { get; set; } = 600;

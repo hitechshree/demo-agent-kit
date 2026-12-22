@@ -13,6 +13,7 @@ public sealed partial class BriefGenerator(ILlmClient llm, BriefSchema schema, I
 {
     public const int MaxAttempts = 2;
     private const int MaxErrorsInRetry = 10;
+    internal const string WriteNow = "Write the brief now as one JSON object matching the schema.";
 
     public async Task<BriefDraft> GenerateAsync(BriefRequest request, CancellationToken ct)
     {
@@ -23,7 +24,8 @@ public sealed partial class BriefGenerator(ILlmClient llm, BriefSchema schema, I
         }
 
         var prompt = BriefPrompt.Render(request.PromptVersion, BriefInputs.Variables(request, schema.ModelSchemaText));
-        var messages = new List<LlmMessage> { new("user", prompt) };
+        // The template is the system prompt, so its security section governs the untrusted_* tags (hard rule 5).
+        var messages = new List<LlmMessage> { new("system", prompt), new("user", WriteNow) };
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             string answer;

@@ -10,12 +10,15 @@ namespace DemoAgent.PostProcessing.Scoring;
 /// pricing or contract +15; booked a call +25; buyer turns 2-4 +5, 5-9 +10, 10+ +15; duration 5-10 min +5, 10+ min +10.
 /// Bands: hot at 60+ points and at least one buying signal (timeline, pricing, booking), warm at 30+, else cold.
 /// A session where the buyer never spoke is cold. The model's <c>disqualified</c> verdict overrides the band
-/// (<see cref="Combine"/>), since no count can see "explicitly no fit".
+/// (<see cref="Combine"/>), since no count can see "explicitly no fit". Answers only the model reported count for at
+/// most <see cref="MaxModelOnlyPoints"/> points and a model-only timeline is neither points nor a buying signal, so text
+/// that steers the model cannot lift the band (ADR 0046).
 /// </summary>
 public static partial class LeadScorer
 {
     public const int HotPoints = 60;
     public const int WarmPoints = 30;
+    public const int MaxModelOnlyPoints = 10;
     private const int MaxQualificationPoints = 30;
 
     public static LeadScoreResult Score(LeadSignals signals)
@@ -24,9 +27,12 @@ public static partial class LeadScorer
         var reasons = new List<string>();
         var points = 0;
 
+        var modelOnly = signals.ModelOnlyAnswers ?? new HashSet<string>();
         var answered = signals.Fields.Where(f => Answered(signals.Qualification, f.Key)).ToList();
-        points += Math.Min(MaxQualificationPoints, answered.Sum(f => f.Required ? 10 : 5));
-        var timeline = Value(signals.Qualification, "timeline") is { } t && IsNearTerm(t);
+        var recordedPoints = answered.Where(f => !modelOnly.Contains(f.Key)).Sum(f => f.Required ? 10 : 5);
+        var modelPoints = Math.Min(MaxModelOnlyPoints, answered.Where(f => modelOnly.Contains(f.Key)).Sum(f => f.Required ? 10 : 5));
+        points += Math.Min(MaxQualificationPoints, recordedPoints + modelPoints);
+        var timeline = !modelOnly.Contains("timeline") && Value(signals.Qualification, "timeline") is { } t && IsNearTerm(t);
         points += timeline ? 20 : 0;
         points += signals.AskedPricing ? 15 : 0;
         points += signals.BookedCall ? 25 : 0;

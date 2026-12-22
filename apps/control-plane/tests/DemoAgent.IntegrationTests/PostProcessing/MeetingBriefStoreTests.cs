@@ -113,7 +113,7 @@ public sealed class MeetingBriefStoreTests(TwoTenantsFixture fixture) : IClassFi
         await handler.HandleAsync(Message(fixture.TenantB), default);
 
         Assert.Equal(1, await fixture.Db.ScalarAsync<long>($"SELECT count(*) FROM core.briefs WHERE session_id = '{id}'"));
-        Assert.Equal("brief@v2", await fixture.Db.ScalarAsync<string>($"SELECT prompt_version FROM core.briefs WHERE session_id = '{id}'"));
+        Assert.Equal(BriefPrompt.VersionTag(BriefPrompt.MeetingVersion), await fixture.Db.ScalarAsync<string>($"SELECT prompt_version FROM core.briefs WHERE session_id = '{id}'"));
         var json = (await fixture.Db.ScalarAsync<string>($"SELECT body::text FROM core.briefs WHERE session_id = '{id}'"))!;
         var body = JsonNode.Parse(json)!;
         Assert.Equal("waiting_room_timeout", body["meeting"]!["outcome"]!.GetValue<string>());
