@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 14 done (tenant/user admin API follow-up); 37 of 38 build tasks merged (0.10 left); remaining follow-up worktrees in .worktrees/
+Current task: merge batches 15-21 in progress (follow-ups and 0.10)
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -61,6 +61,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 3 | 3.6 Security hardening | DONE (cluster install SKIPPED-NEEDS-HUMAN, HUMAN-TODO 37; KEDA ScaledJob decision B-008; follow-ups B-009) | 02fcec2 | Helm chart (restricted pods, NetworkPolicies, lint/template in CI), Squid egress proxy + helper, widget CAPTCHA (429 captcha_required after 3 sessions/IP-hash/tenant/hour, fake verifier), retention job (RETENTION_JOB_ENABLED=false default), STRIDE threat model, security overview, red_team.yaml (20 scenarios, unrun); ADR 0028 |
 | 3 | 3.7 Pilot readiness | DONE (Alertmanager run, pager/status-page choice SKIPPED-NEEDS-HUMAN, HUMAN-TODO 36; gaps B-011) | 72f8bc7 | Alertmanager on-call routing (page/warn/status page/heartbeat), meta-alerts, CI `alerting` job (amtool/promtool), pilot runbooks (onboarding, credentials, LOGIN_FAILED, provider outage, visitor deletion, alert routing); ADR 0029 |
 | 3 | Follow-up: tenant and user admin API | DONE (login-provider setup and Docker/Mailpit end-to-end SKIPPED-NEEDS-HUMAN, HUMAN-TODO 51) | f992fa8 | tenant admin (ops role), user invitations by email, app login hints and TOTP (worker TOTP login via pyotp), test login / test playbook jobs via Orchestrator RunTestJob routed to the worker; migration 0011_tenant_admin (EF 20261218000000_TenantAdmin); closes the 3.7 gaps "no tenant/user creation API", "test endpoints 503", "login hints only via import", "totp_secret unused"; ADR 0041 |
+| 3 | Follow-up: review fixes | DONE (brief prompt v3/v4 real-model evals SKIPPED-NEEDS-HUMAN, HUMAN-TODO 52) | 67b8cd6 | per-address webhook rate-limit buckets in the Gateway, brief prompts v3/v4 wrap untrusted session text (links removed, transcript masked), model-only qualification weight capped, spoken emails/phone numbers masked in PiiMask.Text; ADR 0046 |
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
 
 ## Current task working notes
@@ -127,8 +128,12 @@ already contained main; no conflicts, no fixes; EF designer = snapshot). After b
 unit 1250 + 1 skipped, worker integration 46 (45 + test_live_voice barge-in test failed once at the 3.0 s latency
 limit during a slow 16-min run, passed alone; B-020), evals 135, eval smoke and meetings 11/11 ok (fake), C# unit
 1004, C# integration incl. migration up/down 248/248, admin console 150 unit + 8 e2e, widget 97, stage 26, fixture 31.
+Merge batch 15 (2026-12-22): review fixes follow-up (67b8cd6, phase3/task-fu-review-fixes; no conflicts, no fixes).
+After it: lint ok; worker unit 1250 + 1 skipped, worker integration 46, evals 135, eval smoke + meetings 11/11 ok,
+C# unit 1051, C# integration 248, admin console 150 + 8 e2e (map-designer e2e flaked once, passed on rerun; B-013),
+widget 97, stage 26, fixture 31.
 Still paused: worktrees in .worktrees/ (fu-hardening,
-fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
+fu-objectstore, fu-explorer, fu-egress, fu-audit; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 
 ## Assumptions

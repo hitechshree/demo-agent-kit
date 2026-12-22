@@ -269,3 +269,5 @@
       `email` claim.
     - With Docker and Mailpit, run one end-to-end test login, one test playbook job and one user invitation email.
     - Decide whether removing a user should also revoke their sessions at the login provider.
+52. **Review fixes (follow-up, ADR 0046)**: with a real model key, rerun the brief prompt evals for prompt versions v3
+    and v4 (untrusted session text wrapped) and compare brief quality with v2.

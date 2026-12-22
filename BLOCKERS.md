@@ -107,6 +107,8 @@
   flake, look at what makes those flows slow under coverage.
   2026-12-18 (batch 9): `send-bot-form.spec.ts` ("needs an app choice ...") timed out once the same way and passed on
   rerun.
+  2026-12-22 (batch 15): Playwright `e2e/map-designer.spec.ts` showed "1 change(s) vs published" instead of 2 once
+  (blur not yet applied when checked) and passed on rerun.
 
 ## B-014 Ops role reachable only from the widget-key resolver (open, follow-up from the security review)
 - Seen: 2026-12-16, read-only security review of main c51f0c9 (MEDIUM 5).
