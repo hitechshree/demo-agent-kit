@@ -82,7 +82,11 @@ public sealed class ExploreWorkerApiTests(ApiFixture api)
         Assert.Equal("explore", spec.GetProperty("kind").GetString());
         Assert.Equal(300, spec.GetProperty("max_pages").GetInt32());
         Assert.NotEmpty(spec.GetProperty("app").GetProperty("url_allowlist").EnumerateArray());
-        Assert.StartsWith("tenant", spec.GetProperty("credential_ref").GetString(), StringComparison.Ordinal);
+        await using (var db = api.DbA())
+        {
+            var app = await db.TargetApps.AsNoTracking().SingleAsync(a => a.Id == DevSeeder.FixtureAppId);
+            Assert.Equal(app.CredentialRef, spec.GetProperty("credential_ref").GetString()); // the reference, never a secret
+        }
         Assert.NotEmpty(spec.GetProperty("forbidden_rules").EnumerateArray());
         var map = spec.GetProperty("published_map");
         Assert.NotEmpty(map.GetProperty("pages").EnumerateArray());
