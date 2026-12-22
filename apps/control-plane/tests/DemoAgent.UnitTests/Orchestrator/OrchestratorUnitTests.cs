@@ -128,6 +128,17 @@ public sealed class OrchestratorUnitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_caller_cancel_revokes_the_egress_grant()
+    {
+        using var metrics = Metrics();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        var request = Request() with { UrlAllowlist = ["https://app.acme.test/**"] };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Service(metrics, timeoutMs: 5000).AssignAsync(request, cts.Token));
+        Assert.Equal([request.SessionId], _egress.Revoked);
+    }
+
+    [Fact]
     public async Task A_failed_revoke_is_left_to_the_ttl()
     {
         using var metrics = Metrics();

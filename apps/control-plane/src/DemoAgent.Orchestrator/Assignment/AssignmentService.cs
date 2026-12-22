@@ -50,7 +50,17 @@ public sealed partial class AssignmentService(IWorkerPool pool, IMessagePublishe
             return null;
         }
 
-        var result = await AssignWorkerAsync(request, proxyToken, started, ct).ConfigureAwait(false);
+        AssignResult? result;
+        try
+        {
+            result = await AssignWorkerAsync(request, proxyToken, started, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (proxyToken is not null)
+        {
+            await RevokeQuietlyAsync(request.SessionId).ConfigureAwait(false);
+            throw;
+        }
+
         if (result is null && proxyToken is not null)
         {
             await RevokeQuietlyAsync(request.SessionId).ConfigureAwait(false);
