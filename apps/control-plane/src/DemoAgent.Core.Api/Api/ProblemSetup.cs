@@ -84,18 +84,24 @@ public static partial class ProblemSetup
             {
                 httpContext.Response.Headers.RetryAfter = retry.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
+            var problem = new ProblemDetails
+            {
+                Type = ErrorCodes.TypeBase + code,
+                Status = status,
+                Title = title,
+                Detail = detail,
+                Extensions = { ["errors"] = errors },
+            };
+            foreach (var (name, value) in (exception as ApiException)?.Extensions ?? new Dictionary<string, object?>())
+            {
+                problem.Extensions[name] = value;
+            }
+
             return await problems.TryWriteAsync(new ProblemDetailsContext
             {
                 HttpContext = httpContext,
                 Exception = exception,
-                ProblemDetails = new ProblemDetails
-                {
-                    Type = ErrorCodes.TypeBase + code,
-                    Status = status,
-                    Title = title,
-                    Detail = detail,
-                    Extensions = { ["errors"] = errors },
-                },
+                ProblemDetails = problem,
             }).ConfigureAwait(false);
         }
 

@@ -322,6 +322,9 @@ services:
     build: ../apps/admin-console
     ports: ["4200:8080"]   # unprivileged nginx; /v1 proxied to the gateway (apps/admin-console/nginx.conf)
     depends_on: [gateway]
+    environment:   # CSP origins (ADR 0045)
+      OIDC_ORIGIN: ${OIDC_ORIGIN:-http://localhost:8081}
+      CSP_MEDIA_ORIGINS: ${CSP_MEDIA_ORIGINS:-}
   widget-dev:
     profiles: [frontend]
     build: { context: ../apps/widget, target: dev }

@@ -3,6 +3,7 @@
 import type { WidgetConfig } from '../shared/config.ts';
 import type { WidgetEventName } from '../shared/events.ts';
 import { httpSessionApi } from './api.ts';
+import type { CaptchaRender } from './captcha.ts';
 import { WidgetController, type ControllerDeps } from './controller.ts';
 import { visitorId } from './storage.ts';
 import { APP_CSS } from './styles.ts';
@@ -34,6 +35,12 @@ export async function getMicrophone(): Promise<MediaStreamTrack> {
   return track;
 }
 
+/** The CAPTCHA chunk (and the provider's script) is fetched only after a 429 captcha_required (ADR 0045). */
+export const loadCaptcha = async (provider: string): Promise<CaptchaRender | null> => {
+  const module = await import('./captcha.ts');
+  return module.captchaProvider(provider);
+};
+
 /** The transport module is replaced by the fake in the E2E build (vite.config.ts, mode e2e-app). */
 export const createTransport: TransportFactory = async () => {
   const module = await import('./livekit-transport.ts');
@@ -49,6 +56,7 @@ export function mount(context: MountContext, overrides: Partial<ControllerDeps> 
     config: context.config,
     api: httpSessionApi(context.config),
     createTransport,
+    loadCaptcha,
     getMic: getMicrophone,
     emit: context.emit,
     visitorId: () => visitorId(),

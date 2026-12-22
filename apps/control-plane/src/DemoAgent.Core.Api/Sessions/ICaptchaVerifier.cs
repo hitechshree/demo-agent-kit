@@ -6,6 +6,15 @@ namespace DemoAgent.Core.Api.Sessions;
 /// </summary>
 public interface ICaptchaVerifier
 {
+    /// <summary>
+    /// Challenge provider the widget must show (<c>turnstile</c>, <c>hcaptcha</c>, <c>fake</c>; <c>none</c> when no
+    /// challenge can be solved). Sent in the 429 <c>captcha_required</c> body (ADR 0045).
+    /// </summary>
+    string Provider { get; }
+
+    /// <summary>The provider's public site key for the widget, or null.</summary>
+    string? SiteKey { get; }
+
     /// <summary>True when the token is valid and unused. Never throws for a bad token; throws only for provider faults.</summary>
     Task<bool> VerifyAsync(string token, CancellationToken ct);
 }
