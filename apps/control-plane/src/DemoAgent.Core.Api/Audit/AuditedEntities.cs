@@ -5,7 +5,8 @@ namespace DemoAgent.Core.Api.Audit;
 
 /// <summary>
 /// The configuration entities whose admin changes are audited (ADR 0045). Sessions, visitors, events, briefs, jobs,
-/// usage and chunks are runtime data, not configuration, and are not listed.
+/// usage, chunks, rendered deck slides, OAuth states and webhook deliveries are runtime data, not configuration, and
+/// are not listed.
 /// </summary>
 internal static class AuditedEntities
 {
@@ -27,6 +28,7 @@ internal static class AuditedEntities
         [typeof(KnowledgeSource)] = new("knowledge_source", Set("Status", "LastIngestedAt", "LastError", "ChunkCount")),
         [typeof(LinkToken)] = new("link", Set("Uses")),
         [typeof(Integration)] = new("integration", Set("Status", "LastError")),
+        [typeof(Deck)] = new("deck", Set("Status", "SlideCount", "LastError", "RenderedAt")),
     }.ToFrozenDictionary();
 
     /// <summary>The audit rule for <paramref name="clrType"/>, or null when the type is not configuration.</summary>

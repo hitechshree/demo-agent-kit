@@ -78,10 +78,34 @@ for the admin console and CSP guidance for host pages that embed the widget's CA
   transcripts before analytics" (phase 3 prompt); no column, API, transcript or analytics pipeline for it exists
   yet, and Settings/tenant endpoints are being built by the parallel tenant-admin task. Needs a `tenants` column
   (migration), the settings API field, and PostProcessing applying `PiiMask.Text` to transcripts when on.
-- **Audit log read API and console view** (06-frontend.md "Audit log" screen): not built, to stay out of the admin
-  console pages changed by task 3.2 and the OpenAPI document changed by the tenant-admin task. Suggested:
-  `GET /v1/audit-log?from=&to=&entity_type=&cursor=` admin+.
+- **Audit log console view**: the read API `GET /v1/audit-log` (admin+) now exists on main (ADR 0033); a console
+  screen for it is not part of this branch.
 - Real CAPTCHA verifier adapter (server side) and its env vars; until then production fails closed (ADR 0028).
+
+## Merge with main (2026-12-22)
+Main gained role-based admin (task 3.2), the tenant admin API (ADR 0041), decks (ADR 0032), integrations and
+outbound webhooks (ADR 0026) and editor screens (ADR 0033) after this branch was cut. Reconciled as follows:
+- **Audit, explicit entries still win.** The new endpoints write semantic entries through main's
+  `RequestContext.AuditAsync` (`tenant.settings.update`, `user.invited|activated|role_changed|removed`,
+  `usage.hard_stop_changed`, `app.credentials.totp_set|totp_cleared`, `webhook.*`, `integration.*`,
+  `delivery.retried`); the interceptor's rule from decision 4 keeps them and adds no generic duplicate (unit test
+  `Tenant_admin_entries_for_settings_and_users_win_over_generic_ones`). Ops endpoints (`/v1/ops/tenants...`) write
+  through `TenantAdminStore` with Npgsql in their own transaction and audit every write there (`tenant.created`,
+  plan, suspend, reactivate); EF interceptors do not see those writes, so nothing is doubled or lost.
+- **Decks are configuration**: `Deck` is added to `AuditedEntities` (`deck.created|deleted`, `title`, `app_id`,
+  source key/type); render status, slide count, last error and render time are job output and ignored. Deck slides,
+  OAuth states, webhook deliveries and monthly usage are runtime data and stay out. `POST /v1/decks/{id}/render`
+  uses `ExecuteUpdate` and writes no entry (it re-runs a job; it changes no configuration).
+- **RBAC table** (`RbacMatrixTests`, `RbacApiTests`) now lists every route of main: 32 new tenant-role routes with
+  the policies in code, which match 03-api.md where it names a role (users, usage, settings, audit log, leads,
+  onboarding, links, TOTP) and ADRs 0026/0032 elsewhere. The 5 `/v1/ops/tenants` routes need `OpsAuth.Policy`
+  (`ops_role=ops` claim); the integration test checks that every tenant role, owner included, gets 403 on them.
+  `ops` is still not a tenant role (`Roles.AtLeast("ops")` throws). `GET /v1/slides/{token}` is public by design
+  (HMAC-signed, expiring URL, ADR 0032) and joins the public allowlist; the worker job result route uses
+  `WorkerAuth.JobPolicy`, accepted alongside `WorkerAuth.Policy`.
+- **CAPTCHA**: main's task 3.6 check in `SessionCreateEndpoint` is kept as is; this branch only adds the challenge to
+  its 429 body. Main's new suspended-tenant 403 runs before it and shows the widget's error screen.
+- No migration was needed.
 
 ## Consequences
 - Every admin save in Core.Api may run one extra query (actor lookup, cached per request) and writes audit rows in

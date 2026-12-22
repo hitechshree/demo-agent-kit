@@ -1,4 +1,6 @@
 using System.Net;
+using System.Security.Claims;
+using DemoAgent.Core.Api.Auth;
 using System.Text;
 using System.Text.RegularExpressions;
 using R = DemoAgent.Core.Api.Auth.Roles;
@@ -42,6 +44,27 @@ public sealed partial class RbacApiTests(ApiFixture api)
         { "POST /v1/knowledge/upload", R.Editor }, { "POST /v1/links", R.Editor }, { "POST /v1/links/bulk", R.Editor },
         { "POST /v1/privacy/delete-visitor", R.Admin }, { "GET /v1/privacy/export-visitor", R.Owner },
         { "POST /v1/privacy/export-visitor", R.Owner },
+        // Added with main's tenant admin API (ADR 0041), decks (0032), integrations and webhooks (0026), editors (0033).
+        { "PUT /v1/apps/{id}/credentials/totp", R.Admin }, { "GET /v1/apps/{id}/onboarding", R.Viewer }, { "GET /v1/links", R.Editor },
+        { "GET /v1/decks", R.Viewer }, { "GET /v1/decks/{id}", R.Viewer }, { "POST /v1/decks", R.Editor },
+        { "POST /v1/decks/{id}/render", R.Editor }, { "DELETE /v1/decks/{id}", R.Editor },
+        { "GET /v1/integrations", R.Viewer }, { "POST /v1/integrations/unknown-crm/install", R.Admin },
+        { "PUT /v1/integrations/freshsales", R.Admin }, { "DELETE /v1/integrations/{id}", R.Admin },
+        { "GET /v1/integrations/deliveries", R.Viewer }, { "GET /v1/integrations/deliveries/{id}", R.Admin },
+        { "POST /v1/integrations/deliveries/{id}/retry", R.Admin },
+        { "GET /v1/webhooks", R.Admin }, { "POST /v1/webhooks", R.Admin }, { "PUT /v1/webhooks/{id}", R.Admin },
+        { "DELETE /v1/webhooks/{id}", R.Admin }, { "POST /v1/webhooks/{id}/rotate-secret", R.Admin },
+        { "GET /v1/leads", R.Viewer }, { "GET /v1/audit-log", R.Admin }, { "GET /v1/settings/tenant", R.Admin },
+        { "PUT /v1/settings/tenant", R.Admin }, { "GET /v1/usage/current", R.Viewer }, { "GET /v1/usage/export", R.Admin },
+        { "PUT /v1/usage/settings", R.Owner }, { "GET /v1/users", R.Admin }, { "GET /v1/users/me", R.Viewer },
+        { "POST /v1/users/invitations", R.Owner }, { "PUT /v1/users/{id}/role", R.Owner }, { "DELETE /v1/users/{id}", R.Owner },
+    };
+
+    /// <summary>Ops routes (ADR 0041) need the separate ops_role claim: even a tenant owner without it gets 403.</summary>
+    public static readonly TheoryData<string> OpsRoutes = new()
+    {
+        "POST /v1/ops/tenants", "GET /v1/ops/tenants/{id}", "PUT /v1/ops/tenants/{id}/plan",
+        "POST /v1/ops/tenants/{id}/suspend", "POST /v1/ops/tenants/{id}/reactivate",
     };
 
     private static HttpRequestMessage Request(string route)
@@ -57,12 +80,29 @@ public sealed partial class RbacApiTests(ApiFixture api)
         return request;
     }
 
-    private async Task<HttpStatusCode> StatusAs(string role, string route)
+    private Task<HttpStatusCode> StatusAs(string role, string route) => StatusWith(api.Client(role), route);
+
+    private static async Task<HttpStatusCode> StatusWith(HttpClient client, string route)
     {
         using var request = Request(route);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var response = await api.Client(role).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
         return response.StatusCode;
+    }
+
+    [Theory]
+    [MemberData(nameof(OpsRoutes))]
+    public async Task Ops_routes_refuse_every_tenant_role_and_admit_the_ops_claim(string route)
+    {
+        foreach (var role in Ladder)
+        {
+            Assert.True(await StatusAs(role, route) == HttpStatusCode.Forbidden, $"{route} as {role} should be 403");
+        }
+
+        var ops = api.ClientWith(R.Viewer, api.TenantA, "rbac-ops-1", new Claim(OpsAuth.Claim, OpsAuth.Value));
+        var allowed = await StatusWith(ops, route);
+        Assert.True(allowed is not (HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized or HttpStatusCode.InternalServerError),
+            $"{route} as ops got {(int)allowed}");
     }
 
     [Theory]

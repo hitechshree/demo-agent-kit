@@ -36,6 +36,8 @@ public sealed class RbacMatrixTests
         ["POST /v1/apps"] = Roles.Admin,
         ["PUT /v1/apps/{id:guid}"] = Roles.Admin,
         ["PUT /v1/apps/{id:guid}/credentials"] = Roles.Admin,
+        ["PUT /v1/apps/{id:guid}/credentials/totp"] = Roles.Admin,
+        ["GET /v1/apps/{id:guid}/onboarding"] = Roles.Viewer,
         ["POST /v1/apps/{id:guid}/test-login"] = Roles.Admin,
         ["POST /v1/apps/{id:guid}/explore"] = Roles.Admin,
         ["GET /v1/jobs/{id:guid}"] = Roles.Viewer,
@@ -81,6 +83,50 @@ public sealed class RbacMatrixTests
         ["POST /v1/knowledge/search"] = KnowledgeSearchAuth.Policy,
         ["POST /v1/links"] = Roles.Editor,
         ["POST /v1/links/bulk"] = Roles.Editor,
+        ["GET /v1/links"] = Roles.Editor,
+
+        // Slide decks (ADR 0032): editors upload and render; the signed slide image URL is public (HMAC token).
+        ["GET /v1/decks"] = Roles.Viewer,
+        ["GET /v1/decks/{id:guid}"] = Roles.Viewer,
+        ["POST /v1/decks"] = Roles.Editor,
+        ["POST /v1/decks/{id:guid}/render"] = Roles.Editor,
+        ["DELETE /v1/decks/{id:guid}"] = Roles.Editor,
+        ["GET /v1/slides/{token}"] = Anonymous,
+
+        // Integrations and outbound webhooks (ADR 0026): viewers see status, admins connect and configure.
+        ["GET /v1/integrations"] = Roles.Viewer,
+        ["POST /v1/integrations/{type}/install"] = Roles.Admin,
+        ["PUT /v1/integrations/freshsales"] = Roles.Admin,
+        ["DELETE /v1/integrations/{id:guid}"] = Roles.Admin,
+        ["GET /v1/integrations/deliveries"] = Roles.Viewer,
+        ["GET /v1/integrations/deliveries/{id:guid}"] = Roles.Admin,
+        ["POST /v1/integrations/deliveries/{id:guid}/retry"] = Roles.Admin,
+        ["GET /v1/webhooks"] = Roles.Admin,
+        ["POST /v1/webhooks"] = Roles.Admin,
+        ["PUT /v1/webhooks/{id:guid}"] = Roles.Admin,
+        ["DELETE /v1/webhooks/{id:guid}"] = Roles.Admin,
+        ["POST /v1/webhooks/{id:guid}/rotate-secret"] = Roles.Admin,
+
+        // Leads, audit log, settings, usage and users (ADR 0033, 0041): billing and users are owner only.
+        ["GET /v1/leads"] = Roles.Viewer,
+        ["GET /v1/audit-log"] = Roles.Admin,
+        ["GET /v1/settings/tenant"] = Roles.Admin,
+        ["PUT /v1/settings/tenant"] = Roles.Admin,
+        ["GET /v1/usage/current"] = Roles.Viewer,
+        ["GET /v1/usage/export"] = Roles.Admin,
+        ["PUT /v1/usage/settings"] = Roles.Owner,
+        ["GET /v1/users"] = Roles.Admin,
+        ["GET /v1/users/me"] = Roles.Viewer,
+        ["POST /v1/users/invitations"] = Roles.Owner,
+        ["PUT /v1/users/{id:guid}/role"] = Roles.Owner,
+        ["DELETE /v1/users/{id:guid}"] = Roles.Owner,
+
+        // Platform operators (ADR 0041): the separate ops_role claim, never a tenant role.
+        ["POST /v1/ops/tenants"] = OpsAuth.Policy,
+        ["GET /v1/ops/tenants/{tenantId:guid}"] = OpsAuth.Policy,
+        ["PUT /v1/ops/tenants/{tenantId:guid}/plan"] = OpsAuth.Policy,
+        ["POST /v1/ops/tenants/{tenantId:guid}/suspend"] = OpsAuth.Policy,
+        ["POST /v1/ops/tenants/{tenantId:guid}/reactivate"] = OpsAuth.Policy,
 
         // Privacy (4.6): deletion by admins, export owner only.
         ["POST /v1/privacy/delete-visitor"] = Roles.Admin,
@@ -142,12 +188,12 @@ public sealed class RbacMatrixTests
     }
 
     [Fact]
-    public async Task Only_health_openapi_and_session_start_are_public()
+    public async Task Only_health_openapi_session_start_and_signed_slides_are_public()
     {
         await using var factory = Factory();
         var open = Endpoints(factory).Where(e => PolicyOf(e.Endpoint) is Anonymous or "(none)").Select(e => e.Key).Order().ToList();
         Assert.All(open, key => Assert.True(
-            key == "POST /v1/sessions" || key.Contains("/health/", StringComparison.Ordinal)
+            key is "POST /v1/sessions" or "GET /v1/slides/{token}" || key.Contains("/health/", StringComparison.Ordinal)
             || key.EndsWith("/v1/openapi.json", StringComparison.Ordinal), $"{key} has no authorization"));
     }
 
@@ -158,7 +204,7 @@ public sealed class RbacMatrixTests
         var worker = Endpoints(factory).Where(e => e.Key.Contains("/internal/", StringComparison.Ordinal)
             || e.Key.Contains("worker", StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.NotEmpty(worker);
-        Assert.All(worker, e => Assert.Equal(WorkerAuth.Policy, PolicyOf(e.Endpoint)));
+        Assert.All(worker, e => Assert.Contains(PolicyOf(e.Endpoint), new[] { WorkerAuth.Policy, WorkerAuth.JobPolicy }));
     }
 
     [Fact]
@@ -167,6 +213,7 @@ public sealed class RbacMatrixTests
         Assert.Equal([Roles.Viewer, Roles.Editor, Roles.Admin, Roles.Owner], Roles.AtLeast(Roles.Viewer));
         Assert.Equal([Roles.Admin, Roles.Owner], Roles.AtLeast(Roles.Admin));
         Assert.Equal([Roles.Owner], Roles.AtLeast(Roles.Owner));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Roles.AtLeast("ops"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Roles.AtLeast(OpsAuth.Policy));
+        Assert.DoesNotContain(OpsAuth.Policy, Roles.All);
     }
 }

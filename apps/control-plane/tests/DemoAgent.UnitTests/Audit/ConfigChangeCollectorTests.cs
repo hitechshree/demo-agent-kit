@@ -139,6 +139,47 @@ public sealed class ConfigChangeCollectorTests
         Assert.Empty(Collect(db));
     }
 
+    /// <summary>Tenant-admin endpoints (ADR 0041) write semantic entries; the interceptor adds no generic duplicate.</summary>
+    [Fact]
+    public void Tenant_admin_entries_for_settings_and_users_win_over_generic_ones()
+    {
+        using var db = OfflineDb();
+        var tenant = new Tenant { Id = Tenant, Name = "Acme", Slug = "acme" };
+        db.Tenants.Attach(tenant);
+        db.Entry(tenant).Property(t => t.Name).CurrentValue = "Acme 2";
+        var user = new User { Id = Guid.CreateVersion7(), TenantId = Tenant, Email = "a@acme.test", DisplayName = "A", Role = "viewer" };
+        db.Users.Attach(user);
+        db.Entry(user).Property(u => u.Role).CurrentValue = "editor";
+        foreach (var (action, type, id) in new[] { ("tenant.settings.update", "tenant", Tenant), ("user.role_changed", "user", user.Id) })
+        {
+            db.AuditLog.Add(new AuditLogEntry
+            {
+                Id = Guid.CreateVersion7(), TenantId = Tenant, Action = action, EntityType = type, EntityId = id,
+            });
+        }
+
+        Assert.Empty(Collect(db));
+    }
+
+    [Fact]
+    public void Deck_upload_is_audited_and_render_status_is_not()
+    {
+        using var db = OfflineDb();
+        var deck = new Deck
+        {
+            Id = Guid.CreateVersion7(), TenantId = Tenant, Title = "Pitch", SourceKey = "decks/x.pdf", SourceType = "pdf",
+        };
+        db.Decks.Add(deck);
+        var created = Assert.Single(Collect(db));
+        Assert.Equal("deck.created", created.Action);
+        Assert.Equal("Pitch", created.After!.RootElement.GetProperty("title").GetString());
+
+        db.ChangeTracker.AcceptAllChanges();
+        db.Entry(deck).Property(d => d.Status).CurrentValue = "ready";
+        db.Entry(deck).Property(d => d.SlideCount).CurrentValue = 12;
+        Assert.Empty(Collect(db));
+    }
+
     [Fact]
     public void Map_pages_and_features_are_summarised_by_key_in_the_map_entry()
     {
