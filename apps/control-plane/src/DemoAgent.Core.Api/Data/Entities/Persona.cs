@@ -18,6 +18,10 @@ public sealed class Persona
     public string? Greeting { get; init; }
     public JsonDocument? DisclosureText { get; init; }
     public string? BookingLink { get; init; }
+    public string BookingProvider { get; init; } = "link";
     public int MaxMinutes { get; init; } = 30;
+
+    /// <summary>"Start meetings with slides N..M" (ADR 0032): <c>{deck_id, from_slide, to_slide}</c>, 1-based inclusive.</summary>
+    public JsonDocument? MeetingSlides { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

@@ -56,8 +56,8 @@ A single `LOGIN_FAILED` (a buyer reports "the demo didn't start") uses the same 
 | --- | --- |
 | Password changed / expired / wrong | tenant admin stores the current one with `PUT /v1/apps/{app_id}/credentials` ([rotating-credentials.md](rotating-credentials.md)); the cache key changes with it |
 | Account locked | tenant unlocks it and, if possible, disables lockout for the demo account. Pause demos first (below) so retries do not lock it again |
-| MFA/TOTP or SSO now required | not supported by the worker yet (TOTP and SSO script replay not built yet: task 1.9 login scripts); ask for a password-only test account on the sandbox |
-| Login page moved, or a new interstitial | update `login_url_globs` / `home_marker` in `core.target_apps.login_script` (no API yet: task 3.2 editor; SQL as the tenant in [onboarding-a-tenant.md](onboarding-a-tenant.md) step 3) |
+| MFA/TOTP or SSO now required | TOTP: store the base32 secret with `PUT /v1/apps/{id}/credentials/totp` (ADR 0041); the worker enters the code after the password. SMS/push MFA and SSO script replay are not supported (task 1.9 login scripts): ask for a TOTP or password-only test account |
+| Login page moved, or a new interstitial | update `login_url_globs` / `home_marker` with `PUT /v1/apps/{id}` (ADR 0041; the app's values win over the map's), then re-run `POST /v1/apps/{id}/test-login` |
 | Sandbox slow (> 10 s) or down | tenant fixes the sandbox; `LOGIN_TIMEOUT_MS` is a code constant (10 s), not configurable |
 | Our egress blocked | give the tenant the egress IPs of the region (egress proxy: task 3.6) |
 | Stale cached state | `redis-cli --scan --pattern 'storage:<app_id>:*' \| xargs redis-cli del` (harmless; next session logs in with the password) |

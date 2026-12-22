@@ -1,6 +1,7 @@
 using DemoAgent.PostProcessing.Briefs;
 using DemoAgent.PostProcessing.Delivery;
 using DemoAgent.PostProcessing.Sessions;
+using DemoAgent.PostProcessing.Metering;
 using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using Microsoft.Extensions.Options;
@@ -11,11 +12,12 @@ namespace DemoAgent.PostProcessing.Messaging;
 /// SessionCompleted (own queue <c>session.completed.postprocessing</c>, ADR 0019): waits <c>BRIEF_SETTLE_SECONDS</c> for
 /// the last event batch, reads the session under the message's tenant (RLS; a session of another tenant is not found
 /// and the message is dropped), builds and stores the brief, delivers it by email and Slack, and publishes
-/// BriefReady. Idempotent: when the session already has a brief, only BriefReady is published again (Integrations
-/// de-duplicates on <c>brief_id</c>) and nothing is re-sent.
+/// BriefReady. It also meters the session into core.usage_monthly and sends due usage alerts (ADR 0027).
+/// Idempotent: when the session already has a brief, only BriefReady is published again (Integrations de-duplicates on
+/// <c>brief_id</c>) and nothing is re-sent; metering is once per session (<c>sessions.metered_at</c>).
 /// </summary>
 public sealed partial class SessionCompletedHandler(ISessionDataStore store, BriefService briefs, BriefDelivery delivery,
-    IMessagePublisher publisher, PostProcessingMetrics metrics, IOptions<PostProcessingOptions> options, TimeProvider clock,
+    UsageMeter usage, IMessagePublisher publisher, PostProcessingMetrics metrics, IOptions<PostProcessingOptions> options, TimeProvider clock,
     ILogger<SessionCompletedHandler> logger) : IMessageHandler<SessionCompleted>
 {
     public const string Exchange = "demo.sessions";
@@ -39,6 +41,7 @@ public sealed partial class SessionCompletedHandler(ISessionDataStore store, Bri
         var existing = await store.FindBriefAsync(message.TenantId, message.SessionId, ct).ConfigureAwait(false);
         if (existing is not null)
         {
+            await usage.MeterAsync(message.TenantId, message.SessionId, ct).ConfigureAwait(false);
             var targets = await store.DeliveryTargetsAsync(message.TenantId, ct).ConfigureAwait(false);
             await PublishAsync(message, existing.BriefId, existing.LeadScore, null, targets, ct).ConfigureAwait(false);
             LogRepublished(message.SessionId);
@@ -50,6 +53,8 @@ public sealed partial class SessionCompletedHandler(ISessionDataStore store, Bri
             await Task.Delay(TimeSpan.FromSeconds(Math.Min(options.Value.SettleSeconds, 60)), clock, ct).ConfigureAwait(false);
         }
 
+        // After the settle wait the Orchestrator has normally recorded the end (duration, cost) that metering reads.
+        await usage.MeterAsync(message.TenantId, message.SessionId, ct).ConfigureAwait(false);
         var session = await store.LoadAsync(message.TenantId, message.SessionId, ct).ConfigureAwait(false);
         if (session is null)
         {

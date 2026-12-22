@@ -1,6 +1,6 @@
 // DOM view of the stage page. Builds its own elements so the production page and the test harness share them.
 import type { ProductTrack, StageView } from './app.ts';
-import { avatarInitial, pausedText, type StageState } from './state.ts';
+import { avatarInitial, pausedText, slideCounterText, type StageState } from './state.ts';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   doc: Document,
@@ -18,6 +18,9 @@ function el<K extends keyof HTMLElementTagNameMap>(
 export class DomStageView implements StageView {
   readonly video: HTMLVideoElement;
   private readonly slide: HTMLImageElement;
+  private readonly slideNext: HTMLImageElement;
+  private readonly slideCounter: HTMLDivElement;
+  private slideFailed = false;
   private readonly status: HTMLDivElement;
   private readonly avatar: HTMLDivElement;
   private readonly name: HTMLDivElement;
@@ -36,6 +39,20 @@ export class DomStageView implements StageView {
     this.slide = el(doc, 'img', 'slide', body);
     this.slide.alt = '';
     this.slide.hidden = true;
+    // A slide image that fails to load shows the product instead of a broken frame in the meeting.
+    this.slide.addEventListener('error', () => {
+      this.slideFailed = true;
+      this.slide.hidden = true;
+      this.video.hidden = false;
+    });
+    this.slide.addEventListener('load', () => {
+      this.slideFailed = false;
+    });
+    this.slideNext = el(doc, 'img', 'slide-next', body);
+    this.slideNext.alt = '';
+    this.slideNext.hidden = true; // preload only, never shown
+    this.slideCounter = el(doc, 'div', 'slide-counter', body);
+    this.slideCounter.hidden = true;
     this.status = el(doc, 'div', 'status', body);
     this.status.setAttribute('role', 'status');
     const persona = el(doc, 'div', 'persona', body);
@@ -72,9 +89,18 @@ export class DomStageView implements StageView {
 
   private renderSlide(state: StageState): void {
     const slide = state.slide;
-    this.video.hidden = slide !== null; // slide mode: full-frame slide, product hidden
-    this.slide.hidden = slide === null;
-    if (slide !== null && this.slide.src !== slide.url) this.slide.src = slide.url;
+    if (slide !== null && this.slide.src !== slide.url) {
+      this.slideFailed = false;
+      this.slide.src = slide.url;
+    }
+    const showSlide = slide !== null && !this.slideFailed;
+    this.video.hidden = showSlide; // slide mode: full-frame slide, product hidden
+    this.slide.hidden = !showSlide;
+    const counter = showSlide ? slideCounterText(slide) : '';
+    this.slideCounter.textContent = counter;
+    this.slideCounter.hidden = counter.length === 0;
+    const next = slide?.nextUrl ?? null;
+    if (next !== null && this.slideNext.src !== next) this.slideNext.src = next;
   }
 
   showProduct(track: ProductTrack, onFrame: () => boolean): void {

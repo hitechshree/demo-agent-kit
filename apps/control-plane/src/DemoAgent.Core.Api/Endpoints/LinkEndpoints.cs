@@ -21,6 +21,10 @@ internal sealed record LinkRequest(Guid AppId, LinkPrefill? Prefill, int? Expire
 /// <summary>The link token appears only here, once; the database keeps its SHA-256.</summary>
 internal sealed record LinkResponse(Guid Id, Uri Url, bool TokenShownOnce, DateTimeOffset ExpiresAt, int MaxUses);
 
+/// <summary>A link as listed (GET /v1/links); the token itself is never readable again.</summary>
+internal sealed record LinkSummary(
+    Guid Id, Guid AppId, JsonElement Prefill, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, int MaxUses, int Uses);
+
 internal sealed class LinkPrefillValidator : AbstractValidator<LinkPrefill>
 {
     public LinkPrefillValidator()
@@ -54,6 +58,7 @@ internal static class LinkEndpoints
     public static RouteGroupBuilder MapLinks(this RouteGroupBuilder v1)
     {
         var group = v1.MapGroup("/links").WithTags("Links").RequireAuthorization(Roles.Editor);
+        group.MapGet("", ListAsync);
         group.MapPost("", CreateAsync).AddEndpointFilter<ValidationFilter<LinkRequest>>();
         group.MapPost("/bulk", BulkAsync).DisableAntiforgery();
         return group;
@@ -61,6 +66,19 @@ internal static class LinkEndpoints
 
     /// <summary>SHA-256 (hex) of a link token: the only form stored.</summary>
     public static string HashToken(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    public const int MaxListed = 500;
+
+    /// <summary>Newest links first (at most <see cref="MaxListed"/>), optionally for one app.</summary>
+    private static async Task<IResult> ListAsync([FromQuery(Name = "app_id")] Guid? appId, DemoAgentDb db, CancellationToken ct)
+    {
+        var query = db.LinkTokens.AsNoTracking();
+        query = appId is null ? query : query.Where(l => l.AppId == appId);
+        var rows = await query.OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id).Take(MaxListed)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return Results.Ok(rows.Select(l => new LinkSummary(l.Id, l.AppId, l.Prefill.RootElement.Clone(), l.CreatedAt,
+            l.ExpiresAt, l.MaxUses, l.Uses)).ToList());
+    }
 
     private static async Task<IResult> CreateAsync(LinkRequest body, HttpContext http, DemoAgentDb db,
         ITenantContext tenant, IConfiguration config, CancellationToken ct)

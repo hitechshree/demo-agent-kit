@@ -11,4 +11,9 @@ public sealed class User
     public string? SsoSubject { get; init; }
     public DateTimeOffset? LastLoginAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary><c>invited</c>, <c>active</c> or <c>removed</c> (ADR 0041).</summary>
+    public string Status { get; init; } = UserStatuses.Active;
+    public DateTimeOffset? InvitedAt { get; init; }
+    public DateTimeOffset? RemovedAt { get; init; }
 }

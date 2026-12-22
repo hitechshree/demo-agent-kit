@@ -29,6 +29,19 @@ internal sealed record WorkerPlaybookInfo(Guid Id, string Intent, IReadOnlyList<
 
 internal sealed record WorkerPersonaInfo(
     Guid Id, string Name, string DisplayTitle, string[] Languages, string DefaultLanguage, string Tone, string? Greeting,
-    JsonElement? DisclosureText, string? BookingLink, int MaxMinutes, JsonElement QualificationFields, JsonElement Voice);
+    JsonElement? DisclosureText, string? BookingLink, int MaxMinutes, JsonElement QualificationFields, JsonElement Voice,
+    WorkerBookingInfo? Booking, Decks.MeetingSlidesOption? MeetingSlides = null);
+
+/// <summary>
+/// The persona's <c>book_meeting</c> target (ADR 0026), additive to <c>booking_link</c>: provider is <c>link</c>,
+/// <c>hubspot_meetings</c>, <c>calendly</c> or <c>google_calendar</c>; the worker offers <c>url</c> as a link.
+/// </summary>
+internal sealed record WorkerBookingInfo(string Provider, string Url);
 
 internal sealed record WorkerTenantInfo(string Name, bool RecordingEnabled);
+
+/// <summary>Body of <c>PUT /internal/v1/worker/meeting/participants</c> (ADR 0038).</summary>
+internal sealed record WorkerParticipantsUpdate(IReadOnlyList<WorkerParticipant>? Participants);
+
+internal sealed record WorkerParticipant(
+    string ProviderParticipantId, string DisplayName, string? Email, bool IsHost, DateTimeOffset FirstSeenAt, int TalkTimeS);

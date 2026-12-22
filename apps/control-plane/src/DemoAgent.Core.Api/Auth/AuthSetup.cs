@@ -20,10 +20,16 @@ public static class AuthSetup
             .AddPolicy(Roles.Editor, p => p.RequireRole(Roles.AtLeast(Roles.Editor)))
             .AddPolicy(Roles.Admin, p => p.RequireRole(Roles.AtLeast(Roles.Admin)))
             .AddPolicy(Roles.Owner, p => p.RequireRole(Roles.AtLeast(Roles.Owner)));
+        services.AddOpsAuth();
+        services.AddSingleton<TenantAccess>();
         return services;
     }
 
-    /// <summary>After authentication: put the token's tenant into the scope's <see cref="TenantContext"/>.</summary>
+    /// <summary>
+    /// After authentication: put the token's tenant into the scope's <see cref="TenantContext"/>, then refuse a suspended
+    /// tenant or a removed user and cap the role by the user row (<see cref="AccessRules"/>, ADR 0041). <c>/v1/ops</c>
+    /// calls skip the membership check: they act on the tenant in their path, not on the caller's.
+    /// </summary>
     public static WebApplication UseTenantFromToken(this WebApplication app)
     {
         app.Use(async (context, next) =>
@@ -37,6 +43,14 @@ public static class AuthSetup
                 }
 
                 context.RequestServices.GetRequiredService<TenantContext>().Set(tenant);
+                var subject = context.User.FindFirst(JwtSetup.SubjectClaim)?.Value;
+                if (!context.Request.Path.StartsWithSegments(OpsAuth.PathPrefix, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrEmpty(subject))
+                {
+                    var access = await context.RequestServices.GetRequiredService<TenantAccess>()
+                        .GetAsync(tenant, subject, context.RequestAborted).ConfigureAwait(false);
+                    context.User = AccessRules.Apply(context.User, access);
+                }
             }
 
             await next(context).ConfigureAwait(false);

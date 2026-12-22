@@ -48,7 +48,7 @@ purged at all: `meetings.meeting_bots` references `core.sessions` without a casc
      listed per tenant and run; audited `retention.orphan_artefacts_purged`; failures are logged and retried next run;
    - meeting URLs: `meeting_url_enc` nulled 24 h after `left_at`, audited per tenant (`retention.meeting_urls_purged`).
      The Meetings sweep already does this; the job is the backstop when Meetings is not running;
-   - partitions: migration 0006 adds `core.drop_session_event_partitions(older_than)` (SECURITY DEFINER, like partition
+   - partitions: migration 0013 (EF `20261220000000_RetentionPartitions`) adds `core.drop_session_event_partitions(older_than)` (SECURITY DEFINER, like partition
      creation; refuses a cutoff less than 7 days ago; reads the range from the partition bound). The job calls it with
      `now - max(data_retention_days)`. Partition drops are logged, not audited (`audit_log` rows need a tenant).
 

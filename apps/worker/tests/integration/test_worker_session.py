@@ -8,12 +8,13 @@ from uuid import uuid4
 
 import fakeredis
 import httpx
+import pytest
 
 from demo_agent.browser.guardrails import Guardrails
 from demo_agent.browser.login import needs_login, sign_in
 from demo_agent.browser.runtime import BrowserRuntime, ChromiumHost
 from demo_agent.knowledge.map_client import load_map
-from demo_agent.session.reset import reset_sandbox
+from demo_agent.session.reset import ResetFailedError, reset_sandbox
 from demo_agent.session.storage_state import StateCipher, StorageStateCache
 from demo_agent.spikes.browser import FIXTURE_MAP
 from tests.integration.conftest import TEST_LOGIN
@@ -51,5 +52,10 @@ async def test_sign_in_saves_then_restores_the_login(fixture_url: str, tmp_path:
 
 
 async def test_fixture_reset_hook(fixture_url: str) -> None:
+    """The local fixture app serves plain http on loopback: only dev environments may call it
+    (main.py passes allow_private_hooks for DEV_ENVIRONMENTS); elsewhere the https rule refuses it."""
     async with httpx.AsyncClient() as client:
-        assert await reset_sandbox("http_hook", f"{fixture_url}/__reset", client) == "http_hook"
+        with pytest.raises(ResetFailedError, match="https"):
+            await reset_sandbox("http_hook", f"{fixture_url}/__reset", client)
+        hook = f"{fixture_url}/__reset"
+        assert await reset_sandbox("http_hook", hook, client, allow_private=True) == "http_hook"

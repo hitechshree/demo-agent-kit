@@ -69,8 +69,10 @@ public sealed class RulePlaybookApiTests(ApiFixture api)
         Assert.Equal("draft", edited.GetProperty("status").GetString());
         Assert.Equal(2, edited.GetProperty("version").GetInt32());
 
-        var test = await ApiAssert.Ok(await editor.PostAsync(new Uri($"/v1/apps/{App}/playbooks/{id}/test", UriKind.Relative), null));
-        Assert.True(test.GetProperty("ok").GetBoolean());
+        var test = await ApiAssert.Ok(await editor.PostAsync(new Uri($"/v1/apps/{App}/playbooks/{id}/test", UriKind.Relative), null),
+            HttpStatusCode.Accepted);
+        Assert.Equal("running", test.GetProperty("status").GetString());
+        Assert.Equal("test_playbook", test.GetProperty("kind").GetString());
         var list = await ApiAssert.Ok(await api.Client(R.Viewer).GetAsync(new Uri($"/v1/apps/{App}/playbooks", UriKind.Relative)));
         Assert.Contains(list.EnumerateArray(), p => p.GetProperty("id").GetGuid() == id);
         await ApiAssert.Ok(await editor.DeleteAsync(new Uri($"/v1/apps/{App}/playbooks/{id}", UriKind.Relative)), HttpStatusCode.NoContent);

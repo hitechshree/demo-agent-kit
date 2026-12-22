@@ -49,6 +49,8 @@ public sealed class PostgresRetentionStore(OpsDataSource ops) : IRetentionStore
 
         var command = ops.CreateCommand("""
             WITH ids AS (SELECT id FROM core.sessions WHERE tenant_id = @tenant AND id = ANY(@ids)),
+            -- Webhook payloads (brief.ready carries the brief) go with the briefs, as in the privacy delete (ADR 0026).
+            d AS (DELETE FROM core.integration_deliveries WHERE tenant_id = @tenant AND session_id IN (SELECT id FROM ids)),
             b AS (DELETE FROM core.briefs WHERE tenant_id = @tenant AND session_id IN (SELECT id FROM ids)),
             e AS (DELETE FROM core.session_events WHERE tenant_id = @tenant AND session_id IN (SELECT id FROM ids)),
             p AS (DELETE FROM meetings.participants WHERE tenant_id = @tenant AND session_id IN (SELECT id FROM ids)),

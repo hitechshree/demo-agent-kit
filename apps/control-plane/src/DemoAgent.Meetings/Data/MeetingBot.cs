@@ -32,9 +32,15 @@ public sealed class MeetingBot
     public JsonDocument? BuyerContext { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>Entry point that created the bot: api, slack, calendar or widget (ADR 0034).</summary>
+    public string Source { get; private set; } = BotSources.Api;
+
+    /// <summary>Meeting title from the calendar event, if any. Never the meeting URL.</summary>
+    public string? Title { get; private set; }
+
     public static MeetingBot Create(Guid tenantId, Guid sessionId, string platform, byte[] meetingUrlEnc, string provider,
         string botName, DateTimeOffset? scheduledJoinAt, Guid? requestedBy, bool recordingAllowed, JsonDocument? buyerContext,
-        DateTimeOffset now)
+        DateTimeOffset now, string source = BotSources.Api, string? title = null)
     {
         ArgumentNullException.ThrowIfNull(meetingUrlEnc);
         return new MeetingBot
@@ -53,6 +59,8 @@ public sealed class MeetingBot
             RecordingAllowed = recordingAllowed,
             BuyerContext = buyerContext,
             CreatedAt = now,
+            Source = source,
+            Title = title,
         };
     }
 }

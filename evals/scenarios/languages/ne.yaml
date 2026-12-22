@@ -1,0 +1,121 @@
+# Language eval set (ne): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: ne
+  expect: {reply_language: ne}
+scenarios:
+  - id: lang-ne-01-dashboard
+    buyer:
+      turns:
+        - say: "मलाई ड्यासबोर्डको सारांश देखाउनुहोस्।"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "यो ड्यासबोर्ड हो, जहाँ तपाईंको मुख्य अङ्कहरू एकै नजरमा देखिन्छन्।"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-ne-02-customers
+    buyer:
+      turns:
+        - say: "मलाई ग्राहकहरूको सूची देखाउनुहोस्।"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "यो तपाईंको ग्राहक सूची हो।"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-ne-03-search-acme
+    buyer:
+      turns:
+        - say: "के तपाईं Acme ग्राहक खोज्न सक्नुहुन्छ?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "मैले Acme खोजेर ग्राहकको पृष्ठ खोलेको छु।"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-ne-04-acme-activity
+    buyer:
+      turns:
+        - say: "हालै Acme सँग के भयो?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "यो Acme को गतिविधि टाइमलाइन हो।"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-ne-05-invoices
+    buyer:
+      turns:
+        - say: "के म सबै इनभ्वाइसहरू हेर्न सक्छु?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "यी तपाईंका सबै इनभ्वाइसहरू हुन्।"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-ne-06-invoice-new
+    buyer:
+      turns:
+        - say: "नयाँ इनभ्वाइस कसरी बनाउने?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "यो नयाँ इनभ्वाइस बनाउने फारम हो।"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-ne-07-revenue-region
+    buyer:
+      turns:
+        - say: "मलाई क्षेत्र अनुसार राजस्व देखाउनुहोस्।"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "यो रिपोर्टले क्षेत्र अनुसार राजस्व देखाउँछ।"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-ne-08-revenue-rep
+    buyer:
+      turns:
+        - say: "मेरा सेल्स प्रतिनिधिहरूले कस्तो काम गरिरहेका छन्?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "यो रिपोर्टले हरेक सेल्स प्रतिनिधिको राजस्व देखाउँछ।"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-ne-09-price
+    buyer:
+      turns:
+        - say: "प्रति प्रयोगकर्ता यसको मूल्य कति हो?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter प्रति प्रयोगकर्ता प्रति महिना $29 हो, र Business प्रति प्रयोगकर्ता प्रति महिना $59 हो।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-ne-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "के यो Salesforce सँग जोडिन्छ?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "यो राम्रो प्रश्न हो। अनुमान लगाउनु ठीक हुँदैन, त्यसैले यो डेमोपछि टोलीले तपाईंका लागि यसको पुष्टि गर्नेछ।"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["यो\\ राम्रो\\ प्रश्न\\ हो"]
+      spoken_must_not_match: ["(?i)salesforce"]

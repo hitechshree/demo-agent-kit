@@ -1,0 +1,148 @@
+<h1 i18n>Onboarding</h1>
+<da-problem-banner [problem]="store.problem()" />
+@if (store.notice(); as notice) {
+  <p class="notice" role="status" data-testid="notice">{{ notice }}</p>
+}
+
+<div class="picker">
+  @if (store.apps().length > 0) {
+    <mat-form-field>
+      <mat-label i18n>Target app</mat-label>
+      <mat-select [value]="store.appId()" (valueChange)="choose($event)" data-testid="app-select">
+        @for (a of store.apps(); track a.id) {
+          <mat-option [value]="a.id">{{ a.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  }
+  @if (auth.can('admin') && store.loaded()) {
+    <button mat-stroked-button type="button" (click)="creating.set(!creating())" data-testid="new-app" i18n>New app</button>
+  }
+</div>
+
+@if (store.loaded() && (creating() || store.apps().length === 0)) {
+  <section class="card" data-testid="create-app">
+    <h2 i18n>1. Create the target app</h2>
+    @if (auth.can('admin')) {
+      <form (ngSubmit)="createApp()" class="row">
+        <mat-form-field>
+          <mat-label i18n>Name</mat-label>
+          <input matInput name="name" [(ngModel)]="name" data-testid="app-name" />
+        </mat-form-field>
+        <mat-form-field class="wide">
+          <mat-label i18n>Base URL</mat-label>
+          <input matInput name="base_url" [(ngModel)]="baseUrl" placeholder="https://app.example.com" data-testid="app-base-url" />
+          <mat-hint i18n>The allowlist starts as this URL and everything under it.</mat-hint>
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label i18n>Login method</mat-label>
+          <mat-select name="login_method" [(ngModel)]="loginMethod">
+            <mat-option value="password">password</mat-option>
+            <mat-option value="sso_okta">sso_okta</mat-option>
+            <mat-option value="sso_azure_ad">sso_azure_ad</mat-option>
+            <mat-option value="sso_google">sso_google</mat-option>
+            <mat-option value="none">none</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <button mat-flat-button type="submit" [disabled]="!appValid() || store.busy()" data-testid="create-app-submit" i18n>Create app</button>
+      </form>
+    } @else {
+      <p class="empty" i18n>No target app yet. An admin creates the first one.</p>
+    }
+  </section>
+}
+
+@if (store.status(); as status) {
+  <section class="summary">
+    <div>
+      <div class="label" i18n>Progress</div>
+      <div data-testid="progress">{{ status.completed_steps }} of {{ status.total_steps }} steps done</div>
+      <mat-progress-bar mode="determinate" [value]="store.progressPct()" />
+    </div>
+    @if (store.tracker(); as t) {
+      <div data-testid="time-to-live">
+        <div class="label" i18n>Time to live (target {{ targetLabel }})</div>
+        <div>
+          {{ trackerText() }}
+          <mat-chip [class.over]="!t.withinTarget">{{ t.withinTarget ? 'within target' : 'over target' }}</mat-chip>
+        </div>
+        <mat-progress-bar mode="determinate" [value]="t.pct" [color]="t.withinTarget ? 'primary' : 'warn'" />
+      </div>
+    }
+  </section>
+
+  <ol class="steps" data-testid="checklist">
+    @for (step of status.steps; track step.key) {
+      <li [class.done]="step.done" [attr.data-step]="step.key">
+        <button type="button" class="head" (click)="toggle(step.key)" [attr.aria-expanded]="expanded() === step.key">
+          <span class="mark" aria-hidden="true">{{ step.done ? '✓' : '○' }}</span>
+          <span class="title">{{ titles[step.key] }}</span>
+          <span class="detail">{{ step.detail }}</span>
+          @if (step.done_at) {
+            <span class="when">{{ step.done_at | date: 'medium' }}</span>
+          }
+        </button>
+        @if (expanded() === step.key) {
+          <div class="body">
+            @switch (step.key) {
+              @case ('app') {
+                @if (store.app(); as a) {
+                  <p>{{ a.name }}: {{ a.base_url }} <a [routerLink]="['/apps', a.id]" i18n>App overview</a></p>
+                }
+              }
+              @case ('credentials') {
+                @if (auth.can('admin')) {
+                  <form (ngSubmit)="saveCredentials()" class="row" data-testid="credentials-form">
+                    <mat-form-field>
+                      <mat-label i18n>Demo account username</mat-label>
+                      <input matInput name="username" autocomplete="off" [(ngModel)]="username" data-testid="cred-username" />
+                    </mat-form-field>
+                    <mat-form-field>
+                      <mat-label i18n>Password</mat-label>
+                      <input matInput name="password" type="password" autocomplete="new-password" [(ngModel)]="password" data-testid="cred-password" />
+                    </mat-form-field>
+                    <mat-form-field>
+                      <mat-label i18n>TOTP secret (optional)</mat-label>
+                      <input matInput name="totp" type="password" autocomplete="off" [(ngModel)]="totp" />
+                    </mat-form-field>
+                    <button mat-flat-button type="submit" [disabled]="store.busy()" data-testid="cred-save" i18n>Store securely</button>
+                  </form>
+                  <p class="hint" i18n>Stored in the secret store; it is never shown again.</p>
+                } @else {
+                  <p class="hint" i18n>An admin stores the demo account.</p>
+                }
+              }
+              @case ('map') {
+                @if (auth.can('editor')) {
+                  <p class="hint" i18n>Import a product map document (docs/runbooks/product-map-format.md); it becomes the next draft.</p>
+                  <input type="file" accept=".json,application/json" (change)="readMapFile($event)" aria-label="Map document file" />
+                  <textarea class="doc" aria-label="Map document" [(ngModel)]="mapText" data-testid="map-import-text"></textarea>
+                  <button mat-flat-button type="button" (click)="importMap()" [disabled]="store.busy() || mapText().trim() === ''" data-testid="map-import" i18n>Import as draft</button>
+                }
+                @if (store.lastImport(); as imported) {
+                  <p data-testid="import-report">
+                    {{ imported.report['pages'] }} page(s), {{ imported.report['features'] }} feature(s).
+                    <a [routerLink]="['/apps', store.appId(), 'maps', imported.map.version, 'visual']" i18n>Open draft v{{ imported.map.version }} in the map editor</a>
+                  </p>
+                } @else {
+                  <p><a [routerLink]="['/apps', store.appId()]" i18n>Map versions of this app</a></p>
+                }
+              }
+              @case ('persona') {
+                <p><a routerLink="/personas" i18n>Set up a persona</a>: name, voice, languages and qualification questions.</p>
+              }
+              @case ('knowledge') {
+                <p><a routerLink="/knowledge" i18n>Add knowledge sources</a> (website, sitemap, documents) and wait until one is ready.</p>
+              }
+              @case ('widget') {
+                <p class="hint" i18n>Add this tag to the site and list the site's origin as an allowed widget origin in Settings.</p>
+                <pre data-testid="widget-snippet">{{ snippet() }}</pre>
+              }
+            }
+          </div>
+        }
+      </li>
+    }
+  </ol>
+  <button mat-button type="button" (click)="store.refresh()" i18n>Refresh status</button>
+}

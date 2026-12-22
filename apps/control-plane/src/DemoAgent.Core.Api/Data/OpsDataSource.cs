@@ -5,7 +5,7 @@ namespace DemoAgent.Core.Api.Data;
 
 /// <summary>
 /// The demoagent_ops (BYPASSRLS) connection pool, created on first use. Only for code that must work across tenants or
-/// before a tenant exists: partition maintenance and tenant provisioning. Every query through it is code-reviewed.
+/// before a tenant exists: partition maintenance, tenant provisioning and the ops tenant API (ADR 0041). Every query through it is code-reviewed.
 /// </summary>
 public sealed class OpsDataSource : IAsyncDisposable
 {

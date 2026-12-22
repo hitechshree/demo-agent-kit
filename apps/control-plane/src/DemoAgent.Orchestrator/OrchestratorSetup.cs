@@ -46,6 +46,7 @@ public static class OrchestratorSetup
         services.AddSingleton(sp => new TokenMinter(options.LiveKitApiKey!, options.LiveKitApiSecret!, options.WorkerTokenSigningKey!,
             sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<AssignmentService>();
+        services.AddSingleton<TestJobService>();
 
         services.AddScoped<IMessageHandler<WorkerHeartbeat>, HeartbeatHandler>();
         services.AddScoped<IMessageHandler<SessionCompleted>, SessionCompletedHandler>();

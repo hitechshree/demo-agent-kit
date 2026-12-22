@@ -58,7 +58,7 @@ public sealed class RetentionGapsTests(TwoTenantsFixture fx) : IClassFixture<Two
     }
 
     [Fact]
-    public async Task Purging_a_meeting_session_also_deletes_its_bot_and_participants()
+    public async Task Purging_a_meeting_session_also_deletes_its_bot_participants_and_webhook_deliveries()
     {
         var session = await AddSessionAsync(DateTimeOffset.UtcNow.AddDays(-200));
         await AddBotAsync(session, DateTimeOffset.UtcNow.AddDays(-200));
@@ -66,11 +66,18 @@ public sealed class RetentionGapsTests(TwoTenantsFixture fx) : IClassFixture<Two
             INSERT INTO meetings.participants (id, tenant_id, session_id, display_name, first_seen_at)
             VALUES (@id, @t, @s, 'Priya', now())
             """, ("id", Guid.CreateVersion7()), ("t", fx.TenantB), ("s", session));
+        var integration = Guid.CreateVersion7();
+        await OpsAsync("""
+            INSERT INTO core.integrations (id, tenant_id, type, config) VALUES (@id, @t, 'webhook', '{}'::jsonb);
+            INSERT INTO core.integration_deliveries (id, tenant_id, integration_id, kind, event_type, event_id, session_id, payload)
+            VALUES (@d, @t, @id, 'webhook', 'brief.ready', @e, @s, '{"brief":"x"}'::jsonb)
+            """, ("id", integration), ("t", fx.TenantB), ("d", Guid.CreateVersion7()), ("e", Guid.CreateVersion7()), ("s", session));
 
         Assert.Equal(1, await Store.DeleteSessionsAsync(fx.TenantB, [session], 0, default));
 
         Assert.Equal(0L, await fx.Db.ScalarAsync<long>($"SELECT count(*) FROM meetings.meeting_bots WHERE session_id = '{session}'"));
         Assert.Equal(0L, await fx.Db.ScalarAsync<long>($"SELECT count(*) FROM meetings.participants WHERE session_id = '{session}'"));
+        Assert.Equal(0L, await fx.Db.ScalarAsync<long>($"SELECT count(*) FROM core.integration_deliveries WHERE session_id = '{session}'"));
     }
 
     [Fact]

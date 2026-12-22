@@ -14,4 +14,11 @@ public interface IEmbeddingProvider
 
     /// <summary>One vector per input text, in input order.</summary>
     Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct);
+
+    /// <summary>
+    /// One vector per input text, embedded for <paramref name="purpose"/> (search query or indexed passage). Providers
+    /// without task prefixes embed both the same way (ADR 0037).
+    /// </summary>
+    Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPurpose purpose, CancellationToken ct) =>
+        EmbedAsync(texts, ct);
 }

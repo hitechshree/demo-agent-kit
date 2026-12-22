@@ -327,7 +327,7 @@ async def test_cli_summarize_validation_and_classifier_only(
         await mb._main(["--prices", str(bad_prices)])  # fails before any model is called
 
     reply = '{"addressed": true, "confidence": 0.9}'
-    monkeypatch.setattr(mb, "build_provider", lambda _url: Flaky([resp("OK")] + [resp(reply)] * 12))
+    monkeypatch.setattr(mb, "build_provider", lambda _url, **_kw: Flaky([resp("OK")] + [resp(reply)] * 12))
     assert (
         await mb._main(
             ["--classifier-only", "--classifier-runs", "1", "--models", "m", "--out-dir", str(tmp_path)]
@@ -346,7 +346,7 @@ async def test_cli_runs_browser_part_with_skip_classifier(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(mb, "build_provider", lambda _url: Flaky([]))
+    monkeypatch.setattr(mb, "build_provider", lambda _url, **_kw: Flaky([]))
     argv = ["--skip-classifier", "--models", "m", "--runs", "1", "--tasks", "aa", "--ttft-probes", "1"]
     assert await mb._main([*argv, "--out-dir", str(tmp_path)]) == 0
     loaded = mb.load_rows(next(tmp_path.glob("results-*.jsonl")))  # noqa: ASYNC240
