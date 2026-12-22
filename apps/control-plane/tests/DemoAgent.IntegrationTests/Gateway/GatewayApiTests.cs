@@ -192,6 +192,39 @@ public sealed class GatewayApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Widget_meeting_join_and_slack_commands_reach_meetings_anonymously_with_limits()
+    {
+        await using var gw = GatewayHost.Create(api, new Dictionary<string, string?> { ["WIDGET_MEETING_RATE_LIMIT_PER_DAY"] = "1" });
+        var client = gw.CreateClient();
+        HttpRequestMessage Join(string? origin)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/v1/meetings/bots") { Content = JsonContent(new { meeting_url = "x" }) };
+            request.Headers.Add("X-Widget-Key", ApiFixture.WidgetKeyA);
+            if (origin is not null)
+            {
+                request.Headers.Add("Origin", origin);
+            }
+
+            return request;
+        }
+
+        await ApiAssert.Forbidden(await client.SendAsync(Join(null)));
+        var joined = await client.SendAsync(Join(ApiFixture.OriginA));
+        Assert.Equal("meetings", joined.Headers.GetValues("X-Upstream").Single());
+        Assert.Equal(ApiFixture.OriginA, joined.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        var limited = await client.SendAsync(Join(ApiFixture.OriginA));
+        await ApiAssert.Problem(limited, HttpStatusCode.TooManyRequests, "rate_limited");
+        Assert.Equal(ApiFixture.OriginA, limited.Headers.GetValues("Access-Control-Allow-Origin").Single());
+
+        // Without the widget key the meetings route still needs a signed-in user.
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsync(new Uri("/v1/meetings/bots", UriKind.Relative), JsonContent(new { meeting_url = "x" }))).StatusCode);
+
+        var slack = await client.PostAsync(new Uri("/v1/hooks/slack/commands", UriKind.Relative), new StringContent("text=help"));
+        Assert.Equal("meetings", slack.Headers.GetValues("X-Upstream").Single());
+    }
+
+    [Fact]
     public async Task Stage_and_widget_assets_are_proxied_anonymously()
     {
         await using var gw = GatewayHost.Create(api);

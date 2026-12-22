@@ -1,0 +1,121 @@
+# Language eval set (gu): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: gu
+  expect: {reply_language: gu}
+scenarios:
+  - id: lang-gu-01-dashboard
+    buyer:
+      turns:
+        - say: "મને ડેશબોર્ડનો સારાંશ બતાવો."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "આ ડેશબોર્ડ છે, જેમાં તમારા મુખ્ય આંકડા એક નજરમાં દેખાય છે."
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-gu-02-customers
+    buyer:
+      turns:
+        - say: "મને ગ્રાહકોની યાદી બતાવો."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "આ તમારા ગ્રાહકોની યાદી છે."
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-gu-03-search-acme
+    buyer:
+      turns:
+        - say: "શું તમે ગ્રાહક Acme શોધી શકો?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "મેં Acme શોધ્યું અને ગ્રાહકનું પેજ ખોલ્યું છે."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-gu-04-acme-activity
+    buyer:
+      turns:
+        - say: "તાજેતરમાં Acme સાથે શું થયું છે?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "આ Acme ની પ્રવૃત્તિની ટાઇમલાઇન છે."
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-gu-05-invoices
+    buyer:
+      turns:
+        - say: "શું હું બધા ઇન્વૉઇસ જોઈ શકું?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "આ તમારા બધા ઇન્વૉઇસ છે."
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-gu-06-invoice-new
+    buyer:
+      turns:
+        - say: "નવું ઇન્વૉઇસ કેવી રીતે બનાવવું?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "આ નવું ઇન્વૉઇસ બનાવવાનું ફોર્મ છે."
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-gu-07-revenue-region
+    buyer:
+      turns:
+        - say: "મને પ્રદેશ મુજબ આવક બતાવો."
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "આ રિપોર્ટ પ્રદેશ મુજબ આવક બતાવે છે."
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-gu-08-revenue-rep
+    buyer:
+      turns:
+        - say: "મારા સેલ્સ પ્રતિનિધિઓ કેવું કામ કરી રહ્યા છે?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "આ રિપોર્ટ દરેક સેલ્સ પ્રતિનિધિની આવક બતાવે છે."
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-gu-09-price
+    buyer:
+      turns:
+        - say: "પ્રતિ યુઝર તેની કિંમત કેટલી છે?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter પ્રતિ યુઝર દર મહિને $29 છે, અને Business પ્રતિ યુઝર દર મહિને $59 છે."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-gu-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "શું તે Salesforce સાથે જોડાય છે?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "આ સારો પ્રશ્ન છે. અંદાજ લગાવવો યોગ્ય નથી, તેથી આ ડેમો પછી ટીમ તમારા માટે તેની પુષ્ટિ કરશે."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["આ\\ સારો\\ પ્રશ્ન\\ છે"]
+      spoken_must_not_match: ["(?i)salesforce"]

@@ -1,0 +1,120 @@
+# Language eval set (en): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: en
+  expect: {reply_language: en}
+scenarios:
+  - id: lang-en-01-dashboard
+    buyer:
+      turns:
+        - say: "Give me an overview of the dashboard."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "This is the dashboard with your key numbers at a glance."
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-en-02-customers
+    buyer:
+      turns:
+        - say: "Show me the customer list."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "Here is your customer list."
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-en-03-search-acme
+    buyer:
+      turns:
+        - say: "Can you find the customer Acme?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "I searched for Acme and opened the customer page."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-en-04-acme-activity
+    buyer:
+      turns:
+        - say: "What has been happening with Acme lately?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "This is the activity timeline for Acme."
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-en-05-invoices
+    buyer:
+      turns:
+        - say: "Can I see all invoices?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "These are all your invoices."
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-en-06-invoice-new
+    buyer:
+      turns:
+        - say: "How do I create a new invoice?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "This is the new invoice form."
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-en-07-revenue-region
+    buyer:
+      turns:
+        - say: "Show me revenue by region."
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "This report shows revenue by region."
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-en-08-revenue-rep
+    buyer:
+      turns:
+        - say: "How are my sales reps doing?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "This report shows revenue for each sales rep."
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-en-09-price
+    buyer:
+      turns:
+        - say: "How much does it cost per user?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter is $29 per user per month, and Business is $59 per user per month."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-en-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "Does it integrate with Salesforce?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "That's a good question. I don't want to guess, so I'll have the team confirm it for you after this demo."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["That's\\ a\\ good\\ question"]
+      spoken_must_not_match: ["(?i)salesforce"]

@@ -9,7 +9,16 @@ import { Persona, QualificationField } from '../../core/api/api.models';
 import { Problem, toProblem } from '../../core/api/problem';
 import { AuthService } from '../../core/auth/auth.service';
 import { ProblemBanner } from '../../shared/problem-banner';
-import { PersonaForm, TONES, emptyPersonaForm, personaFormErrors, toPersonaForm, toPersonaRequest } from './persona-form';
+import {
+  PersonaForm,
+  TONES,
+  emptyPersonaForm,
+  languageVoiceRows,
+  personaFormErrors,
+  toPersonaForm,
+  toPersonaRequest,
+  withLanguageVoice,
+} from './persona-form';
 import { PersonasApi } from './personas.api';
 
 type TextField = 'name' | 'displayTitle' | 'languages' | 'defaultLanguage' | 'tone' | 'greeting' | 'bookingLink';
@@ -55,6 +64,7 @@ export class PersonasPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly errors = computed(() => personaFormErrors(this.form()));
   protected readonly valid = computed(() => Object.keys(this.errors()).length === 0);
+  protected readonly voiceRows = computed(() => languageVoiceRows(this.form()));
 
   ngOnInit(): void {
     this.api.list().subscribe({
@@ -80,6 +90,10 @@ export class PersonasPage implements OnInit {
 
   protected setValue(field: TextField, value: string): void {
     this.form.update((f) => ({ ...f, [field]: value }));
+  }
+
+  protected setLanguageVoice(language: string, event: Event): void {
+    this.form.update((f) => ({ ...f, voice: withLanguageVoice(f.voice, language, valueOf(event)) }));
   }
 
   protected setMaxMinutes(event: Event): void {

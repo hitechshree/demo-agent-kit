@@ -33,6 +33,7 @@ import structlog
 from demo_agent import contracts as c
 from demo_agent.agent import prompts
 from demo_agent.agent.history import History
+from demo_agent.agent.lines import EN, Lines
 from demo_agent.agent.playbooks import (
     PlaybookMatch,
     PlaybookMatcher,
@@ -59,9 +60,10 @@ log = structlog.get_logger(__name__)
 ESCALATE_AFTER_FAILURES = 2
 HISTORY_TURNS = 20
 LEAD_CAPTURE_WINDOW_S = 30.0
-TOO_MANY_STEPS_LINE = "Let me try a different way. What would you like to focus on?"
-LLM_UNAVAILABLE_LINE = "Sorry, I lost my train of thought for a second. Could you say that again?"
-PLAYBOOK_BRIDGE_LINE = "Sure, let me show you."
+TOO_MANY_STEPS_LINE = EN.too_many_steps
+LLM_UNAVAILABLE_LINE = EN.llm_unavailable
+PLAYBOOK_BRIDGE_LINE = EN.playbook_bridge
+INTERRUPTED_MARK = "(interrupted by the buyer)"
 REFUSAL_CODES = frozenset({c.ErrorCode.FORBIDDEN, c.ErrorCode.NAVIGATION_BLOCKED, c.ErrorCode.PASSWORD_FIELD})
 _SCREEN_OMITTED = "<untrusted_screen>(older screen omitted)</untrusted_screen>"
 # Older in-turn screens are dropped only past this size: rewriting earlier messages defeats the prefix cache.
@@ -104,6 +106,17 @@ ExecuteTool = Callable[[str, dict[str, Any]], Awaitable[c.ToolResult]]
 Observe = Callable[[], Awaitable[str]]
 Speak = Callable[[str], Awaitable[None]]
 EventSink = Callable[[str, dict[str, Any]], None]
+
+
+@dataclass(frozen=True)
+class LlmCall:
+    """One successful model call of a turn: for `llm_first_token_ms` and the usage meter."""
+
+    model: str
+    first_token_ms: int
+    first_token_at_ns: int  # time.monotonic_ns() of the first streamed event
+    input_tokens: int
+    output_tokens: int
 
 
 @dataclass(frozen=True)
@@ -164,6 +177,8 @@ class _Turn:
     escalated: bool = False
     first_speech_ms: int | None = None
     llm_failed: bool = False
+    first_token_ms: int = 0
+    first_token_at_ns: int = 0
 
 
 @dataclass
@@ -181,6 +196,11 @@ class AgentServices:
     retrieved_texts: Callable[[], Sequence[str]] | None = None
     end_reason: Callable[[], str | None] | None = None
     on_turn_start: Callable[[], None] | None = None
+    # Task 1.7: fixed lines in the reply language, per-call LLM timing/usage, and the speech the buyer
+    # actually heard before a barge-in (the cut text that goes into history).
+    lines: Callable[[], Lines] | None = None
+    on_llm_call: Callable[[LlmCall], None] | None = None
+    heard: Callable[[], str] | None = None
 
 
 def tool_result_text(result: c.ToolResult) -> str:
@@ -250,6 +270,15 @@ class AgentLoop:
 
     async def handle_turn(self, utterance: str) -> TurnResult:
         t = _Turn(utterance=utterance, started_ns=time.monotonic_ns())
+        try:
+            return await self._handle(t)
+        except asyncio.CancelledError:
+            # Barge-in: the browser keeps its state; history keeps what the buyer heard, marked as cut.
+            self._remember_interrupted(t)
+            raise
+
+    async def _handle(self, t: _Turn) -> TurnResult:
+        utterance = t.utterance
         await self._settle_summary()
         self._begin_turn(utterance)
         hint = self._qualification_hint()
@@ -267,7 +296,7 @@ class AgentLoop:
                 t.escalated |= self._svc.router.escalated and not was
             hit_limit = await self._free_form(t, extra, hint)
         if hit_limit:
-            await self._say(t, TOO_MANY_STEPS_LINE, filtered=False)
+            await self._say(t, self._lines().too_many_steps, filtered=False)
         elif not t.llm_failed:
             self._note_success()
         self._remember(t)
@@ -335,7 +364,7 @@ class AgentLoop:
     async def _run_playbook(self, t: _Turn, match: PlaybookMatch) -> tuple[bool, list[ChatMessage]]:
         runner = self._svc.playbook_runner
         assert runner is not None
-        await self._say(t, PLAYBOOK_BRIDGE_LINE, filtered=False)
+        await self._say(t, self._lines().playbook_bridge, filtered=False)
         try:
             result = await runner.run(match.playbook)
         except Exception as exc:  # e.g. the browser crashed mid-playbook: continue free-form
@@ -363,7 +392,7 @@ class AgentLoop:
         response = await self._stream_call(t, messages, (), self._fast)
         if response is None:
             t.llm_failed = True
-            await self._say(t, LLM_UNAVAILABLE_LINE, filtered=False)
+            await self._say(t, self._lines().llm_unavailable, filtered=False)
         return True, []
 
     # ------------------------------------------------------------- free form
@@ -385,7 +414,7 @@ class AgentLoop:
             )
             if response is None:
                 t.llm_failed = True
-                await self._say(t, LLM_UNAVAILABLE_LINE, filtered=False)
+                await self._say(t, self._lines().llm_unavailable, filtered=False)
                 return False
             if not response.tool_calls:
                 turn.append(ChatMessage(role="assistant", content=response.text))
@@ -433,6 +462,16 @@ class AgentLoop:
                     )
                 continue
             self._note_llm(candidate, ok=True)
+            if self._svc.on_llm_call is not None:
+                self._svc.on_llm_call(
+                    LlmCall(
+                        candidate,
+                        t.first_token_ms,
+                        t.first_token_at_ns,
+                        response.input_tokens,
+                        response.output_tokens,
+                    )
+                )
             t.calls += 1
             t.tokens_in += response.input_tokens
             t.tokens_out += response.output_tokens
@@ -445,6 +484,8 @@ class AgentLoop:
         buffer = ""
         final: LlmResponse | None = None
         spoke = False
+        asked_ns = time.monotonic_ns()
+        first = True
         events = stream_events(self._llm, model, messages, tools).__aiter__()
         while True:
             try:
@@ -453,6 +494,10 @@ class AgentLoop:
                 break
             except Exception as exc:  # only provider errors count against the provider
                 raise _ProviderError(type(exc).__name__) from exc
+            if first:
+                first = False
+                t.first_token_at_ns = time.monotonic_ns()
+                t.first_token_ms = (t.first_token_at_ns - asked_ns) // 1_000_000
             if isinstance(event, TextDelta):
                 buffer += event.text
                 sentences, buffer = self._split(buffer)
@@ -501,6 +546,13 @@ class AgentLoop:
                 await self._svc.speak(text)
             except Exception as exc:  # a TTS hiccup must not end the turn; the caption is still sent
                 log.warning("agent.speak_failed", error=type(exc).__name__)
+
+    def _lines(self) -> Lines:
+        return self._svc.lines() if self._svc.lines is not None else EN
+
+    def set_reply_language(self, language_name: str) -> None:
+        """Mid-session language switch: the `reply_language` prompt variable (04-worker.md section 10)."""
+        self._ctx = dataclasses.replace(self._ctx, reply_language_name=language_name)
 
     # --------------------------------------------------------------- routing
 
@@ -608,6 +660,24 @@ class AgentLoop:
             [ChatMessage(role="user", content=f'Buyer said: "{t.utterance}"'),
              ChatMessage(role="assistant", content=summary.strip())]
         )  # fmt: skip
+
+    def reply_interrupted(self, heard: str) -> None:
+        """The buyer cut the reply off after `handle_turn` returned (speech was still playing): history keeps
+        only what was heard."""
+        text = f"{heard} {INTERRUPTED_MARK}".strip()
+        if self._svc.history is not None:
+            self._svc.history.amend_last_reply(text)
+        elif len(self.state.history) >= 2 and self.state.history[-1].role == "assistant":
+            self.state.history[-1] = ChatMessage(role="assistant", content=text)
+
+    def _remember_interrupted(self, t: _Turn) -> None:
+        heard = self._svc.heard() if self._svc.heard is not None else " ".join(t.speech)
+        t.speech = [f"{heard} {INTERRUPTED_MARK}".strip()]
+        try:
+            self._remember(t)
+        except Exception as exc:  # history must never block the next turn
+            log.warning("agent.remember_interrupted_failed", error=type(exc).__name__)
+        self.state.turn_index += 1
 
     async def _settle_summary(self) -> None:
         """Collect a finished background summary. A summary still running is left alone: the next turn

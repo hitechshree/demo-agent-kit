@@ -33,9 +33,11 @@ REQUIRED_ALERTS = {
     "BriefDelay": "warn",
     "MeetingJoinFailures": "warn",
 }
+MEETING_ALERTS = {"MeetingBotsFailing", "MeetingVoiceLatencyHigh", "MeetingWaitingRoomTimeouts"}
 EMITTER_SOURCES = {
     "core-api": REPO / "apps/control-plane/src/DemoAgent.Core.Api",
     "orchestrator": REPO / "apps/control-plane/src/DemoAgent.Orchestrator",
+    "meetings": REPO / "apps/control-plane/src/DemoAgent.Meetings",
     "worker": REPO / "apps/worker/demo_agent",
 }
 
@@ -198,6 +200,22 @@ def test_grafana_provisioning_points_at_the_dashboards() -> None:
     assert "./prometheus/alerts.yml:/etc/prometheus/alerts.yml" in compose
 
 
+def test_dashboard_5_covers_meetings() -> None:
+    path = INFRA / "grafana" / "dashboards" / "05-meetings.json"
+    d = json.loads(path.read_text(encoding="utf-8"))
+    assert d["uid"] == "demoagent-meetings"
+    used: set[str] = set()
+    for p in panels(d):
+        for t in p["targets"]:
+            used |= check_expr(t["expr"], path.name)
+    # 07-infra-config.md: bots by state, time-to-admit, lobby timeouts, addressed-check rate and confidence.
+    assert {
+        "meeting_bot_states_total", "meeting_time_to_admit_ms", "meeting_waiting_room_timeouts_total",
+        "meeting_addressed_checks_total", "meeting_addressed_confidence", "meeting_joins_total",
+        "meeting_commands_total",
+    } <= used  # fmt: skip
+
+
 # ----- alerts -----
 
 
@@ -233,6 +251,21 @@ def test_alert_windows_follow_the_spec() -> None:
     assert (
         "[30m]" in by_name["MeetingJoinFailures"]["expr"] and "0.20" in by_name["MeetingJoinFailures"]["expr"]
     )
+
+
+def test_meeting_alerts_parse_and_point_at_dashboard_5() -> None:
+    by_name = {r["alert"]: r for r in rules()}
+    for name in MEETING_ALERTS | {"MeetingJoinFailures"}:
+        rule = by_name[name]
+        assert rule["labels"]["severity"] == "warn", name
+        assert rule["annotations"]["dashboard"] == "demoagent-meetings", name
+        assert rule["annotations"]["runbook"] == "docs/runbooks/meetings.md", name
+        check_expr(rule["expr"], f"alert {name}")
+    assert (
+        "1800" in by_name["MeetingVoiceLatencyHigh"]["expr"]
+        and by_name["MeetingVoiceLatencyHigh"]["for"] == "10m"
+    )
+    assert "status_component" not in by_name["MeetingWaitingRoomTimeouts"]["labels"]
 
 
 def test_prometheus_loads_the_rules_and_the_collector_keeps_names() -> None:

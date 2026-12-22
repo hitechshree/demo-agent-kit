@@ -1,11 +1,13 @@
 using DemoAgent.Core.Api.Data.Entities;
+using DemoAgent.Core.Api.Decks;
 using DemoAgent.Core.Api.Jobs;
 using DemoAgent.Core.Api.Services;
 
 namespace DemoAgent.IntegrationTests.Api;
 
 /// <summary>Fakes for the services Core.Api calls but does not own; each records its calls.</summary>
-internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue, IJobNotifier
+internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue, IDeckRenderQueue,
+    ITestJobDispatcher, DemoAgent.Shared.Email.IEmailSender, IJobNotifier
 {
     public List<JobNotice> Notices { get; } = [];
 
@@ -27,6 +29,11 @@ internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJob
 
     public List<Guid> Enqueued { get; } = [];
 
+    public List<Guid> DecksQueued { get; } = [];
+
+    /// <summary>When set, deck rendering answers like a broker that is down (503).</summary>
+    public bool DeckQueueDown { get; set; }
+
     public Task<WorkerAssignment?> AssignAsync(WorkerRequest request, CancellationToken ct)
     {
         lock (Assigned)
@@ -47,11 +54,35 @@ internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJob
         return Task.CompletedTask;
     }
 
-    public Task<LoginTestResult> TestLoginAsync(TargetApp app, CancellationToken ct) =>
-        Task.FromResult(new LoginTestResult(true, null, "Signed in."));
+    public bool Available { get; set; } = true;
 
-    public Task<PlaybookTestResult> TestPlaybookAsync(Playbook playbook, CancellationToken ct) =>
-        Task.FromResult(new PlaybookTestResult(true, null, "Playbook passed."));
+    public bool Enabled => true;
+
+    public List<DemoAgent.Shared.Email.EmailMessage> Emails { get; } = [];
+
+    public Task SendAsync(DemoAgent.Shared.Email.EmailMessage message, CancellationToken ct)
+    {
+        lock (Emails)
+        {
+            Emails.Add(message);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public bool WorkerReady { get; set; } = true;
+
+    public List<TestJobRequest> TestJobs { get; } = [];
+
+    public Task<bool> DispatchAsync(TestJobRequest request, CancellationToken ct)
+    {
+        lock (TestJobs)
+        {
+            TestJobs.Add(request);
+        }
+
+        return Task.FromResult(WorkerReady);
+    }
 
     public Task<Uri> PreviewVoiceAsync(Persona persona, string text, string language, CancellationToken ct) =>
         Task.FromResult(new Uri("https://media.test/preview.wav"));
@@ -61,6 +92,21 @@ internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJob
         lock (Enqueued)
         {
             Enqueued.Add(sourceId);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task EnqueueRenderAsync(Guid tenantId, Guid deckId, CancellationToken ct)
+    {
+        if (DeckQueueDown)
+        {
+            throw UnavailableDeckRenderQueue.Unavailable();
+        }
+
+        lock (DecksQueued)
+        {
+            DecksQueued.Add(deckId);
         }
 
         return Task.CompletedTask;

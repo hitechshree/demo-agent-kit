@@ -16,12 +16,16 @@ namespace DemoAgent.Orchestrator.Api;
 public static class AssignmentEndpoints
 {
     public const string Path = "/internal/v1/assignments";
-    public const long MaxBodyBytes = 16 * 1024;
+    public const string TestJobPath = "/internal/v1/test-jobs";
+
+    /// <summary>64 KiB: a test job carries a playbook and the app's forbidden rules (ADR 0041).</summary>
+    public const long MaxBodyBytes = 64 * 1024;
 
     public static WebApplication MapAssignmentEndpoints(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
         app.MapPost(Path, AssignAsync);
+        app.MapPost(TestJobPath, TestJobAsync);
         return app;
     }
 
@@ -61,6 +65,20 @@ public static class AssignmentEndpoints
 
         var result = await assignments.AssignAsync(request!, ct).ConfigureAwait(false);
         return result is null ? Results.NoContent() : Results.Ok(result);
+    }
+
+    /// <summary>202 with the worker id when a ready worker took the test job, 204 when none did (ADR 0041).</summary>
+    private static async Task<IResult> TestJobAsync(TestJobRequest? request, TestJobService jobs, IOptions<OrchestratorOptions> options,
+        CancellationToken ct)
+    {
+        if (TestJobService.Problem(request, options.Value.Region) is { } problem)
+        {
+            return Results.Problem(type: ErrorCodes.TypeBase + ErrorCodes.ValidationFailed, title: "Validation failed",
+                detail: problem, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var worker = await jobs.DispatchAsync(request!, ct).ConfigureAwait(false);
+        return worker is null ? Results.NoContent() : Results.Accepted(value: new { WorkerId = worker });
     }
 
     private static string BearerToken(HttpRequest request)

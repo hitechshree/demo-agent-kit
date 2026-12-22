@@ -24,6 +24,9 @@ public sealed class SessionEventMetrics : IDisposable
     private const double MaxTokens = 1e12;
 
     private static readonly string[] Components = ["llm", "stt", "tts", "meeting"];
+    private static readonly HashSet<string> AddressedRules =
+        new(StringComparer.Ordinal) { "wake", "handover", "follow_up", "chat", "none" };
+    private static readonly double[] ConfidenceBuckets = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 1.0];
     private static readonly (string Key, string Stage)[] Stages =
         [("eos_to_stt_ms", "stt"), ("stt_to_llm_first_token_ms", "llm"), ("llm_to_tts_first_audio_ms", "tts")];
 
@@ -41,6 +44,9 @@ public sealed class SessionEventMetrics : IDisposable
     private readonly Counter<double> _sessionMinutes;
     private readonly Counter<double> _sessionCost;
     private readonly Counter<long> _llmTokens;
+    private readonly Counter<long> _addressedChecks;
+    private readonly Histogram<double> _addressedConfidence;
+    private readonly Counter<long> _meetingCommands;
 
     public SessionEventMetrics(IMeterFactory meters)
     {
@@ -59,6 +65,12 @@ public sealed class SessionEventMetrics : IDisposable
         _sessionMinutes = _meter.CreateCounter<double>("session_minutes_total", "min", "Session minutes by tenant and channel");
         _sessionCost = _meter.CreateCounter<double>("session_cost_usd_total", "usd", "Session cost by tenant and component");
         _llmTokens = _meter.CreateCounter<long>("llm_tokens_total", description: "LLM tokens by model and direction");
+        _addressedChecks = _meter.CreateCounter<long>("meeting_addressed_checks_total",
+            description: "Meeting addressed decisions by outcome and rule (meeting.addressed_check)");
+        _addressedConfidence = _meter.CreateHistogram("meeting_addressed_confidence", description: "Addressed-check confidence by rule",
+            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = ConfidenceBuckets });
+        _meetingCommands = _meter.CreateCounter<long>("meeting_commands_total",
+            description: "Meeting commands applied by command and source (meeting.command)");
     }
 
     private Histogram<double> Ms(string name, string description) =>
@@ -104,6 +116,12 @@ public sealed class SessionEventMetrics : IDisposable
                 case "session.ended":
                     SessionEnded(e.Payload, tenantId, channelTag);
                     break;
+                case "meeting.addressed_check":
+                    AddressedCheck(e.Payload);
+                    break;
+                case "meeting.command":
+                    _meetingCommands.Add(1, Tag("command", Label(Text(e.Payload, "command"))), Tag("by", Label(Text(e.Payload, "by"))));
+                    break;
                 default:
                     break;
             }
@@ -124,6 +142,18 @@ public sealed class SessionEventMetrics : IDisposable
             {
                 _turnStage.Record(Math.Clamp(part, 0, MaxLatencyMs), channelTag, Tag("stage", stage));
             }
+        }
+    }
+
+    private void AddressedCheck(JsonElement payload)
+    {
+        // Workers before task 2.7 sent no rule: "unknown". Anything outside the worker's vocabulary: "other".
+        var raw = Text(payload, "rule");
+        var rule = Tag("rule", raw.Length == 0 ? "unknown" : AddressedRules.Contains(raw) ? raw : "other");
+        _addressedChecks.Add(1, Tag("addressed", Bool(payload, "addressed") ? "true" : "false"), rule);
+        if (Number(payload, "confidence") is { } confidence)
+        {
+            _addressedConfidence.Record(Math.Clamp(confidence, 0, 1), rule);
         }
     }
 

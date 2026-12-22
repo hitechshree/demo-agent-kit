@@ -1,0 +1,20 @@
+# Spanish. DRAFT machine translation: needs native-speaker review (ADR 0039).
+language: es
+will_confirm: "Es una buena pregunta. No quiero adivinar, así que el equipo se lo confirmará después de esta demo."
+fillers: ["Claro,", "Vale,", "Déjeme ver,"]
+disclosure_chat:
+  transcribed: "Hola, soy {name}, un asistente de IA de {tenant}. Mostraré {product} en vivo. Esta llamada se transcribe para {tenant}. Diga '{name}, deja de grabar' o elimíneme cuando quiera."
+  recorded: "Hola, soy {name}, un asistente de IA de {tenant}. Mostraré {product} en vivo. Esta llamada se transcribe y se graba para {tenant}. Diga '{name}, deja de grabar' o elimíneme cuando quiera."
+disclosure_spoken:
+  transcribed: "Hola a todos, soy {name}, un asistente de IA de {tenant}; esta llamada se transcribe, y los detalles están en el chat."
+  recorded: "Hola a todos, soy {name}, un asistente de IA de {tenant}; esta llamada se transcribe y se graba, y los detalles están en el chat."
+commands:
+  pause: ["pausa", "espera", "espere", "silencio", "deja de hablar"]
+  resume: ["continúa", "continúe", "sigue", "adelante", "puedes continuar"]
+  stop_recording: ["deja de grabar", "para la grabación", "no grabes"]
+  leave: ["puedes irte", "puede irse", "eso es todo", "sal de la reunión"]
+command_fillers: ["por", "favor", "ahora", "ok", "vale", "gracias", "bueno"]
+claim_words:
+  money: ["dólares", "dólar", "euros", "euro", "rupias", "pesos"]
+  percent: ["por ciento", "porciento"]
+  offer: ["descuento", "gratis", "gratuito", "rebaja"]

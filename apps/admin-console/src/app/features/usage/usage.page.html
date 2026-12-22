@@ -1,0 +1,84 @@
+<h1 i18n>Usage &amp; billing</h1>
+<da-problem-banner [problem]="problem()" />
+
+@if (usage(); as u) {
+  <div class="cards">
+    <mat-card appearance="outlined" data-testid="usage-month">
+      <mat-card-header>
+        <mat-card-title i18n>This month ({{ u.month }})</mat-card-title>
+        <mat-card-subtitle i18n>Plan: {{ u.plan }}</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <mat-progress-bar
+          mode="determinate"
+          [value]="barValue()"
+          [color]="u.alert_level === 'none' ? 'primary' : 'warn'"
+          [attr.aria-label]="'Minutes used: ' + u.pct + '%'"
+        />
+        <dl class="figures">
+          <dt i18n>Demo minutes</dt>
+          <dd data-testid="minutes">{{ u.minutes_used | number: '1.0-0' }} / {{ u.allowance }} ({{ u.pct }}%)</dd>
+          <dt i18n>Sessions</dt>
+          <dd data-testid="sessions">{{ u.sessions }}</dd>
+          <dt i18n>Provider cost</dt>
+          <dd data-testid="cost">{{ u.cost_usd | number: '1.2-2' }} USD</dd>
+          @if (u.alert_80_sent_at) {
+            <dt i18n>80% alert sent</dt>
+            <dd>{{ u.alert_80_sent_at | date: 'medium' }}</dd>
+          }
+          @if (u.alert_100_sent_at) {
+            <dt i18n>100% alert sent</dt>
+            <dd>{{ u.alert_100_sent_at | date: 'medium' }}</dd>
+          }
+        </dl>
+        @if (message(); as m) {
+          <p class="hint" data-testid="usage-state">{{ m.text }}</p>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title i18n>Hard stop</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <mat-slide-toggle
+          data-testid="hard-stop"
+          [checked]="u.hard_stop"
+          [disabled]="!auth.can('owner') || saving()"
+          (change)="toggleHardStop($event)"
+          i18n
+          >Block new demos once the allowance is used up</mat-slide-toggle
+        >
+        <p class="hint" i18n>Off: demos keep running and the extra minutes appear in the billing export. Only owners can change this.</p>
+        @if (notice(); as n) {
+          <p class="notice" role="status">{{ n }}</p>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    @if (auth.can('admin')) {
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title i18n>Billing export</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="export">
+          <mat-form-field>
+            <mat-label i18n>Month</mat-label>
+            <input matInput type="month" data-testid="export-month" [value]="exportMonth()" (input)="setMonth($event)" />
+          </mat-form-field>
+          <button
+            mat-flat-button
+            type="button"
+            data-testid="export"
+            [disabled]="!monthValid() || exporting()"
+            (click)="exportCsv()"
+            i18n
+          >
+            Download CSV
+          </button>
+        </mat-card-content>
+      </mat-card>
+    }
+  </div>
+}

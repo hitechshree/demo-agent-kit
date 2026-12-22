@@ -49,6 +49,7 @@ public static class OrchestratorSetup
         services.AddSingleton<AssignmentService>();
         services.AddSingleton<IExplorePool, RedisExplorePool>();
         services.AddSingleton<ExploreAssignmentService>();
+        services.AddSingleton<TestJobService>();
 
         services.AddScoped<IMessageHandler<WorkerHeartbeat>, HeartbeatHandler>();
         services.AddScoped<IMessageHandler<SessionCompleted>, SessionCompletedHandler>();
