@@ -45,6 +45,48 @@ public sealed class OpsStore(NpgsqlDataSource ops)
         return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>The tenant that linked this Slack workspace (ADR 0034).</summary>
+    public async Task<Guid?> FindSlackTenantAsync(string teamId, CancellationToken ct)
+    {
+        await using var cmd = ops.CreateCommand("SELECT tenant_id FROM meetings.entry_settings WHERE slack_team_id = $1");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = teamId });
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is Guid tenant ? tenant : null;
+    }
+
+    /// <summary>The tenant behind a publishable widget key and its allowed origins (as Core.Api's WidgetKeyResolver).</summary>
+    public async Task<(Guid TenantId, IReadOnlyList<string> Origins)?> ResolveWidgetKeyAsync(string widgetKey, CancellationToken ct)
+    {
+        await using var cmd = ops.CreateCommand("SELECT id, allowed_widget_origins FROM core.tenants WHERE widget_key = $1");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = widgetKey });
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await reader.ReadAsync(ct).ConfigureAwait(false)
+            ? (reader.GetGuid(0), reader.GetFieldValue<string[]>(1))
+            : null;
+    }
+
+    /// <summary>Calendar connections to poll (active or in error; revoked ones need the user to reconnect).</summary>
+    public Task<IReadOnlyList<TenantBot>> CalendarConnectionsToPollAsync(DateTimeOffset syncedBefore, CancellationToken ct) => ListAsync("""
+        SELECT tenant_id, id FROM meetings.calendar_connections
+        WHERE status <> 'revoked' AND auto_join_rule <> 'manual' AND (last_synced_at IS NULL OR last_synced_at <= $1)
+        ORDER BY last_synced_at NULLS FIRST LIMIT 200
+        """, syncedBefore, ct);
+
+    /// <summary>Deletes expired status subscriptions and calendar-event rows of meetings long past; returns the count.</summary>
+    public async Task<int> PurgeEntryPointRowsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var count = 0;
+        foreach (var sql in (string[])[
+                     "DELETE FROM meetings.bot_status_subscriptions WHERE expires_at <= $1 OR uses_left = 0",
+                     "DELETE FROM meetings.calendar_events WHERE starts_at <= $1 - interval '7 days'"])
+        {
+            await using var cmd = ops.CreateCommand(sql);
+            cmd.Parameters.Add(new NpgsqlParameter { Value = now });
+            count += await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        return count;
+    }
+
     private async Task<IReadOnlyList<TenantBot>> ListAsync(string sql, DateTimeOffset at, CancellationToken ct)
     {
         await using var cmd = ops.CreateCommand(sql);

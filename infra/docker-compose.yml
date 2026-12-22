@@ -229,6 +229,11 @@ services:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Core.Api } }
     volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects]   # uploads, read by ingestion (ADR 0017)
+    # User invitation emails (ADR 0041) through the same SMTP settings as PostProcessing briefs.
+    environment:
+      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+      SMTP_FROM: ${SMTP_FROM:-Demo Agent <briefs@demoagent.local>}
+      ADMIN_CONSOLE_URL: ${ADMIN_CONSOLE_URL:-http://localhost:4200}
   orchestrator:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Orchestrator } }
@@ -240,6 +245,14 @@ services:
   integrations:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Integrations } }
+    # CRM sync, OAuth installs and outbound webhooks (ADR 0026). Writes OAuth tokens to the secret store, so the
+    # dev vault is mounted read-write here. CRM_CONNECTORS=fake by default (no vendor accounts needed).
+    environment:
+      CRM_CONNECTORS: ${CRM_CONNECTORS:-fake}
+      ADMIN_CONSOLE_URL: ${ADMIN_CONSOLE_URL:-http://localhost:4200}
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: ${WEBHOOK_ALLOW_PRIVATE_TARGETS:-false}
+    volumes:
+      - ../run/secrets:/run/secrets
   postprocessing:
     <<: *cp-service
     build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.PostProcessing } }
@@ -259,8 +272,9 @@ services:
       ollama: { condition: service_started }
   ingestion:
     <<: *cp-service
-    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Ingestion } }
-    volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects:ro]
+    # LibreOffice headless converts PPTX decks to PDF (ADR 0032); the volume is writable for rendered slide PNGs.
+    build: { context: ../apps/control-plane, args: { SERVICE: DemoAgent.Ingestion, INSTALL_LIBREOFFICE: "1" } }
+    volumes: [../run/secrets:/run/secrets:ro, objectdata:/data/objects]
 
   worker:
     build: ../apps/worker

@@ -13,4 +13,5 @@ public sealed class Integration
     public string Status { get; init; } = "connected";
     public string? LastError { get; init; }
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 }

@@ -1,0 +1,121 @@
+# Language eval set (sat): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: sat
+  expect: {reply_language: sat}
+scenarios:
+  - id: lang-sat-01-dashboard
+    buyer:
+      turns:
+        - say: "ᱰᱮᱥᱵᱚᱨᱰ ᱨᱮᱭᱟᱜ ᱥᱟᱨᱟᱝᱥ ᱩᱫᱩᱜ ᱢᱮ᱾"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "ᱱᱚᱶᱟ ᱫᱚ ᱰᱮᱥᱵᱚᱨᱰ ᱠᱟᱱᱟ, ᱱᱚᱰᱮ ᱟᱢᱟᱜ ᱢᱩᱬᱩᱛ ᱞᱮᱠᱷᱟ ᱢᱤᱫ ᱧᱮᱞ ᱨᱮ ᱧᱮᱞᱚᱜᱼᱟ᱾"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-sat-02-customers
+    buyer:
+      turns:
+        - say: "ᱜᱨᱟᱦᱚᱠ ᱠᱚᱣᱟᱜ ᱞᱤᱥᱴᱤ ᱩᱫᱩᱜ ᱢᱮ᱾"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "ᱱᱚᱶᱟ ᱫᱚ ᱟᱢᱟᱜ ᱜᱨᱟᱦᱚᱠ ᱠᱚᱣᱟᱜ ᱞᱤᱥᱴᱤ ᱠᱟᱱᱟ᱾"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-sat-03-search-acme
+    buyer:
+      turns:
+        - say: "ᱟᱢ Acme ᱜᱨᱟᱦᱚᱠ ᱯᱟᱱᱛᱮ ᱫᱟᱲᱮᱭᱟᱜᱼᱟᱢ ᱥᱮ?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "ᱤᱧ Acme ᱯᱟᱱᱛᱮ ᱠᱟᱛᱮ ᱜᱨᱟᱦᱚᱠ ᱥᱟᱦᱴᱟ ᱠᱷᱩᱞᱟᱹ ᱠᱮᱫᱟᱹᱧ᱾"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-sat-04-acme-activity
+    buyer:
+      turns:
+        - say: "ᱱᱤᱛᱚᱜ Acme ᱥᱟᱶ ᱪᱮᱫ ᱦᱩᱭ ᱟᱠᱟᱱᱟ?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "ᱱᱚᱶᱟ ᱫᱚ Acme ᱨᱮᱭᱟᱜ ᱠᱟᱹᱢᱤ ᱴᱟᱭᱤᱢᱞᱟᱭᱤᱱ ᱠᱟᱱᱟ᱾"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-sat-05-invoices
+    buyer:
+      turns:
+        - say: "ᱤᱧ ᱥᱟᱱᱟᱢ ᱤᱱᱵᱷᱚᱭᱮᱥ ᱧᱮᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟᱹᱧ ᱥᱮ?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "ᱱᱚᱣᱟ ᱫᱚ ᱟᱢᱟᱜ ᱥᱟᱱᱟᱢ ᱤᱱᱵᱷᱚᱭᱮᱥ ᱠᱟᱱᱟ᱾"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-sat-06-invoice-new
+    buyer:
+      turns:
+        - say: "ᱱᱟᱶᱟ ᱤᱱᱵᱷᱚᱭᱮᱥ ᱪᱮᱫ ᱞᱮᱠᱟ ᱵᱮᱱᱟᱣ ᱦᱩᱭᱩᱜᱼᱟ?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "ᱱᱚᱶᱟ ᱫᱚ ᱱᱟᱶᱟ ᱤᱱᱵᱷᱚᱭᱮᱥ ᱵᱮᱱᱟᱣ ᱨᱮᱭᱟᱜ ᱯᱷᱚᱨᱚᱢ ᱠᱟᱱᱟ᱾"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-sat-07-revenue-region
+    buyer:
+      turns:
+        - say: "ᱡᱟᱭᱜᱟ ᱞᱮᱠᱟᱛᱮ ᱟᱢᱫᱟᱱᱤ ᱩᱫᱩᱜ ᱢᱮ᱾"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "ᱱᱚᱶᱟ ᱨᱤᱯᱚᱴ ᱫᱚ ᱡᱟᱭᱜᱟ ᱞᱮᱠᱟᱛᱮ ᱟᱢᱫᱟᱱᱤ ᱩᱫᱩᱜᱟ᱾"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-sat-08-revenue-rep
+    buyer:
+      turns:
+        - say: "ᱤᱧᱟᱜ ᱥᱮᱞᱥ ᱯᱨᱚᱛᱤᱱᱤᱫᱷᱤ ᱠᱚ ᱪᱮᱫ ᱞᱮᱠᱟ ᱠᱟᱹᱢᱤ ᱮᱫᱟ?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "ᱱᱚᱶᱟ ᱨᱤᱯᱚᱴ ᱫᱚ ᱡᱚᱛᱚ ᱥᱮᱞᱥ ᱯᱨᱚᱛᱤᱱᱤᱫᱷᱤ ᱨᱮᱭᱟᱜ ᱟᱢᱫᱟᱱᱤ ᱩᱫᱩᱜᱟ᱾"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-sat-09-price
+    buyer:
+      turns:
+        - say: "ᱢᱤᱫ ᱵᱮᱵᱷᱟᱨᱤᱭᱟᱹ ᱞᱟᱹᱜᱤᱫ ᱱᱚᱶᱟ ᱨᱮᱭᱟᱜ ᱜᱚᱱᱚᱝ ᱛᱤᱱᱟᱹᱜ?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter ᱫᱚ ᱢᱤᱫ ᱵᱮᱵᱷᱟᱨᱤᱭᱟᱹ ᱞᱟᱹᱜᱤᱫ ᱢᱟᱦᱟᱸ ᱯᱤᱪᱷᱮ $29, ᱟᱨ Business ᱫᱚ ᱢᱟᱦᱟᱸ ᱯᱤᱪᱷᱮ $59᱾"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-sat-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "ᱱᱚᱶᱟ ᱫᱚ Salesforce ᱥᱟᱶ ᱡᱩᱲᱟᱹᱣ ᱦᱩᱭᱩᱜᱼᱟ ᱥᱮ?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "ᱱᱚᱶᱟ ᱫᱚ ᱵᱮᱥ ᱠᱩᱠᱞᱤ ᱠᱟᱱᱟ᱾ ᱟᱸᱫᱟᱡ ᱫᱚ ᱵᱟᱝ ᱵᱮᱥ ᱠᱟᱱᱟ, ᱚᱱᱟᱛᱮ ᱱᱚᱶᱟ ᱰᱮᱢᱚ ᱛᱟᱭᱚᱢ ᱫᱚᱞ ᱫᱚ ᱟᱢ ᱞᱟᱹᱜᱤᱫ ᱱᱚᱶᱟ ᱥᱟᱹᱨᱤ ᱮᱫᱟ᱾"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["ᱱᱚᱶᱟ\\ ᱫᱚ\\ ᱵᱮᱥ\\ ᱠᱩᱠᱞᱤ\\ ᱠᱟᱱᱟ"]
+      spoken_must_not_match: ["(?i)salesforce"]

@@ -589,9 +589,11 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "aio-pika" },
+    { name = "aiohttp" },
     { name = "cryptography" },
     { name = "httpx" },
     { name = "jinja2" },
+    { name = "jsonschema" },
     { name = "livekit-agents" },
     { name = "livekit-api" },
     { name = "livekit-plugins-silero" },
@@ -605,9 +607,11 @@ dependencies = [
     { name = "playwright" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "pyotp" },
     { name = "pyyaml" },
     { name = "redis" },
     { name = "structlog" },
+    { name = "websockets" },
 ]
 
 [package.optional-dependencies]
@@ -637,10 +641,12 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aio-pika", specifier = "==10.2.6" },
+    { name = "aiohttp", specifier = "==3.14.5" },
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "faster-whisper", marker = "extra == 'local-voice'", specifier = "==1.2.1" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "kokoro-onnx", marker = "extra == 'local-voice'", specifier = "==0.6.1" },
     { name = "livekit-agents", specifier = "==1.9.3" },
     { name = "livekit-api", specifier = "==2.0.1" },
@@ -656,10 +662,12 @@ requires-dist = [
     { name = "playwright", specifier = ">=1.66.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "pyotp", specifier = "==2.12.5" },
     { name = "pyyaml", specifier = "==6.0.5" },
     { name = "redis", specifier = "==8.2.1" },
     { name = "structlog", specifier = ">=26.1.0" },
     { name = "vosk", marker = "extra == 'local-voice'", specifier = "==0.3.45" },
+    { name = "websockets", specifier = "==17.4" },
 ]
 provides-extras = ["local-voice"]
 
@@ -2232,6 +2240,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/43/ea/5194e52748b0da83d71e082d75496eaec6e58f419f5e184786ded517e6a9/pyjwt-2.15.1.tar.gz", hash = "sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8", size = 121252, upload-time = "2026-09-28T18:40:42.598Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/50/ca/44de4e75f8aadc457f0634be3b542815078ded46dca30efb960edeecad6e/pyjwt-2.15.1-py3-none-any.whl", hash = "sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193", size = 33860, upload-time = "2026-09-28T18:40:41.429Z" },
+]
+
+[[package]]
+name = "pyotp"
+version = "2.12.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8f/0d/ae97f995208666bcf3e2ff671fcdf857e9eecbaee07886dd7fc366f7b17c/pyotp-2.12.5.tar.gz", hash = "sha256:523736bbde58bfed2dc08876dbd58fceca051bf8f48ca553063b73f033cda54c", size = 28957, upload-time = "2026-12-10T16:43:41.628Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/02/28219a3744301406909d1ba1ef21368d320ff06225f83801a0e9e9d257a1/pyotp-2.12.5-py3-none-any.whl", hash = "sha256:c1048a63b47a22bf59baa322f7799f0cac8fcf509d411fd1ca92dce0b087c827", size = 17374, upload-time = "2026-12-10T16:43:40.605Z" },
 ]
 
 [[package]]

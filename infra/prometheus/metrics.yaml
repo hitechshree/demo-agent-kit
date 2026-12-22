@@ -77,9 +77,31 @@ metrics:
   brief_delay_ms:
     {type: histogram, unit: ms, labels: [], emitter: postprocessing, status: to_wire,
      help: "Session end to brief delivered (PostProcessing, meter DemoAgent.PostProcessing)"}
+
+  # ---- Meetings (DemoAgent.Meetings/MeetingsMetrics.cs, meter DemoAgent.Meetings; dashboard 5, ADR 0040) ----
   meeting_joins_total:
-    {type: counter, labels: [outcome], emitter: meetings, status: to_wire,
-     help: "Meeting bot join attempts; outcome joined or failed (Meetings, meter DemoAgent.Meetings)"}
+    {type: counter, labels: [outcome], emitter: meetings, status: emitted,
+     help: "Meeting bot join attempts; outcome joined (provider accepted the bot) or failed"}
+  meeting_bot_states_total:
+    {type: counter, labels: [state, platform], emitter: meetings, status: emitted,
+     help: "Meeting bot state changes by the state entered (joining, waiting_room, in_call, left, failed)"}
+  meeting_time_to_admit_ms:
+    {type: histogram, unit: ms, labels: [platform, lobby], emitter: meetings, status: emitted,
+     help: "Joining (lobby=false) or waiting room (lobby=true) to in call"}
+  meeting_waiting_room_timeouts_total:
+    {type: counter, labels: [platform], emitter: meetings, status: emitted,
+     help: "Bots that left the waiting room after WAITING_ROOM_TIMEOUT_MIN"}
+
+  # ---- Core.Api, derived from meeting session events (ADR 0040) ----
+  meeting_addressed_checks_total:
+    {type: counter, labels: [addressed, rule], emitter: core-api, status: emitted,
+     help: "meeting.addressed_check events; rule wake, handover, follow_up, chat, none (unknown from older workers)"}
+  meeting_addressed_confidence:
+    {type: histogram, unit: "1", labels: [rule], emitter: core-api, status: emitted,
+     help: "meeting.addressed_check confidence (0-1); follow_up/none are the fast-model classifier"}
+  meeting_commands_total:
+    {type: counter, labels: [command, by], emitter: core-api, status: emitted,
+     help: "meeting.command events: pause, resume, stop_recording, leave by voice, chat or api"}
 
 # Labels added to every series by the exporter (service.name -> job, service.instance.id -> instance).
 common_labels: [job, instance]

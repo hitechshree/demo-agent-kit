@@ -134,6 +134,7 @@ export class WidgetView {
     voice.addEventListener('click', () => void this.actions.start('voice'));
     const chat = h('button', { type: 'button' }, 'Chat instead');
     chat.addEventListener('click', () => void this.actions.start('chat'));
+    const join = this.config.meetingJoin && !this.config.linkToken ? this.meetingJoinButton() : null;
     const privacy = this.config.privacyUrl
       ? h('a', { href: this.config.privacyUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Privacy notice')
       : null;
@@ -150,6 +151,7 @@ export class WidgetView {
           h('p', {}, 'Ask questions out loud or by typing. The assistant shows you the real product as it answers.'),
           h('label', { class: 'row' }, 'Language ', this.languagePicker(state, 'Language')),
           h('div', { class: 'row' }, voice, chat),
+          join,
           h(
             'p',
             { class: 'note' },
@@ -159,6 +161,16 @@ export class WidgetView {
         ),
       ),
     ];
+  }
+
+  /** "Join my meeting instead": the small form is loaded only when asked for (ADR 0034). */
+  private meetingJoinButton(): HTMLElement {
+    const button = h('button', { class: 'link', type: 'button' }, 'Join my meeting instead');
+    const slot = h('div', { class: 'meet' }, button);
+    button.addEventListener('click', () => {
+      void import('./meeting-join.ts').then((m) => slot.replaceChildren(m.meetingJoinForm(this.config)));
+    });
+    return slot;
   }
 
   private connecting(): HTMLElement {

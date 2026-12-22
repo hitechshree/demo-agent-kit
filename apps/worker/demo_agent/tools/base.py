@@ -64,6 +64,25 @@ class StaticBookingLink:
         return BookingOutcome(False, link=self.link, slot_iso=slot_iso, message="Share this booking link.")
 
 
+@dataclass(frozen=True)
+class MeetingActionOutcome:
+    ok: bool
+    message: str
+    code: c.ErrorCode | None = None
+
+
+class MeetingControls(Protocol):
+    """What the meeting tools act on (meeting/mode.py, ADR 0038). Present only in meeting sessions."""
+
+    async def post_chat(self, text: str) -> MeetingActionOutcome: ...
+
+    async def set_presence(self, state: str) -> MeetingActionOutcome: ...
+
+    async def switch_output(self, mode: str) -> MeetingActionOutcome: ...
+
+    async def leave_meeting(self, reason: str, goodbye_line: str | None) -> MeetingActionOutcome: ...
+
+
 @dataclass
 class SessionControl:
     """What the non-browser tools change on the session. The loop reads it after each tool call."""
@@ -89,6 +108,7 @@ class ToolContext:
     playbook_matcher: PlaybookMatcher | None = None
     playbook_runner: PlaybookRunner | None = None
     on_retrieved: Callable[[Sequence[KnowledgeChunk]], None] | None = None
+    meeting: MeetingControls | None = None
 
 
 class ToolHandler(Protocol):
@@ -133,3 +153,12 @@ class BrowserTool:
 
     async def run(self, args: dict[str, Any], ctx: ToolContext) -> c.ToolResult:
         return await ctx.browser.execute(self.name, args)
+
+
+def meeting_result(outcome: MeetingActionOutcome | None, started_ns: int) -> c.ToolResult:
+    """Tool result for a meeting action; `None` = the session is not in a meeting."""
+    if outcome is None:
+        return fail(c.ErrorCode.NOT_AVAILABLE_IN_CHANNEL, "This works only in a meeting.", started_ns)
+    if outcome.ok:
+        return ok(outcome.message, started_ns)
+    return fail(outcome.code or c.ErrorCode.INTERNAL, outcome.message, started_ns)

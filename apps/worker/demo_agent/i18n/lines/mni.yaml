@@ -1,0 +1,21 @@
+# Manipuri (Meetei Mayek script). DRAFT machine translation (low confidence): needs native-speaker review
+# (ADR 0039). Bengali-script Manipuri is not covered.
+language: mni
+will_confirm: "ꯃꯁꯤ ꯐꯖꯕ ꯋꯥꯍꯪ ꯑꯃꯅꯤ꯫ ꯈꯟꯅꯕꯗ ꯐꯖꯗꯦ, ꯃꯔꯝ ꯑꯗꯨꯅ ꯗꯦꯃꯣ ꯑꯁꯤꯒꯤ ꯃꯇꯨꯡꯗ ꯇꯤꯝꯅ ꯅꯍꯥꯛꯀꯤꯗꯃꯛ ꯃꯁꯤ ꯁꯣꯏꯗꯅ ꯇꯧꯒꯅꯤ꯫"
+fillers: ["ꯍꯣꯏ,", "ꯌꯥꯏ,", "ꯑꯃꯨꯛ ꯉꯥꯏꯕꯤꯌꯨ,"]
+disclosure_chat:
+  transcribed: "ꯈꯨꯔꯨꯝꯖꯔꯤ, ꯑꯩ {name}ꯅꯤ, {tenant}ꯒꯤ AI ꯃꯇꯦꯡ ꯄꯥꯡꯕ ꯑꯃꯅꯤ꯫ ꯃꯐꯝ ꯑꯁꯤꯗ {product} ꯂꯥꯏꯚ ꯎꯠꯀꯅꯤ꯫ ꯀꯣꯜ ꯑꯁꯤ {tenant}ꯒꯤꯗꯃꯛ ꯏꯔꯤ꯫ '{name}, ꯔꯦꯀꯣꯔꯗꯤꯡ ꯂꯦꯞꯄꯤꯌꯨ' ꯍꯥꯌꯕꯤꯌꯨ ꯅꯠꯔꯒ ꯑꯩꯕꯨ ꯀꯗꯥꯏꯗꯁꯨ ꯂꯧꯊꯣꯛꯄꯤꯌꯨ꯫"
+  recorded: "ꯈꯨꯔꯨꯝꯖꯔꯤ, ꯑꯩ {name}ꯅꯤ, {tenant}ꯒꯤ AI ꯃꯇꯦꯡ ꯄꯥꯡꯕ ꯑꯃꯅꯤ꯫ ꯃꯐꯝ ꯑꯁꯤꯗ {product} ꯂꯥꯏꯚ ꯎꯠꯀꯅꯤ꯫ ꯀꯣꯜ ꯑꯁꯤ {tenant}ꯒꯤꯗꯃꯛ ꯏꯔꯤ ꯑꯃꯁꯨꯡ ꯔꯦꯀꯣꯔꯗ ꯇꯧꯔꯤ꯫ '{name}, ꯔꯦꯀꯣꯔꯗꯤꯡ ꯂꯦꯞꯄꯤꯌꯨ' ꯍꯥꯌꯕꯤꯌꯨ ꯅꯠꯔꯒ ꯑꯩꯕꯨ ꯀꯗꯥꯏꯗꯁꯨ ꯂꯧꯊꯣꯛꯄꯤꯌꯨ꯫"
+disclosure_spoken:
+  transcribed: "ꯄꯨꯝꯅꯃꯛꯇ ꯈꯨꯔꯨꯝꯖꯔꯤ, ꯑꯩ {name}ꯅꯤ, {tenant}ꯒꯤ AI ꯃꯇꯦꯡ ꯄꯥꯡꯕ ꯑꯃꯅꯤ; ꯀꯣꯜ ꯑꯁꯤ ꯏꯔꯤ, ꯑꯃꯁꯨꯡ ꯑꯀꯨꯞꯄ ꯆꯦꯠꯇ ꯂꯩ꯫"
+  recorded: "ꯄꯨꯝꯅꯃꯛꯇ ꯈꯨꯔꯨꯝꯖꯔꯤ, ꯑꯩ {name}ꯅꯤ, {tenant}ꯒꯤ AI ꯃꯇꯦꯡ ꯄꯥꯡꯕ ꯑꯃꯅꯤ; ꯀꯣꯜ ꯑꯁꯤ ꯏꯔꯤ ꯑꯃꯁꯨꯡ ꯔꯦꯀꯣꯔꯗ ꯇꯧꯔꯤ, ꯑꯃꯁꯨꯡ ꯑꯀꯨꯞꯄ ꯆꯦꯠꯇ ꯂꯩ꯫"
+commands:
+  pause: ["ꯂꯦꯞꯄꯤꯌꯨ", "ꯉꯥꯏꯕꯤꯌꯨ", "ꯋꯥ ꯉꯥꯡꯕ ꯂꯦꯞꯄꯤꯌꯨ"]
+  resume: ["ꯃꯈꯥ ꯆꯠꯊꯕꯤꯌꯨ", "ꯍꯧꯕꯤꯌꯨ"]
+  stop_recording: ["ꯔꯦꯀꯣꯔꯗꯤꯡ ꯂꯦꯞꯄꯤꯌꯨ", "ꯔꯦꯀꯣꯔꯗ ꯇꯧꯔꯣꯏꯗꯕꯅꯤ"]
+  leave: ["ꯆꯠꯄ ꯌꯥꯔꯦ", "ꯃꯁꯤꯃꯛ ꯑꯣꯏꯔꯦ"]
+command_fillers: ["ꯆꯥꯟꯕꯤꯗꯨꯅ", "ꯍꯧꯖꯤꯛ", "ꯊꯥꯒꯠꯆꯔꯤ"]
+claim_words:
+  money: ["ꯔꯨꯄꯤ", "ꯗꯣꯂꯥꯔ", "ꯂꯥꯈ"]
+  percent: ["ꯄꯔꯁꯦꯟꯠ"]
+  offer: ["ꯗꯤꯁꯀꯥꯎꯟꯠ", "ꯐꯔꯤ"]

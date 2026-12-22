@@ -187,7 +187,7 @@ public sealed class MapImportTests
     }
 
     [Fact]
-    public void Login_hints_come_from_the_map_then_the_app_login_script()
+    public void Login_hints_come_from_the_app_then_the_map_field_by_field()
     {
         var app = new TargetApp
         {
@@ -202,11 +202,13 @@ public sealed class MapImportTests
             Id = legacy.Id, TenantId = app.TenantId, AppId = app.Id, Version = 2, Status = "draft", Source = "import",
             LoginUrlGlobs = ["https://b/sign-in"], HomeMarker = null,
         };
-        var hints = LoginHints.Of(current, app);
-        Assert.Equal(["https://b/sign-in"], hints.LoginUrlGlobs);
-        Assert.Equal(string.Empty, hints.HomeMarker);
+        var hints = LoginHints.Of(current, app); // ADR 0041: the app's own hints win
+        Assert.Equal(["https://a/login**"], hints.LoginUrlGlobs);
+        Assert.Equal("Home", hints.HomeMarker);
         var none = app.With(null);
         Assert.Empty(LoginHints.Of(legacy, none).LoginUrlGlobs);
+        Assert.Equal(["https://b/sign-in"], LoginHints.Of(current, none).LoginUrlGlobs);
+        Assert.Equal(string.Empty, LoginHints.Of(current, none).HomeMarker);
     }
 
     [Fact]
