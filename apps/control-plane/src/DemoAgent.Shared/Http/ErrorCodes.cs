@@ -14,6 +14,7 @@ public static class ErrorCodes
     public const string RateLimited = "rate_limited";
     public const string AppNotReady = "app_not_ready";
     public const string CaptchaRequired = "captcha_required";
+    public const string StorageUnavailable = "storage_unavailable";
     public const string Internal = "internal";
 
     /// <summary>Default code for a bare status code (for example 401 from the authentication middleware).</summary>

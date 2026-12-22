@@ -48,6 +48,7 @@ Exceeding returns `429` with `Retry-After`.
 | `rate_limited` | 429 | |
 | `captcha_required` | 429 | widget: too many sessions from one client address in the last hour; retry with `X-Captcha-Token` (ADR 0028) |
 | `app_not_ready` | 409 | target app has no published map |
+| `storage_unavailable` | 503 | object store failed during `delete-visitor`; nothing was changed, retry (`Retry-After: 60`; ADR 0042) |
 | `internal` | 500 | |
 
 ## 4. Endpoints

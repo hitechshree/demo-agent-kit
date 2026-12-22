@@ -12,6 +12,7 @@ x-cp-service: &cp-service
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
     rabbitmq: { condition: service_healthy }
+    minio-init: { condition: service_completed_successfully }   # buckets exist before any object store call (ADR 0042)
   volumes:
     - ../run/secrets:/run/secrets:ro
   healthcheck:
@@ -271,6 +272,7 @@ services:
       rabbitmq: { condition: service_healthy }
       mailpit: { condition: service_started }
       ollama: { condition: service_started }
+      minio-init: { condition: service_completed_successfully }
   ingestion:
     <<: *cp-service
     # LibreOffice headless converts PPTX decks to PDF (ADR 0032); the volume is writable for rendered slide PNGs.

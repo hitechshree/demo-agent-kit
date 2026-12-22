@@ -89,7 +89,7 @@ public sealed class MigrationTests(PostgresFixture db) : IClassFixture<PostgresF
     }
 
     [Fact]
-    public async Task Tenant_admin_migration_runs_last_and_goes_down_and_up()
+    public async Task Tenant_admin_migration_follows_usage_and_goes_down_and_up()
     {
         // ADR 0041: 0011_tenant_admin adds tenants.status, users.status/invited_at/removed_at and the test job kinds.
         const string StateSql = """
@@ -102,18 +102,42 @@ public sealed class MigrationTests(PostgresFixture db) : IClassFixture<PostgresF
             """;
         await using var migrator = db.CreateDb(Roles.Migrator, tenant: null);
         var all = migrator.Database.GetMigrations().ToList();
-        Assert.EndsWith("_TenantAdmin", all[^1], StringComparison.Ordinal);
-        Assert.EndsWith("_Usage", all[^2], StringComparison.Ordinal);
+        var index = all.FindIndex(m => m.EndsWith("_TenantAdmin", StringComparison.Ordinal));
+        Assert.EndsWith("_Usage", all[index - 1], StringComparison.Ordinal);
 
         var target = migrator.GetService<IMigrator>();
         await target.MigrateAsync();
         Assert.Equal("5|1|1", await db.ScalarAsync<string>(StateSql));
-        await target.MigrateAsync(all[^2]);
+        await target.MigrateAsync(all[index - 1]);
         Assert.Equal("0|0|0", await db.ScalarAsync<string>(StateSql));
         Assert.True(await db.ScalarAsync<bool>(
             "SELECT relforcerowsecurity FROM pg_class WHERE oid = 'core.jobs'::regclass"));
         await target.MigrateAsync();
         Assert.Equal("5|1|1", await db.ScalarAsync<string>(StateSql));
+    }
+
+    [Fact]
+    public async Task Retention_partitions_migration_runs_last_and_goes_down_and_up()
+    {
+        // ADR 0042: 0013_retention_partitions adds core.drop_session_event_partitions, executable by the ops role only.
+        const string StateSql = """
+            SELECT (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                      WHERE n.nspname = 'core' AND p.proname = 'drop_session_event_partitions')
+                || '|' || COALESCE((SELECT has_function_privilege('demoagent_ops', 'core.drop_session_event_partitions(timestamptz)', 'EXECUTE')
+                      || '|' || has_function_privilege('demoagent_app', 'core.drop_session_event_partitions(timestamptz)', 'EXECUTE')
+                      WHERE to_regprocedure('core.drop_session_event_partitions(timestamptz)') IS NOT NULL), '-')
+            """;
+        await using var migrator = db.CreateDb(Roles.Migrator, tenant: null);
+        var all = migrator.Database.GetMigrations().ToList();
+        Assert.EndsWith("_RetentionPartitions", all[^1], StringComparison.Ordinal);
+
+        var target = migrator.GetService<IMigrator>();
+        await target.MigrateAsync();
+        Assert.Equal("1|true|false", await db.ScalarAsync<string>(StateSql));
+        await target.MigrateAsync(all[^2]);
+        Assert.Equal("0|-", await db.ScalarAsync<string>(StateSql));
+        await target.MigrateAsync();
+        Assert.Equal("1|true|false", await db.ScalarAsync<string>(StateSql));
     }
 
     [Fact]

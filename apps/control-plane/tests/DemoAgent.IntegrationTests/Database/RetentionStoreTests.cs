@@ -12,21 +12,6 @@ namespace DemoAgent.IntegrationTests.Database;
 [Collection(PostgresTestGroup.Name)]
 public sealed class RetentionStoreTests(TwoTenantsFixture fx) : IClassFixture<TwoTenantsFixture>
 {
-    private sealed class NoObjects : IObjectStore
-    {
-        public List<string> Deleted { get; } = [];
-
-        public Task PutAsync(string key, Stream content, string contentType, CancellationToken ct) => Task.CompletedTask;
-
-        public Task<Stream?> GetAsync(string key, CancellationToken ct) => Task.FromResult<Stream?>(null);
-
-        public Task DeleteAsync(string key, CancellationToken ct)
-        {
-            Deleted.Add(key);
-            return Task.CompletedTask;
-        }
-    }
-
     private async Task<Guid> AddOldSessionAsync(int daysAgo)
     {
         var b = fx.TenantB;
@@ -59,14 +44,18 @@ public sealed class RetentionStoreTests(TwoTenantsFixture fx) : IClassFixture<Tw
     {
         var old = await AddOldSessionAsync(daysAgo: 120);   // default retention is 90 days
         var recent = await AddOldSessionAsync(daysAgo: 10);
-        var objects = new NoObjects();
+        var objects = new InMemoryObjectStore();
+        var folder = DemoAgent.Shared.Storage.ObjectKeys.SessionFolder(fx.TenantB, old);
+        objects.Seed(folder + "transcript.json", DateTimeOffset.UtcNow);
+        objects.Seed(folder + "screens/1.jpg", DateTimeOffset.UtcNow);
         var job = new RetentionJob(new PostgresRetentionStore(fx.Db.Ops), objects, TimeProvider.System,
             NullLogger<RetentionJob>.Instance);
 
         var result = await job.RunAsync(default);
 
         Assert.True(result.Sessions >= 1);
-        Assert.Contains($"tenants/{fx.TenantB:D}/sessions/{old:D}/transcript.json", objects.Deleted);
+        Assert.DoesNotContain(objects.Keys, k => k.StartsWith(folder, StringComparison.Ordinal));
+        Assert.True(result.Artefacts >= 2);
         await using var db = fx.Db.CreateDb(Roles.App, fx.TenantB);
         Assert.False(await db.Sessions.AnyAsync(s => s.Id == old));
         Assert.False(await db.Briefs.AnyAsync(b => b.SessionId == old));

@@ -1,5 +1,8 @@
 using System.Net;
 using DemoAgent.Core.Api.Seed;
+using DemoAgent.Shared.Storage;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using R = DemoAgent.Core.Api.Auth.Roles;
 
@@ -57,5 +60,53 @@ public sealed class PrivacyApiTests(ApiFixture api)
         Assert.Equal(0, otherTenant.GetProperty("visitors").GetInt32());
         var stillThere = await ApiAssert.Ok(await api.Client(R.Owner).GetAsync(new Uri("/v1/privacy/export-visitor?email=kept@acme.test", UriKind.Relative)));
         Assert.Single(stillThere.GetProperty("visitors").EnumerateArray());
+    }
+
+    private string SessionFolderOnDisk(Guid session) =>
+        Path.Combine(api.ObjectRoot, "sessions", ObjectKeys.SessionFolder(api.TenantA, session).TrimEnd('/'));
+
+    [Fact]
+    public async Task Delete_removes_the_visitors_session_artefacts_and_refs_and_is_repeatable()
+    {
+        var session = await SessionForAsync("artefacts@acme.test");
+        var folder = SessionFolderOnDisk(session);
+        Directory.CreateDirectory(Path.Combine(folder, "screens"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "transcript.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(folder, "screens", "1.jpg"), "x");
+        await using (var db = api.DbA())
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"UPDATE core.sessions SET transcript_ref = {ObjectKeys.SessionFolder(api.TenantA, session) + "transcript.json"} WHERE id = {session}");
+        }
+
+        var first = await api.Client(R.Admin).PostJson("/v1/privacy/delete-visitor", new { email = "artefacts@acme.test" });
+        var second = await api.Client(R.Admin).PostJson("/v1/privacy/delete-visitor", new { email = "artefacts@acme.test" });
+
+        Assert.Equal(1, (await ApiAssert.Ok(first, HttpStatusCode.Accepted)).GetProperty("visitors").GetInt32());
+        Assert.Equal(0, (await ApiAssert.Ok(second, HttpStatusCode.Accepted)).GetProperty("visitors").GetInt32());
+        Assert.False(Directory.Exists(folder));
+        await using var check = api.DbA();
+        Assert.Null((await check.Sessions.SingleAsync(s => s.Id == session)).TranscriptRef);
+        var audit = await check.AuditLog.Where(a => a.Action == "privacy.delete_visitor").ToListAsync();
+        Assert.Contains(audit, a => a.After != null && a.After.RootElement.GetProperty("artefacts").GetInt32() == 2);
+    }
+
+    [Fact]
+    public async Task A_failing_object_store_changes_nothing_and_answers_503()
+    {
+        var session = await SessionForAsync("storage.down@acme.test");
+        var failing = new InMemoryObjectStore { FailOn = session.ToString("D") };
+        using var factory = api.Factory.WithWebHostBuilder(web => web.ConfigureTestServices(services =>
+            services.AddKeyedSingleton<IObjectStore>(ObjectBuckets.Sessions, failing)));
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = api.Client(R.Admin).DefaultRequestHeaders.Authorization;
+
+        var response = await client.PostJson("/v1/privacy/delete-visitor", new { email = "storage.down@acme.test" });
+
+        await ApiAssert.Problem(response, HttpStatusCode.ServiceUnavailable, "storage_unavailable");
+        Assert.NotNull(response.Headers.RetryAfter);
+        await using var db = api.DbA();
+        Assert.NotNull((await db.Sessions.SingleAsync(s => s.Id == session)).VisitorId);
+        Assert.True(await db.Visitors.AnyAsync(v => v.Email == "storage.down@acme.test"));
     }
 }

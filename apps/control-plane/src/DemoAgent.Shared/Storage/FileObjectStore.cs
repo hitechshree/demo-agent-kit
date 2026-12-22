@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace DemoAgent.Shared.Storage;
 
 /// <summary>
@@ -28,8 +30,45 @@ public sealed class FileObjectStore(string root) : IObjectStore
 
     public Task DeleteAsync(string key, CancellationToken ct)
     {
-        File.Delete(Resolve(key));
+        var path = Resolve(key);
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+
         return Task.CompletedTask;
+    }
+
+    public async IAsyncEnumerable<StoredObject> ListAsync(string prefix, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var folder = Resolve(ObjectKeys.RequirePrefix(prefix).TrimEnd('/'));
+        if (!Directory.Exists(folder))
+        {
+            yield break;
+        }
+
+        foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            ct.ThrowIfCancellationRequested();
+            var info = new FileInfo(path);
+            var key = Path.GetRelativePath(_root, path).Replace(Path.DirectorySeparatorChar, '/');
+            yield return new StoredObject(key, info.Length, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero));
+        }
+
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    public Task<int> DeletePrefixAsync(string prefix, CancellationToken ct)
+    {
+        var folder = Resolve(ObjectKeys.RequirePrefix(prefix).TrimEnd('/'));
+        if (!Directory.Exists(folder))
+        {
+            return Task.FromResult(0);
+        }
+
+        var count = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count();
+        Directory.Delete(folder, recursive: true);
+        return Task.FromResult(count);
     }
 
     internal string Resolve(string key)

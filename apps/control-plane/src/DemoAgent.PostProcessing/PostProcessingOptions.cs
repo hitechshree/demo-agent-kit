@@ -42,10 +42,6 @@ public sealed class PostProcessingOptions
     [ConfigurationKeyName("BRIEF_SETTLE_SECONDS")]
     public int SettleSeconds { get; set; } = 5;
 
-    /// <summary>Root of the file object store; worker artefacts are under its <c>sessions</c> bucket folder.</summary>
-    [ConfigurationKeyName("OBJECT_STORE_PATH")]
-    public string ObjectStorePath { get; set; } = "run/objects";
-
     [ConfigurationKeyName("SECRET_STORE_PATH")]
     public string SecretStorePath { get; set; } = "/run/secrets/dev-vault.json";
 
