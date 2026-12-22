@@ -53,3 +53,7 @@ through the API (SQL or map import only; the worker ignored `totp_secret`), and 
 - Merged with main after tasks 3.2-3.5: the migration is 0011 (`20261218000000_TenantAdmin`, after `_Usage`); its
   down step lifts FORCE RLS on `core.jobs` for the one DELETE of test jobs, like 0010 does.
 - Fixed on the way: a duplicate `using` in `CoreApiSetup.cs` on main that broke the build (CS0105).
+- Amendment (2026-12-22): the `TenantAccess` cache is bounded at `TenantAccess.MaxEntries` (10,000 tenant/subject
+  entries). When full it drops expired entries, then the entries closest to expiry, freeing a tenth of the bound at
+  once. An evicted entry is read again from the database, so the 30 s TTL and the invalidation on suspend, reactivate
+  and membership changes behave as before. No migration.
