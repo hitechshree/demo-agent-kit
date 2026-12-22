@@ -99,6 +99,8 @@ public sealed class TenantAccessCacheTests
         db.Status[tenant] = "suspended";
         for (var i = 0; i < 20; i++)
         {
+            // Later reads expire later, so the first tenant is the one closest to expiry (equal expiries have no order).
+            clock.Now += TimeSpan.FromMilliseconds(1);
             await access.GetAsync(Guid.NewGuid(), "s", CancellationToken.None);
         }
 
