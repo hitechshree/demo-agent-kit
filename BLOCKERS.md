@@ -166,3 +166,11 @@
   changed by the merge.
 - Next: if it flakes again, measure the latency from a monotonic baseline closer to the turn start or give the limit
   headroom on slow machines; keep the 3 s target in the production metric.
+
+## B-021 Flaky C# unit tests seen in merge batches 15-21 (open, test follow-up, not a human blocker)
+- Seen: 2026-12-22.
+- `DemoAgent.UnitTests.Slides.DeckRenderJobTests.Missing_upload_and_timeout_fail_with_a_message` (task 2.4) failed in 2
+  of 4 full unit runs after batch 17 and passed every time alone: with `JobTimeout = TimeSpan.Zero`,
+  `CancelAfter(0)` may fire after the fake render has already finished, so no timeout error is recorded. Not caused
+  by a merge. Next: make the fake render wait on the token (or cancel the source before rendering) so the timeout
+  path is deterministic.

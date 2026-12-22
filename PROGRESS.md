@@ -63,6 +63,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 3 | Follow-up: tenant and user admin API | DONE (login-provider setup and Docker/Mailpit end-to-end SKIPPED-NEEDS-HUMAN, HUMAN-TODO 51) | f992fa8 | tenant admin (ops role), user invitations by email, app login hints and TOTP (worker TOTP login via pyotp), test login / test playbook jobs via Orchestrator RunTestJob routed to the worker; migration 0011_tenant_admin (EF 20261218000000_TenantAdmin); closes the 3.7 gaps "no tenant/user creation API", "test endpoints 503", "login hints only via import", "totp_secret unused"; ADR 0041 |
 | 3 | Follow-up: review fixes | DONE (brief prompt v3/v4 real-model evals SKIPPED-NEEDS-HUMAN, HUMAN-TODO 52) | 67b8cd6 | per-address webhook rate-limit buckets in the Gateway, brief prompts v3/v4 wrap untrusted session text (links removed, transcript masked), model-only qualification weight capped, spoken emails/phone numbers masked in PiiMask.Text; ADR 0046 |
 | 3 | Follow-up: explorer hand-off | DONE (ADR review and Docker explore run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 53) | 3f7c4e8 | explore/replay jobs handed to workers through the Orchestrator, progress to the job recorder, screenshots in the object store, untaken jobs failed after an hour, explorer uses the SECRET_STORE_KIND adapter, feature-grouping input wrapped in untrusted_screen; CDP screencast test re-enabled (waits on conditions); ADR 0043 |
+| 3 | Follow-up: tenant access cache bound | DONE | a10eb90 | TenantAccess cache capped at 10,000 entries (drops expired, then closest-to-expiry entries; evicted entries re-read so suspension is still enforced); fix 1b53b85 makes its eviction test deterministic; ADR 0041 amendment |
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
 
 ## Current task working notes
@@ -137,6 +138,12 @@ Merge batch 16 (2026-12-22): explorer hand-off follow-up (3f7c4e8, phase3/task-f
 fixes). After it: lint ok; worker unit 1286 (0 skipped: the re-enabled screencast test passes), worker integration 46,
 evals 135, smoke + meetings 11/11 ok, C# unit 1069, C# integration 255, admin console 150 + 8 e2e, widget 97, stage
 26, fixture 31.
+Merge batch 17 (2026-12-22): tenant access cache bound (a10eb90, phase3/task-fu-tenant-access-cache; no conflicts).
+Fix 1b53b85: TenantAccessCacheTests.SuspensionIsEnforcedAfterEviction failed every run on main because all entries
+had equal expiry and ties were evicted in hash order (random GUIDs); the test now advances the clock per read.
+C# unit DeckRenderJobTests.Missing_upload_and_timeout_fail_with_a_message failed in 2 of 4 full runs and never alone
+(B-021). After it: lint ok; worker unit 1286, worker integration 46, evals 135, smoke + meetings 11/11 ok, C# unit
+1075, C# integration 255, admin console 150 + 8 e2e, widget 97, stage 26, fixture 31.
 Still paused: worktrees in .worktrees/ (fu-hardening,
 fu-objectstore, fu-egress, fu-audit; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
