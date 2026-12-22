@@ -29,6 +29,11 @@ from playwright.async_api import Page, ViewportSize, async_playwright
 from demo_agent.spikes.browser import DEFAULT_VAULT, REPO_ROOT
 from demo_agent.spikes.demo_server import MIC_RATE, DemoServer, DemoSettings, _resample, load_shared
 
+# Imported here, on the main thread: voice_bench imports a LiveKit plugin, and LiveKit refuses plugin
+# registration from the worker thread that synthesize() runs in.
+from demo_agent.spikes.voice_bench import trim_silence
+from demo_agent.spikes.voice_prompts import BUYER_VOICES
+
 OUT_DIR = REPO_ROOT / "docs" / "spikes"
 VIEWPORT: ViewportSize = {"width": 1600, "height": 900}
 BUYER_LINES = (
@@ -77,9 +82,7 @@ def buyer_voice() -> Any:
 
 
 def synthesize(kokoro: Any, text: str) -> bytes:
-    """Buyer line as 16 kHz mono PCM16 (what the page's microphone path sends)."""
-    from demo_agent.spikes.voice_bench import trim_silence
-    from demo_agent.spikes.voice_prompts import BUYER_VOICES
+    """Buyer line as 16 kHz mono PCM16 (what the page's microphone path sends). Runs in a worker thread."""
 
     voice, espeak = BUYER_VOICES["en"]
     samples, rate = kokoro.create(text, voice=voice, speed=1.0, lang=espeak)
