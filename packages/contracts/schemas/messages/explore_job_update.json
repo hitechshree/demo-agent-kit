@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/explore_job_update",
+  "title": "ExploreJobUpdate",
+  "description": "Explore worker -> Core.Api (POST /internal/v1/worker/explore-job/updates, job token): status, progress and, when final, the result of an explore or playbook-replay job (ADR 0043). Core.Api clamps every value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "job_id",
+    "status"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "job_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "running",
+        "succeeded",
+        "failed"
+      ],
+      "title": "ExploreJobStatus"
+    },
+    "progress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pages_visited",
+        "patterns_found",
+        "pages_queued",
+        "max_pages"
+      ],
+      "properties": {
+        "pages_visited": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "patterns_found": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pages_queued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eta_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "pages_per_hour": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "max_pages": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "title": "ExploreJobProgress"
+    },
+    "result": {
+      "type": "object",
+      "description": "Final status only: explore {stats, diff, diff_summary}, replay {results, broken}."
+    },
+    "error": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Failure code and short reason; never page text, credentials or URLs with secrets."
+    },
+    "draft_map_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The draft map version Core.Api created from POST /internal/v1/worker/explore-job/draft."
+    }
+  }
+}

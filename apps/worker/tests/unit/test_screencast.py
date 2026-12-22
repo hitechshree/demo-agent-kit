@@ -142,7 +142,9 @@ async def wait_until(condition: Callable[[], bool], timeout_s: float) -> None:
     """Poll `condition` every 10 ms until it holds; fail the test after `timeout_s`."""
 
     async def poll() -> None:
-        while not condition():
+        while True:  # the condition is a plain predicate over fake CDP state, so there is no event to await
+            if condition():
+                return
             await asyncio.sleep(0.01)
 
     await asyncio.wait_for(poll(), timeout_s)

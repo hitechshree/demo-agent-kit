@@ -1,11 +1,24 @@
 using DemoAgent.Core.Api.Data.Entities;
+using DemoAgent.Core.Api.Jobs;
 using DemoAgent.Core.Api.Services;
 
 namespace DemoAgent.IntegrationTests.Api;
 
 /// <summary>Fakes for the services Core.Api calls but does not own; each records its calls.</summary>
-internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue
+internal sealed class FakeServices : IWorkerAssigner, ISessionControl, IAgentJobs, IIngestionQueue, IJobNotifier
 {
+    public List<JobNotice> Notices { get; } = [];
+
+    public Task NotifyAsync(JobNotice notice, CancellationToken ct)
+    {
+        lock (Notices)
+        {
+            Notices.Add(notice);
+        }
+
+        return Task.CompletedTask;
+    }
+
     public bool HasCapacity { get; set; } = true;
 
     public List<WorkerRequest> Assigned { get; } = [];

@@ -79,6 +79,26 @@ public sealed class TokenMinter
         });
     }
 
+    /// <summary>The job token of an explore worker (ADR 0043): <c>scope=explore</c>, one job of one tenant.</summary>
+    public string ExploreToken(Guid jobId, Guid tenantId, string workerId)
+    {
+        var now = _clock.GetUtcNow().UtcDateTime;
+        return _handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = WorkerTokens.Issuer,
+            Audience = WorkerTokens.Audience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now + WorkerTokens.ExploreTokenLifetime,
+            Claims = new Dictionary<string, object>
+            {
+                ["sub"] = workerId, [WorkerTokens.JobClaim] = jobId.ToString(), [WorkerTokens.TenantClaim] = tenantId.ToString(),
+                [WorkerTokens.ScopeClaim] = WorkerTokens.ExploreScope,
+            },
+            SigningCredentials = new SigningCredentials(_workerKey, SecurityAlgorithms.HmacSha256),
+        });
+    }
+
     private string LiveKit(Guid sessionId, string identity, string name, TimeSpan lifetime, Dictionary<string, object> video)
     {
         var now = _clock.GetUtcNow().UtcDateTime;

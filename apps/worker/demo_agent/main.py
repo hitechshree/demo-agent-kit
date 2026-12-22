@@ -20,15 +20,16 @@ import structlog
 from demo_agent.browser.runtime import BrowserRuntime, ChromiumHost
 from demo_agent.config import WorkerSettings
 from demo_agent.contracts.models import AssignSession
+from demo_agent.explore.worker import ExploreWorker, ExploreWorkerDeps
 from demo_agent.health import HEARTBEAT_FILE
 from demo_agent.providers.object_store import FileObjectStore, MinioObjectStore, ObjectStore
-from demo_agent.providers.secrets import FileSecretStore
+from demo_agent.providers.secrets import build_secret_store
 from demo_agent.session.context import SessionContext
 from demo_agent.session.costs import DEFAULT_PRICES_FILE, PriceTable, load_prices
 from demo_agent.session.lifecycle import Worker, WorkerDeps
 from demo_agent.session.live import LiveKitRunner
 from demo_agent.session.recovery import IdleTracker
-from demo_agent.session.registry import WorkerRegistry, new_worker_id
+from demo_agent.session.registry import EXPLORE_POOL, WorkerRegistry, new_worker_id
 from demo_agent.session.storage_state import StateCipher, StorageStateCache
 from demo_agent.telemetry.metrics import configure_metrics
 
@@ -83,10 +84,7 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
 
     from demo_agent.session.bus import RabbitBus
 
-    if settings.secret_store_kind != "file":  # noqa: S105 - store kind, not a secret
-        raise RuntimeError(f"secret store {settings.secret_store_kind!r} is not available in this build")
-    if settings.environment not in DEV_ENVIRONMENTS and settings.secret_store_kind == "file":  # noqa: S105 - store kind, not a secret
-        raise RuntimeError("the plaintext file secret store is for local, dev and test only")
+    secrets = build_secret_store(settings.secret_store_kind, settings.secret_store_path, settings.environment)
     redis = redis_asyncio.from_url(settings.redis_url)
     bus = RabbitBus(settings.rabbitmq_url.get_secret_value())
     state_key = settings.worker_state_key.get_secret_value()
@@ -120,7 +118,7 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
             host=ChromiumHost(),
             runtime_factory=BrowserRuntime,
             runner_factory=runner,
-            secrets=FileSecretStore(settings.secret_store_path),
+            secrets=secrets,
             http=http,
             store=object_store(settings),
             core_api_url=settings.core_api_url,
@@ -148,12 +146,66 @@ async def run_worker(worker: Worker) -> int:  # pragma: no cover - process wirin
         health.cancel()
 
 
+def build_explore_worker(settings: WorkerSettings) -> ExploreWorker:  # pragma: no cover - real clients
+    """`MODE=explore`: one job from the explore pool (ADR 0043)."""
+    import redis.asyncio as redis_asyncio
+
+    from demo_agent.providers.llm import build_provider
+    from demo_agent.session.bus import RabbitBus
+
+    secrets = build_secret_store(settings.secret_store_kind, settings.secret_store_path, settings.environment)
+    redis = redis_asyncio.from_url(settings.redis_url)
+    bus = RabbitBus(settings.rabbitmq_url.get_secret_value())
+    worker_id = settings.worker_id or new_worker_id("x")
+
+    async def connect() -> None:
+        await bus.connect()
+        await redis.ping()
+
+    http = httpx.AsyncClient(follow_redirects=False)
+    llm = (
+        build_provider(settings.ollama_base_url, settings.openai_api_key.get_secret_value())
+        if settings.explore_use_llm
+        else None
+    )
+    return ExploreWorker(
+        ExploreWorkerDeps(
+            bus=bus,
+            registry=WorkerRegistry(redis, worker_id, settings.region, pool=EXPLORE_POOL),
+            http=http,
+            store=object_store(settings),
+            secrets=secrets,
+            core_api_url=settings.core_api_url,
+            connect=connect,
+            llm=llm,
+            fast_model=settings.llm_fast_model,
+            strong_model=settings.llm_strong_model,
+            out_dir=settings.explore_out_dir,
+            closers=(http.aclose, redis.aclose),
+        )
+    )
+
+
+async def run_explore_worker(worker: ExploreWorker) -> int:  # pragma: no cover - process wiring
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        with contextlib.suppress(NotImplementedError, RuntimeError):
+            loop.add_signal_handler(sig, worker.request_stop)
+    health = asyncio.create_task(heartbeat_forever())
+    try:
+        return await worker.run()
+    finally:
+        health.cancel()
+
+
 def main() -> None:  # pragma: no cover - process entry
     settings = WorkerSettings()
-    if settings.mode == "explore":  # explorer job (04-worker.md section 15, ADR 0031): same image
-        from demo_agent.explore.__main__ import run_from_settings
+    if settings.mode == "explore":  # explorer (04-worker.md section 15): same image
+        if settings.explore_job_file is not None:  # one job file, no pool (ADR 0031)
+            from demo_agent.explore.__main__ import run_from_settings
 
-        sys.exit(run_from_settings(settings))
+            sys.exit(run_from_settings(settings))
+        sys.exit(asyncio.run(run_explore_worker(build_explore_worker(settings))))
     sys.exit(asyncio.run(run_worker(build_worker(settings))))
 
 

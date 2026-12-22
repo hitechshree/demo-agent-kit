@@ -18,6 +18,13 @@ internal sealed record LoginHints(string[] LoginUrlGlobs, string HomeMarker)
             return new LoginHints(map.LoginUrlGlobs, map.HomeMarker ?? string.Empty);
         }
 
+        return OfApp(app);
+    }
+
+    /// <summary>The app's own hints (<c>login_script</c>), for an app without any map version yet.</summary>
+    public static LoginHints OfApp(TargetApp app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
         return new LoginHints(Strings(app.LoginScript, "login_url_globs"), String(app.LoginScript, "home_marker"));
     }
 

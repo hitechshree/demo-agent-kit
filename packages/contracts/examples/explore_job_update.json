@@ -1,0 +1,15 @@
+{
+  "message_id": "0193f2a0-0000-7000-8000-000000000103",
+  "sent_at": "2026-12-16T10:05:00Z",
+  "schema_version": 1,
+  "job_id": "0193f2a0-0000-7000-8000-000000000102",
+  "status": "running",
+  "progress": {
+    "pages_visited": 42,
+    "patterns_found": 17,
+    "pages_queued": 60,
+    "eta_seconds": 900,
+    "pages_per_hour": 168.5,
+    "max_pages": 300
+  }
+}

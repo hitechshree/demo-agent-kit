@@ -39,6 +39,8 @@ EXAMPLE_MODELS: dict[str, type[BaseModel]] = {
     "brief": c.Brief,
     "meeting_bot_state_changed": c.MeetingBotStateChanged,
     "meeting_command": c.MeetingCommand,
+    "assign_explore": c.AssignExplore,
+    "explore_job_update": c.ExploreJobUpdate,
 }
 
 

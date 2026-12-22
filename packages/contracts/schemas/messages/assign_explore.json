@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/assign_explore",
+  "title": "AssignExplore",
+  "description": "Orchestrator -> one explore worker (MODE=explore): run one explore or playbook-replay job (ADR 0043). The job spec is read from Core.Api with the job token.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "job_id",
+    "tenant_id",
+    "app_id",
+    "kind",
+    "worker_token"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "job_id"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "job_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "app_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "explore",
+        "playbook_replay"
+      ],
+      "title": "ExploreJobKind"
+    },
+    "worker_token": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "Short-lived JWT for explore worker -> Core.Api calls, scoped to this job (claims job_id, tenant_id, scope=explore)."
+    }
+  }
+}

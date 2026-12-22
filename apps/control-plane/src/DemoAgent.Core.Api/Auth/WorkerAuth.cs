@@ -12,6 +12,9 @@ public static class WorkerAuth
     public const string Scheme = "Worker";
     public const string Policy = "worker";
 
+    /// <summary>Explore workers' job tokens (<c>scope=explore</c>, ADR 0043): only the <c>/internal/v1/worker/explore-job</c> routes.</summary>
+    public const string ExplorePolicy = "explore-worker";
+
     public static IServiceCollection AddWorkerAuth(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -19,7 +22,8 @@ public static class WorkerAuth
         if (string.IsNullOrWhiteSpace(key))
         {
             // No key (allowed in local/dev/test only, CoreApiSetup checks): the route exists but nobody can pass it.
-            services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireAssertion(_ => false));
+            services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireAssertion(_ => false))
+                .AddPolicy(ExplorePolicy, p => p.RequireAssertion(_ => false));
             return services;
         }
 
@@ -35,7 +39,13 @@ public static class WorkerAuth
             .RequireAuthenticatedUser()
             .RequireClaim(WorkerTokens.ScopeClaim, WorkerTokens.Scope)
             .RequireClaim(WorkerTokens.SessionClaim)
-            .RequireClaim(WorkerTokens.TenantClaim));
+            .RequireClaim(WorkerTokens.TenantClaim))
+            .AddPolicy(ExplorePolicy, p => p
+                .AddAuthenticationSchemes(Scheme)
+                .RequireAuthenticatedUser()
+                .RequireClaim(WorkerTokens.ScopeClaim, WorkerTokens.ExploreScope)
+                .RequireClaim(WorkerTokens.JobClaim)
+                .RequireClaim(WorkerTokens.TenantClaim));
         return services;
     }
 
@@ -46,6 +56,16 @@ public static class WorkerAuth
         return Guid.TryParse(user.FindFirst(WorkerTokens.SessionClaim)?.Value, out var session) && session != Guid.Empty
             && Guid.TryParse(user.FindFirst(WorkerTokens.TenantClaim)?.Value, out var tenant) && tenant != Guid.Empty
             ? (session, tenant)
+            : null;
+    }
+
+    /// <summary>The job and tenant a validated explore job token is for.</summary>
+    public static (Guid Job, Guid Tenant)? JobClaims(System.Security.Claims.ClaimsPrincipal user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return Guid.TryParse(user.FindFirst(WorkerTokens.JobClaim)?.Value, out var job) && job != Guid.Empty
+            && Guid.TryParse(user.FindFirst(WorkerTokens.TenantClaim)?.Value, out var tenant) && tenant != Guid.Empty
+            ? (job, tenant)
             : null;
     }
 }

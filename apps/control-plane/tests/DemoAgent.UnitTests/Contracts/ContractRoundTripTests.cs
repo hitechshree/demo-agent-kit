@@ -23,6 +23,8 @@ public sealed class ContractRoundTripTests
         { "brief", typeof(Brief) },
         { "meeting_bot_state_changed", typeof(MeetingBotStateChanged) },
         { "meeting_command", typeof(MeetingCommand) },
+        { "assign_explore", typeof(AssignExplore) },
+        { "explore_job_update", typeof(ExploreJobUpdate) },
     };
 
     [Theory]
