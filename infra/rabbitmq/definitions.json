@@ -121,12 +121,42 @@
       }
     },
     {
+      "name": "slides.render",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
+      }
+    },
+    {
       "name": "dead.letters",
       "vhost": "/",
       "durable": true,
       "auto_delete": false,
       "arguments": {
         "x-queue-type": "quorum"
+      }
+    },
+    {
+      "name": "session.completed.integrations",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
+      }
+    },
+    {
+      "name": "session.events.integrations",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "demo.dead"
       }
     }
   ],
@@ -209,6 +239,22 @@
       "destination": "dead.letters",
       "destination_type": "queue",
       "routing_key": "",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "session.completed.integrations",
+      "destination_type": "queue",
+      "routing_key": "session.completed",
+      "arguments": {}
+    },
+    {
+      "source": "demo.sessions",
+      "vhost": "/",
+      "destination": "session.events.integrations",
+      "destination_type": "queue",
+      "routing_key": "session.events",
       "arguments": {}
     }
   ]

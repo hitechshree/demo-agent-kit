@@ -50,6 +50,17 @@
         @if (e['maxMinutes']) { <mat-hint class="error">{{ e['maxMinutes'] }}</mat-hint> }
       </mat-form-field>
     </div>
+    <h3 i18n>Voice per language</h3>
+    <div class="row">
+      @for (row of voiceRows(); track row.code) {
+        <mat-form-field>
+          <mat-label>{{ row.name }} ({{ row.code }})</mat-label>
+          <input matInput [value]="row.voiceId" [placeholder]="row.hint" (input)="setLanguageVoice(row.code, $event)" />
+          <mat-hint>{{ row.hint }}</mat-hint>
+        </mat-form-field>
+      }
+    </div>
+    @if (e['voices']) { <p class="error">{{ e['voices'] }}</p> }
     <mat-form-field class="wide">
       <mat-label i18n>Greeting</mat-label>
       <textarea matInput rows="2" [value]="f.greeting" (input)="setText('greeting', $event)"></textarea>

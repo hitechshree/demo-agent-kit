@@ -11,6 +11,8 @@ public static class JobStatuses
 
     public const string KindExplore = "explore";
     public const string KindPlaybookReplay = "playbook_replay";
+    public const string KindTestLogin = "test_login";
+    public const string KindTestPlaybook = "test_playbook";
 
     public static readonly string[] Active = [Queued, Running];
     public static readonly string[] Final = [Succeeded, Failed, Cancelled];

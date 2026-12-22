@@ -1,0 +1,17 @@
+# English: source lines (05-prompts.md, 04-worker.md sections 10 and 12). Other files translate these.
+language: en
+will_confirm: "That's a good question. I don't want to guess, so I'll have the team confirm it for you after this demo."
+fillers: ["Sure,", "Okay,", "Let me check,"]
+disclosure_chat:
+  transcribed: "Hi, I'm {name}, an AI assistant from {tenant}. I'll show {product} live. This call is transcribed for {tenant}. Say '{name}, stop recording' or remove me anytime."
+  recorded: "Hi, I'm {name}, an AI assistant from {tenant}. I'll show {product} live. This call is transcribed, and recorded for {tenant}. Say '{name}, stop recording' or remove me anytime."
+disclosure_spoken:
+  transcribed: "Hi everyone, I'm {name}, an AI assistant from {tenant}; this call is transcribed, and the details are in the chat."
+  recorded: "Hi everyone, I'm {name}, an AI assistant from {tenant}; this call is transcribed and recorded, and the details are in the chat."
+commands:
+  pause: ["pause", "hold on", "stop talking", "be quiet"]
+  resume: ["you can continue", "resume", "continue", "go ahead"]
+  stop_recording: ["stop recording", "don't record", "do not record"]
+  leave: ["you can leave", "leave", "you can drop off", "drop off", "that's all", "you can go"]
+command_fillers: ["please", "now", "ok", "okay", "so", "um", "uh", "and", "just", "then", "thanks", "thank", "you", "everyone", "all", "for", "today"]
+claim_words: {}

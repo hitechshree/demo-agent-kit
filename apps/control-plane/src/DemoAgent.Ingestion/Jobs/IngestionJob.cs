@@ -77,7 +77,7 @@ internal sealed partial class IngestionJob(IKnowledgeStore store, DocumentCollec
         var fresh = chunks.Where(c => !existing.Contains(c.ContentHash)).ToList();
         var vectors = fresh.Count == 0
             ? []
-            : await embeddings.EmbedAsync([.. fresh.Select(c => c.EmbeddingInput())], ct).ConfigureAwait(false);
+            : await embeddings.EmbedAsync([.. fresh.Select(c => c.EmbeddingInput())], EmbeddingPurpose.Document, ct).ConfigureAwait(false);
         if (vectors.Count != fresh.Count)
         {
             throw new EmbeddingException("The embedding service returned the wrong number of vectors.");

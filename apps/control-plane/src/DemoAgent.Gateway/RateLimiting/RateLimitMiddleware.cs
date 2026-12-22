@@ -1,4 +1,5 @@
 using DemoAgent.Gateway.Routing;
+using DemoAgent.Gateway.Widget;
 using DemoAgent.Shared.Auth;
 using DemoAgent.Shared.Security;
 using Microsoft.Extensions.Options;
@@ -90,6 +91,13 @@ public sealed class RateLimitMiddleware(RequestDelegate next, RateLimitGate gate
         {
             return new RatePolicy("sessions", "sessions:" + Client(http, ipHasher), options.WidgetRateLimitPerHour,
                 TimeSpan.FromHours(1));
+        }
+
+        if (HttpMethods.IsPost(http.Request.Method) && GatewayPaths.IsMeetingBots(path)
+            && http.Request.Headers.ContainsKey(WidgetSessionMiddleware.WidgetKeyHeader))
+        {
+            return new RatePolicy("widget-meetings", "widget-meetings:" + Client(http, ipHasher), options.WidgetMeetingRateLimitPerDay,
+                TimeSpan.FromDays(1));
         }
 
         if (path.StartsWithSegments("/v1", StringComparison.OrdinalIgnoreCase) && http.User.Identity?.IsAuthenticated == true

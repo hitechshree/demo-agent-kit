@@ -1,0 +1,153 @@
+<nav class="crumbs">
+  <a [routerLink]="['/apps', appId()]" i18n>&larr; App overview</a>
+  <a [routerLink]="['/apps', appId(), 'maps', version()]" data-testid="json-view" i18n>JSON view</a>
+</nav>
+@if (editor.loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+<da-problem-banner [problem]="editor.problem()" />
+<da-problem-banner [problem]="store.ruleProblem()" />
+
+@if (editor.current(); as current) {
+  <header class="head">
+    <h1>
+      <span i18n>Product map v{{ current.map.version }}</span>
+      <mat-chip data-testid="map-status">{{ current.map.status }}</mat-chip>
+    </h1>
+    <div class="actions">
+      @if (changes() !== null) {
+        <span class="diff" data-testid="diff-summary">{{ changes() }} change(s) vs published</span>
+      }
+      @if (auth.can('editor')) {
+        <button mat-stroked-button (click)="save()" [disabled]="!editor.canSave()" data-testid="save">
+          {{ editor.isDraft() ? 'Save draft' : 'Save as draft v' + editor.nextVersion() }}
+        </button>
+      }
+      @if (auth.can('admin')) {
+        <button mat-flat-button (click)="editor.publish()" [disabled]="!editor.canPublish()" data-testid="publish" i18n>Publish</button>
+      }
+    </div>
+  </header>
+  @if (editor.notice(); as notice) {
+    <p class="notice" role="status" data-testid="notice">{{ notice }}</p>
+  }
+  @if (editor.issues().length > 0) {
+    <ul class="issues" data-testid="issues">
+      @for (issue of editor.issues(); track $index) {
+        <li [class.publish]="issue.severity === 'publish'"><code>{{ issue.path }}</code> {{ issue.message }}</li>
+      }
+    </ul>
+  }
+  @if (store.diff(); as d) {
+    @if (changes()) {
+      <details class="diff-detail" data-testid="diff">
+        <summary i18n>Diff vs published</summary>
+        @if (d.pagesAdded.length) { <div>Pages added: {{ d.pagesAdded.join(', ') }}</div> }
+        @if (d.pagesRemoved.length) { <div>Pages removed: {{ d.pagesRemoved.join(', ') }}</div> }
+        @if (d.pagesChanged.length) { <div>Pages changed: {{ d.pagesChanged.join(', ') }}</div> }
+        @if (d.featuresAdded.length) { <div>Features added: {{ d.featuresAdded.join(', ') }}</div> }
+        @if (d.featuresRemoved.length) { <div>Features removed: {{ d.featuresRemoved.join(', ') }}</div> }
+        @if (d.featuresChanged.length) { <div>Features changed: {{ d.featuresChanged.join(', ') }}</div> }
+      </details>
+    }
+  }
+
+  <div class="grid">
+    <aside class="pages" aria-label="Pages">
+      <h2 i18n>Pages</h2>
+      <ul data-testid="page-list">
+        @for (p of store.map().pages; track p.page_key) {
+          <li>
+            <button type="button" [class.active]="store.selected()?.page_key === p.page_key" (click)="store.select(p.page_key)">
+              <span class="thumb" aria-hidden="true"></span>
+              <span><strong>{{ p.title }}</strong><br /><code>{{ p.page_key }}</code></span>
+            </button>
+          </li>
+        }
+      </ul>
+      @if (!readOnly()) {
+        <button mat-button type="button" (click)="store.addPage()" data-testid="add-page" i18n>Add page</button>
+      }
+    </aside>
+
+    <section class="screen" aria-label="Page screenshot and elements">
+      @if (store.selected(); as page) {
+        <div class="shot" data-testid="screenshot">
+          <p class="placeholder">
+            @if (page.screenshot_ref) { Screenshot {{ page.screenshot_ref }} is stored, } No screenshot preview yet: the API serves no
+            screenshot URLs. Key elements are shown as boxes.
+          </p>
+          <div class="boxes" data-testid="element-boxes">
+            @for (el of store.elements(); track $index) {
+              <div class="box" [class.forbidden]="neverPress(el)" [attr.data-element]="el.name">
+                <span class="role">{{ el.role }}</span>
+                <span class="name">{{ el.name }}</span>
+                @if (neverPress(el)) {
+                  <mat-chip class="never" data-testid="never-press-chip">never press</mat-chip>
+                } @else if (auth.can('admin')) {
+                  <button mat-button type="button" (click)="marking.set(el)" data-testid="mark-never-press" i18n>Mark never-press</button>
+                }
+              </div>
+            } @empty {
+              <p class="placeholder" i18n>No key elements on this page.</p>
+            }
+          </div>
+          @if (marking(); as el) {
+            <form class="row" (ngSubmit)="confirmNeverPress()" data-testid="never-press-form">
+              <span>Never press <strong>{{ el.role }} "{{ el.name }}"</strong> (applies to live demos at once).</span>
+              <input name="reason" [(ngModel)]="reason" placeholder="Reason" aria-label="Reason" data-testid="never-press-reason" />
+              <button mat-flat-button type="submit" [disabled]="reason().trim() === ''" data-testid="never-press-confirm" i18n>Add rule</button>
+              <button mat-button type="button" (click)="marking.set(null)" i18n>Cancel</button>
+            </form>
+          }
+          @if (!readOnly()) {
+            <form class="row" (ngSubmit)="addElement()">
+              <input name="role" [(ngModel)]="newRole" aria-label="Element role" placeholder="role" />
+              <input name="name" [(ngModel)]="newName" aria-label="Element name" placeholder="accessible name" data-testid="new-element-name" />
+              <button mat-button type="submit" data-testid="add-element" i18n>Add element</button>
+            </form>
+          }
+        </div>
+      } @else {
+        <p class="placeholder" i18n>No pages yet.</p>
+      }
+    </section>
+
+    <section class="fields" aria-label="Page fields and features">
+      @if (store.selected(); as page) {
+        <h2 i18n>Page</h2>
+        <label>Key <input [value]="page.page_key" [readOnly]="readOnly()" (change)="setPage('page_key', $event)" data-testid="page-key" /></label>
+        <label>Title <input [value]="page.title" [readOnly]="readOnly()" (change)="setPage('title', $event)" data-testid="page-title" /></label>
+        <label>URL pattern <input [value]="page.url_pattern" [readOnly]="readOnly()" (change)="setPage('url_pattern', $event)" /></label>
+        <label>Purpose <textarea [value]="page.purpose" [readOnly]="readOnly()" (change)="setPage('purpose', $event)"></textarea></label>
+        @if (!readOnly()) {
+          <button mat-button type="button" (click)="store.removeSelectedPage()" data-testid="remove-page" i18n>Remove page</button>
+        }
+
+        <h2 i18n>Features on this page</h2>
+        @for (item of store.selectedFeatures(); track item.index) {
+          <fieldset class="feature" [attr.data-feature]="item.f.name">
+            <label>Name <input [value]="item.f.name" [readOnly]="readOnly()" (change)="feature(item.index, 'name', $event)" data-testid="feature-name" /></label>
+            <label>Description <textarea [value]="item.f.description" [readOnly]="readOnly()" (change)="feature(item.index, 'description', $event)"></textarea></label>
+            <label>Talking points (one per line)
+              <textarea [value]="(item.f.talking_points ?? []).join('\n')" [readOnly]="readOnly()" (change)="feature(item.index, 'talking_points', $event)" data-testid="feature-points"></textarea>
+            </label>
+            <label>Priority
+              <select [value]="item.f.priority ?? 3" [disabled]="readOnly()" (change)="feature(item.index, 'priority', $event)">
+                @for (n of [1, 2, 3, 4, 5]; track n) { <option [value]="n">{{ n }}</option> }
+              </select>
+            </label>
+            @if (!readOnly()) {
+              <button mat-button type="button" (click)="store.removeFeature(item.index)" i18n>Remove feature</button>
+            }
+          </fieldset>
+        } @empty {
+          <p class="placeholder" i18n>No features on this page.</p>
+        }
+        @if (!readOnly()) {
+          <button mat-stroked-button type="button" (click)="store.addFeature()" data-testid="add-feature" i18n>Add feature</button>
+        }
+      }
+    </section>
+  </div>
+}

@@ -226,7 +226,7 @@ and `POST /v1/knowledge/upload`; the tenant is the admin's JWT tenant (ADR 0017)
 | `speech.filtered` | system | reason, original_hash |
 | `open_question` | agent | text |
 | `language.switched` | system | from, to |
-| `meeting.addressed_check` | system | addressed, confidence, speaker |
+| `meeting.addressed_check` | system | addressed, confidence, speaker, rule (wake, handover, follow_up, chat, none) |
 | `meeting.command` | participant / api | command |
 | `lead.captured` | agent | name?, email_masked, goal |
 | `booking.offered` / `booking.made` | agent | slot?, link? |

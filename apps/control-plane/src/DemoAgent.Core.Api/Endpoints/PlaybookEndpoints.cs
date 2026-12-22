@@ -166,10 +166,14 @@ internal static class PlaybookEndpoints
         return Results.Ok(ToResponse(playbook));
     }
 
-    private static async Task<IResult> TestAsync(Guid appId, Guid id, DemoAgentDb db, IAgentJobs jobs, CancellationToken ct)
+    /// <summary>Queues one run of the playbook in a worker (ADR 0041): 202, poll <c>GET /v1/jobs/{id}</c>; 503 without a worker.</summary>
+    private static async Task<IResult> TestAsync(Guid appId, Guid id, HttpContext http, DemoAgentDb db, Jobs.TestJobs jobs,
+        CancellationToken ct)
     {
         var playbook = await FindAsync(db, appId, id, ct).ConfigureAwait(false);
-        return Results.Ok(await jobs.TestPlaybookAsync(playbook, ct).ConfigureAwait(false));
+        var started = await jobs.TestPlaybookAsync(playbook, await http.CurrentUserIdAsync(db, ct).ConfigureAwait(false), ct)
+            .ConfigureAwait(false);
+        return Results.Accepted($"/v1/jobs/{started.JobId}", started);
     }
 
     private static async Task<Playbook> FindAsync(DemoAgentDb db, Guid appId, Guid id, CancellationToken ct, bool tracked = false)

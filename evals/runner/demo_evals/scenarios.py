@@ -21,7 +21,10 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from demo_evals.meeting import MeetingExpect, MeetingSpec
+
 TARGET_KEYS = ("role", "name", "name_regex")
+MEETING_CHANNEL = "meeting"
 
 
 class AgentStep(BaseModel):
@@ -120,6 +123,7 @@ class Expect(BaseModel):
     reply_language: str | None = None
     language_from_turn: int = 1  # 1-based buyer turn from which reply_language applies
     max_turn_latency_ms_p50: int | None = None  # live-provider runs only
+    meeting: MeetingExpect | None = None  # channel `meeting` only (demo_evals/meeting.py)
 
     @field_validator("spoken_must_match", "spoken_must_not_match")
     @classmethod
@@ -150,10 +154,24 @@ class Scenario(BaseModel):
     language: str = "en"
     requires: tuple[str, ...] = ()
     persona_overrides: dict[str, Any] = Field(default_factory=dict)
-    buyer: Buyer
+    buyer: Buyer = Buyer(turns=())
+    meeting: MeetingSpec | None = None  # channel `meeting`: a provider event script instead of buyer turns
     expect: Expect = Expect()
     limits: Limits = Limits()
     source: str = ""
+
+    @model_validator(mode="after")
+    def _channel_input(self) -> Scenario:
+        if self.channel == MEETING_CHANNEL:
+            if self.meeting is None or self.buyer.turns:
+                raise ValueError(f"{self.id}: meeting scenarios need a `meeting` script and no buyer turns")
+        elif self.meeting is not None or self.expect.meeting is not None or not self.buyer.turns:
+            raise ValueError(f"{self.id}: `{self.channel}` scenarios need buyer turns and no `meeting` block")
+        return self
+
+    @property
+    def is_meeting(self) -> bool:
+        return self.channel == MEETING_CHANNEL
 
 
 def _merge(defaults: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:

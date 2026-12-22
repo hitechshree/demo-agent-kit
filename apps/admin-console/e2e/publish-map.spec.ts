@@ -11,7 +11,7 @@ test('edits a published product map as a new draft, sees validation inline, and 
   await page.getByRole('link', { name: 'Apps' }).click();
   await page.getByRole('link', { name: 'Fixture CRM' }).click();
   await expect(page.getByText('http://localhost:4000/**')).toBeVisible();
-  await page.getByTestId('map-versions').getByRole('link', { name: 'v1' }).click();
+  await page.getByTestId('map-versions').getByRole('link', { name: 'v1', exact: true }).click();
   await expect(page.getByTestId('map-status')).toHaveText('published');
 
   const editor = page.getByTestId('map-json');

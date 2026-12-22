@@ -15,6 +15,9 @@ public static class WorkerTokens
     public const string Scope = "worker";
     public const string ScopeClaim = "scope";
     public const string SessionClaim = "session_id";
+
+    /// <summary>Set instead of <see cref="SessionClaim"/> in the token of a test job (ADR 0041).</summary>
+    public const string JobClaim = "job_id";
     public const string TenantClaim = JwtSetup.TenantClaim;
     public const int MinKeyBytes = 32;
 

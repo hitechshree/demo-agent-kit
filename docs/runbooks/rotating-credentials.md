@@ -29,7 +29,7 @@ password never reuses cookies cached for the old one.
 **Zero-downtime procedure (preferred):**
 1. Ask the tenant to create a second test account in their sandbox with the same data and permissions.
 2. They (or an admin in the console Apps page) send it with `PUT /v1/apps/{app_id}/credentials`.
-3. Run one demo (or `POST /v1/apps/{id}/test-login` once it exists; today it answers 503, task 1.5) and check there
+3. Run `POST /v1/apps/{id}/test-login` and poll `GET /v1/jobs/{job_id}` (ADR 0041), or run one demo, and check there
    is no `LOGIN_FAILED` for the app (Grafana "Agent reliability", `session_errors_total{code="LOGIN_FAILED"}`).
 4. The tenant disables the old account **and revokes its sessions** in their app (our cached storage states for the
    old password expire within 6 h, but only the tenant can invalidate cookies already issued).

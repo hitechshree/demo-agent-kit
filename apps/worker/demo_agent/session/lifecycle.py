@@ -20,7 +20,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from uuid import UUID
 
 import httpx
@@ -28,27 +28,35 @@ import structlog
 from playwright.async_api import Page
 
 from demo_agent.agent import prompts
+from demo_agent.browser.executor import ActionExecutor
 from demo_agent.browser.guardrails import Guardrails
-from demo_agent.browser.login import LoginFailedError, sign_in
+from demo_agent.browser.login import LoginFailedError, login, needs_login, sign_in
+from demo_agent.browser.runtime import BrowserRuntime
 from demo_agent.contracts.models import (
     AssignSession,
     EndReason,
     EventActor,
+    RunTestJob,
+    SessionChannel,
     SessionCompleted,
     SessionEventType,
     WorkerHeartbeat,
     WorkerState,
 )
+from demo_agent.explore.test_jobs import TestJobOutcome, handle_test_job, report_stopping
 from demo_agent.knowledge.map_client import ProductMap
+from demo_agent.meeting import readability
 from demo_agent.providers.object_store import ObjectStore
 from demo_agent.providers.secrets import SecretNotFoundError, SecretStore
 from demo_agent.session.artefacts import ArtefactRefs, upload_artefacts
-from demo_agent.session.bus import Bus
+from demo_agent.session.browser_watch import BrowserWatch
+from demo_agent.session.bus import Bus, WorkerMessage
 from demo_agent.session.context import ContextError, SessionContext, fetch_context
 from demo_agent.session.costs import PriceTable, UsageMeter
 from demo_agent.session.events import EventBatcher
 from demo_agent.session.ids import uuid7
-from demo_agent.session.live import CLOSING_LINE, SessionSignals, watch_session
+from demo_agent.session.live import CLOSING_LINE, AgentHost, SessionSignals, watch_session
+from demo_agent.session.live_agent import AgentSetup
 from demo_agent.session.recovery import IdleTracker
 from demo_agent.session.registry import WorkerRegistry
 from demo_agent.session.reset import ResetFailedError, reset_sandbox
@@ -60,6 +68,8 @@ log = structlog.get_logger(__name__)
 EventSink = Callable[[str, dict[str, Any]], None]
 
 STEP_TIMEOUT_S = 5.0
+# A test job must finish well inside Core.Api's 5-minute result window (ADR 0041).
+TEST_JOB_TIMEOUT_S = 240.0
 
 
 async def _guarded[T](step: str, work: Awaitable[T], timeout_s: float | None) -> T | None:
@@ -150,6 +160,8 @@ class WorkerDeps:
     build_sha: str = "dev"
     allow_private_hooks: bool = False
     closers: Sequence[Callable[[], Awaitable[None]]] = ()
+    # Runs one RunTestJob and reports it (ADR 0041); None = `handle_test_job` with own secrets and http.
+    test_job_handler: Callable[[RunTestJob], Awaitable[TestJobOutcome]] | None = None
 
 
 class ProcessStats:
@@ -196,7 +208,9 @@ class Worker:
             await self._starting()
             await self._warming()
             assignment = await self._ready()
-            if assignment is not None:
+            if isinstance(assignment, RunTestJob):
+                await self._run_test_job(assignment)
+            elif assignment is not None:
                 await self._serve(assignment)
         except SessionFailedError as exc:
             log.error("worker.failed", phase=self.state.phase.value, code=exc.code)
@@ -239,7 +253,7 @@ class Worker:
             raise SessionFailedError("WARM_FAILED", type(exc).__name__) from None
         self.state.go(Phase.READY)
 
-    async def _ready(self) -> AssignSession | None:
+    async def _ready(self) -> WorkerMessage | None:
         inbox = await self._d.bus.listen_for_assignment(self._d.registry.worker_id)
         self._heartbeat_state = WorkerState.ready
         await self._d.registry.mark_ready()
@@ -259,13 +273,33 @@ class Worker:
                 return None
             # The assignment arrived as SIGTERM won: it was acked, so close the session, never drop it.
             late = inbox.get_nowait()
+            if isinstance(late, RunTestJob):
+                await report_stopping(self._d.http, self._d.core_api_url, late)
+                raise SessionFailedError("WORKER_STOPPING", "stopped while a test job arrived")
             self._begin(late)
             await self._fail_bounded(late, "WORKER_STOPPING", time.monotonic())
             raise SessionFailedError("WORKER_STOPPING", "stopped while an assignment arrived")
         assignment = get.result()
-        self._begin(assignment)
+        if isinstance(assignment, RunTestJob):
+            self._heartbeat_state = WorkerState.busy
+            self.state.go(Phase.ASSIGNED)
+        else:
+            self._begin(assignment)
         await self._send_heartbeat()
         return assignment
+
+    async def _run_test_job(self, job: RunTestJob) -> None:
+        """One test job instead of a session (ADR 0041); the worker exits afterwards like after a session."""
+        handler = self._d.test_job_handler or (
+            lambda message: handle_test_job(message, self._d.secrets, self._d.http, self._d.core_api_url)
+        )
+        self.state.go(Phase.LIVE)
+        try:
+            await asyncio.wait_for(handler(job), TEST_JOB_TIMEOUT_S)
+        except Exception as exc:  # timeout or a bug: Core.Api marks the job failed when no result comes
+            log.error("test_job.crashed", job_id=str(job.job_id), reason=type(exc).__name__)
+        self.state.go(Phase.ENDING)
+        self.state.go(Phase.EXITED)
 
     def _begin(self, assignment: AssignSession) -> None:
         self._session_id = assignment.session_id
@@ -362,7 +396,63 @@ class Worker:
             await runner.join(runtime.page)
         except Exception as exc:
             raise SessionFailedError("MEDIA_FAILED", type(exc).__name__) from None
+        if isinstance(runner, AgentHost):
+            try:
+                await runner.start_agent(await self._agent_setup(a, context, product_map, guard, runtime))
+            except Exception as exc:
+                log.exception("session.agent_start_failed", reason=type(exc).__name__)
+                raise SessionFailedError("AGENT_FAILED", type(exc).__name__) from None
         return context
+
+    async def _agent_setup(
+        self,
+        a: AssignSession,
+        context: SessionContext,
+        product_map: ProductMap,
+        guard: Guardrails,
+        runtime: SessionRuntime,
+    ) -> AgentSetup:
+        """The live agent's browser, events and usage; re-login reads the credential again (hard rule 4)."""
+        assert self._events is not None
+        meeting = a.channel is SessionChannel.meeting
+        look = readability.for_channel(a.channel.value, context.app.zoom_percent)
+        executor = ActionExecutor(
+            cast(BrowserRuntime, runtime),
+            guard,
+            product_map,
+            self._on_browser_event,
+            cursor_scale=look.cursor_scale,
+            highlight_font_px=look.highlight_font_px if meeting else None,
+            after_change_ms=look.after_change_ms,
+        )
+        if meeting:  # 04-worker.md 12.6 readability; widget and link sessions keep the app's own zoom
+            await readability.apply_zoom(runtime.page, look.zoom_percent)
+
+        async def login_expired() -> bool:
+            return await needs_login(runtime.page, product_map)
+
+        async def relogin() -> None:
+            credential = await self._d.secrets.get_login(a.credential_ref)
+            try:
+                await login(runtime.page, product_map, credential)
+            finally:
+                del credential
+            log.info("login.relogin_ok", session_id=str(a.session_id))
+
+        watch = BrowserWatch(runtime, product_map, relogin)
+        await watch.save_login()
+        return AgentSetup(
+            assignment=a,
+            context=context,
+            product_map=product_map,
+            browser=executor,
+            record=self._events.record,
+            usage=self._usage,
+            login_expired=login_expired,
+            relogin=relogin,
+            browser_crashed=watch.crashed,
+            recover_browser=watch.recover,
+        )
 
     async def _live(self, a: AssignSession, context: SessionContext, start_ms: int = 0) -> EndReason:
         assert self._runner is not None and self._events is not None

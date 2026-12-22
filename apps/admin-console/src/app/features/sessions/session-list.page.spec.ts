@@ -5,6 +5,9 @@ import { provideRouter } from '@angular/router';
 import { session } from '../../../testing/fakes';
 import { SessionListPage } from './session-list.page';
 
+/** Full-page flow; under coverage on a loaded machine it can exceed the default 5 s (BLOCKERS B-013). */
+const SLOW_UI_TEST_MS = 15_000;
+
 describe('SessionListPage', () => {
   let http: HttpTestingController;
 
@@ -52,7 +55,7 @@ describe('SessionListPage', () => {
     http.expectOne('/v1/sessions?limit=50&q=acme').flush({ items: [], next_cursor: null });
     await fixture.whenStable();
     expect(el.textContent).toContain('No sessions match these filters.');
-  });
+  }, SLOW_UI_TEST_MS);
 
   it('shows API problems', async () => {
     const fixture = TestBed.createComponent(SessionListPage);

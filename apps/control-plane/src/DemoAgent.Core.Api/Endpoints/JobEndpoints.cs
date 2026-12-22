@@ -57,10 +57,16 @@ internal static class JobEndpoints
         return Results.Accepted($"/v1/jobs/{job.Id}", new ExploreStarted(job.Id));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, DemoAgentDb db, CancellationToken ct)
+    private static async Task<IResult> GetAsync(Guid id, DemoAgentDb db, TestJobs tests, CancellationToken ct)
     {
         var job = await db.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == id, ct).ConfigureAwait(false)
             ?? throw ApiException.NotFound("Job");
+        if (TestJobs.IsTestKind(job.Kind) && JobStatuses.Active.Contains(job.Status)
+            && await tests.ExpireStaleAsync(job.AppId, ct).ConfigureAwait(false) > 0)
+        {
+            job = await db.Jobs.AsNoTracking().FirstAsync(j => j.Id == id, ct).ConfigureAwait(false);
+        }
+
         return Results.Ok(new JobResponse(job.Id, job.AppId, job.Kind, job.Status, job.Trigger, Json.El(job.Progress),
             job.Result is null ? null : Json.El(job.Result), job.Error, job.DraftMapId, job.CreatedAt, job.StartedAt,
             job.FinishedAt, job.UpdatedAt));
