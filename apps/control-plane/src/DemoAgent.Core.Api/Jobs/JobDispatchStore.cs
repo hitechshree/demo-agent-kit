@@ -7,7 +7,8 @@ namespace DemoAgent.Core.Api.Jobs;
 /// <summary>
 /// The cross-tenant job queries of the dispatch path (ADR 0043), through the ops role like the schedule (ADR 0031):
 /// the tenant's region, marking a dispatched job running, listing queued jobs to offer again and running jobs whose
-/// worker went silent. Tenant ids come from the rows themselves; every statement is parameterised.
+/// worker went silent. Tenant ids come from the rows themselves; every statement is parameterised. Only explorer kinds
+/// (<c>explore</c>, <c>playbook_replay</c>) are listed: test jobs (ADR 0041) have their own dispatch and timeout.
 /// </summary>
 public sealed class JobDispatchStore(OpsDataSource ops)
 {
@@ -18,13 +19,21 @@ public sealed class JobDispatchStore(OpsDataSource ops)
         WHERE id = $1 AND status = 'queued'
         """;
 
-    internal const string QueuedSql = """
+    private const string ExplorerKinds = "kind IN ('explore', 'playbook_replay')";
+
+    internal const string QueuedSql = $"""
         SELECT id, tenant_id, app_id, kind, trigger, created_at FROM core.jobs
-        WHERE status = 'queued' AND created_at <= $1 ORDER BY created_at LIMIT $2
+        WHERE status = 'queued' AND {ExplorerKinds} AND created_at <= $1 ORDER BY created_at LIMIT $2
         """;
 
-    internal const string StaleSql = """
-        SELECT id, tenant_id FROM core.jobs WHERE status = 'running' AND updated_at <= $1 ORDER BY updated_at LIMIT $2
+    internal const string StaleSql = $"""
+        SELECT id, tenant_id FROM core.jobs WHERE status = 'running' AND {ExplorerKinds} AND updated_at <= $1
+        ORDER BY updated_at LIMIT $2
+        """;
+
+    internal const string ExpiredQueuedSql = $"""
+        SELECT id, tenant_id FROM core.jobs WHERE status = 'queued' AND {ExplorerKinds} AND created_at <= $1
+        ORDER BY created_at LIMIT $2
         """;
 
     public async Task<string?> RegionOfAsync(Guid tenantId, CancellationToken ct)
@@ -62,11 +71,19 @@ public sealed class JobDispatchStore(OpsDataSource ops)
         return jobs;
     }
 
-    public async Task<IReadOnlyList<(Guid JobId, Guid TenantId)>> StaleRunningAsync(DateTimeOffset updatedBefore, int limit,
+    /// <summary>Running explorer jobs with no report since <paramref name="updatedBefore"/> (the worker died).</summary>
+    public Task<IReadOnlyList<(Guid JobId, Guid TenantId)>> StaleRunningAsync(DateTimeOffset updatedBefore, int limit,
+        CancellationToken ct) => IdsAsync(StaleSql, updatedBefore, limit, ct);
+
+    /// <summary>Explorer jobs still queued since before <paramref name="createdBefore"/> (no explore worker took them).</summary>
+    public Task<IReadOnlyList<(Guid JobId, Guid TenantId)>> ExpiredQueuedAsync(DateTimeOffset createdBefore, int limit,
+        CancellationToken ct) => IdsAsync(ExpiredQueuedSql, createdBefore, limit, ct);
+
+    private async Task<IReadOnlyList<(Guid JobId, Guid TenantId)>> IdsAsync(string sql, DateTimeOffset before, int limit,
         CancellationToken ct)
     {
-        await using var command = ops.CreateCommand(StaleSql);
-        command.Parameters.Add(new NpgsqlParameter { Value = updatedBefore });
+        await using var command = ops.CreateCommand(sql);
+        command.Parameters.Add(new NpgsqlParameter { Value = before });
         command.Parameters.Add(new NpgsqlParameter { Value = limit });
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var jobs = new List<(Guid, Guid)>();

@@ -190,10 +190,10 @@ public sealed class ExploreWorkerApiTests(ApiFixture api)
         var dispatcher = new RecordingDispatcher(store);
         var sweeper = new ExploreDispatchSweeper(store, dispatcher, api.Factory.Services.GetRequiredService<IServiceScopeFactory>(),
             TimeProvider.System, NullLogger<ExploreDispatchSweeper>.Instance);
-        var (dispatched, failed) = await sweeper.RunOnceAsync(default);
+        var (dispatched, _) = await sweeper.RunOnceAsync(default); // the hosted sweep may fail the lost job first
 
         Assert.Contains(queued, dispatcher.Offered);
-        Assert.True(dispatched >= 1 && failed >= 1);
+        Assert.True(dispatched >= 1);
         await using var db = api.DbA();
         var jobs = await db.Jobs.AsNoTracking().Where(j => j.Id == queued || j.Id == lost).ToDictionaryAsync(j => j.Id);
         Assert.Equal(JobStatuses.Running, jobs[queued].Status);
@@ -202,6 +202,37 @@ public sealed class ExploreWorkerApiTests(ApiFixture api)
         Assert.Equal(ExploreDispatchSweeper.WorkerLostError, jobs[lost].Error);
         Assert.Contains(api.Fakes.Notices, n => n.JobId == lost && n.Status == "failed");
         Assert.False(await store.MarkDispatchedAsync(queued, DateTimeOffset.UtcNow, default)); // no longer queued
+    }
+
+    [Fact]
+    public async Task Sweep_fails_explorer_jobs_nobody_took_within_the_expiry_and_leaves_other_kinds_and_young_jobs()
+    {
+        var expired = await NewJobAsync(JobStatuses.Queued, JobStatuses.KindExplore, DateTimeOffset.UtcNow.AddHours(-2));
+        var young = await NewJobAsync(JobStatuses.Queued, JobStatuses.KindPlaybookReplay, DateTimeOffset.UtcNow.AddMinutes(-5));
+        var testJob = await NewJobAsync(JobStatuses.Queued, JobStatuses.KindTestLogin, DateTimeOffset.UtcNow.AddHours(-2));
+        var store = api.Factory.Services.GetRequiredService<JobDispatchStore>();
+        var stub = new PendingExploreDispatcher(NullLogger<PendingExploreDispatcher>.Instance);
+        var sweeper = new ExploreDispatchSweeper(store, stub, api.Factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            TimeProvider.System, NullLogger<ExploreDispatchSweeper>.Instance);
+
+        var (dispatched, _) = await sweeper.RunOnceAsync(default);
+
+        Assert.Equal(0, dispatched); // the local stub never offers jobs again
+        Assert.DoesNotContain(await store.QueuedAsync(DateTimeOffset.UtcNow, 100, default), j => j.Id == testJob);
+        await using var db = api.DbA();
+        var jobs = await db.Jobs.AsNoTracking().Where(j => j.Id == expired || j.Id == young || j.Id == testJob)
+            .ToDictionaryAsync(j => j.Id);
+        Assert.Equal(JobStatuses.Failed, jobs[expired].Status);
+        Assert.Equal(ExploreDispatchSweeper.NoWorkerError, jobs[expired].Error);
+        Assert.Contains(api.Fakes.Notices, n => n.JobId == expired && n.Status == "failed");
+        Assert.Equal(JobStatuses.Queued, jobs[young].Status);
+        Assert.NotEqual(ExploreDispatchSweeper.NoWorkerError, jobs[testJob].Error);
+
+        foreach (var id in new[] { young, testJob }) // leave no active job behind for other tests
+        {
+            await db.Jobs.Where(j => j.Id == id && JobStatuses.Active.Contains(j.Status))
+                .ExecuteUpdateAsync(u => u.SetProperty(j => j.Status, JobStatuses.Cancelled));
+        }
     }
 
     /// <summary>Stands in for the Orchestrator: every job is taken, and marked running as the real dispatcher does.</summary>

@@ -41,9 +41,13 @@ store, and the explorer prompts must wrap screen text in `<untrusted_screen>` (h
    deferred item) and it is testable without RabbitMQ.
 6. **Progress.** The crawler's sink keeps the newest snapshot; a reporter loop posts it every 5 s when it changed and at
    least every 30 s anyway (keepalive). The recorder clamps values and adds `percent` = visited / min(max_pages, visited
-   + queued), at most 99 while running and 100 on success. `ExploreDispatchSweeper` (every 30 s, only with the
+   + queued), at most 99 while running and 100 on success. `ExploreDispatchSweeper` (every 30 s; with the
    Orchestrator dispatcher) offers queued jobs older than 30 s again and fails `running` jobs silent for 10 minutes with
-   `EXPLORE_WORKER_LOST` (a crashed worker). Worker failures are reported with a code and the exception type only
+   `EXPLORE_WORKER_LOST` (a crashed worker). In both modes (also with the local stub dispatcher, which is never asked
+   again) the sweep fails `explore` / `playbook_replay` jobs still `queued` after 60 minutes with `EXPLORE_NO_WORKER`:
+   before, such a job stayed queued forever and the one-active-job-per-app index answered 409 to every later explore
+   (database review of main f992fa8). The sweep lists only these two kinds; test jobs (ADR 0041) keep their own
+   dispatch and 5-minute timeout. Worker failures are reported with a code and the exception type only
    (`CONTEXT_FAILED`, `INVALID_ASSIGNMENT`, `CREDENTIAL_MISSING`, `EXPLORE_FAILED`, `DRAFT_REJECTED`), never page text.
 7. **Screenshots** go through the worker's existing object-store path (`ObjectStore.put_bytes`, MinIO or the file store,
    bucket `sessions`) under `tenants/<tenant_id>/explore/<job_id>/screens/<hash>.jpg`; that key is the page's
