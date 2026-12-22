@@ -323,6 +323,7 @@ public sealed class ConfigChangeCollectorTests
     {
         Assert.True(ConfigChangeCollector.RawEquals(JsonDocument.Parse("{\"a\":1}"), JsonDocument.Parse("{\"a\":1}")));
         Assert.False(ConfigChangeCollector.RawEquals(JsonDocument.Parse("{\"a\":1}"), JsonDocument.Parse("{\"a\":2}")));
+        Assert.True(ConfigChangeCollector.RawEquals(JsonDocument.Parse("{\"a\": 1, \"b\": [2]}"), JsonDocument.Parse("{\"b\":[2],\"a\":1}")));
         Assert.True(ConfigChangeCollector.RawEquals(X, X2));
         Assert.False(ConfigChangeCollector.RawEquals(X, Y));
         Assert.True(ConfigChangeCollector.RawEquals(3, 3));

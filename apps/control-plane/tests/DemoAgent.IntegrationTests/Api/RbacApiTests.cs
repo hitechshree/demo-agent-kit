@@ -67,12 +67,20 @@ public sealed partial class RbacApiTests(ApiFixture api)
         "POST /v1/ops/tenants/{id}/suspend", "POST /v1/ops/tenants/{id}/reactivate",
     };
 
+    private static readonly HashSet<string> FormRoutes =
+        new(["POST /v1/decks", "POST /v1/knowledge/upload", "POST /v1/links/bulk"], StringComparer.Ordinal);
+
     private static HttpRequestMessage Request(string route)
     {
         var parts = route.Split(' ', 2);
         var path = IdPattern().Replace(parts[1], _ => Guid.CreateVersion7().ToString());
         var request = new HttpRequestMessage(new HttpMethod(parts[0]), path);
-        if (parts[0] is "POST" or "PUT")
+        if (FormRoutes.Contains(route))
+        {
+            // File uploads accept only multipart forms; an empty form reaches authorization and then fails validation.
+            request.Content = new MultipartFormDataContent { { new StringContent(""), "unused" } };
+        }
+        else if (parts[0] is "POST" or "PUT")
         {
             request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
         }

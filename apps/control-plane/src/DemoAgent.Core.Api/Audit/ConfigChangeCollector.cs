@@ -110,7 +110,8 @@ internal static class ConfigChangeCollector
     {
         (null, null) => true,
         (null, _) or (_, null) => false,
-        (JsonDocument x, JsonDocument y) => x.RootElement.GetRawText() == y.RootElement.GetRawText(),
+        // jsonb does not keep key order or spacing: compare JSON by content.
+        (JsonDocument x, JsonDocument y) => JsonElement.DeepEquals(x.RootElement, y.RootElement),
         (string x, string y) => string.Equals(x, y, StringComparison.Ordinal),
         (IEnumerable x, IEnumerable y) => x.Cast<object?>().SequenceEqual(y.Cast<object?>()),
         _ => a.Equals(b),
