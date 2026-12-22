@@ -67,21 +67,78 @@ public sealed class MigrationTests(PostgresFixture db) : IClassFixture<PostgresF
     }
 
     [Fact]
-    public async Task Ingest_sweeper_migration_goes_down_and_up()
+    public async Task Ingest_sweeper_migration_runs_last_and_goes_down_and_up()
     {
+        // ADR 0047: 0012_ingest_sweeper adds knowledge.sources.ingesting_since/ingest_retries and a partial index.
         const string ColumnsSql = """
             SELECT count(*) FROM information_schema.columns WHERE table_schema = 'knowledge' AND table_name = 'sources'
               AND column_name IN ('ingesting_since', 'ingest_retries')
             """;
         const string IndexSql = "SELECT count(*) FROM pg_indexes WHERE indexname = 'sources_ingesting_since'";
         await using var migrator = db.CreateDb(Roles.Migrator, tenant: null);
+        var all = migrator.Database.GetMigrations().ToList();
+        Assert.EndsWith("_IngestSweeper", all[^1], StringComparison.Ordinal);
+        Assert.EndsWith("_TenantAdmin", all[^2], StringComparison.Ordinal);
+
         var target = migrator.GetService<IMigrator>();
         await target.MigrateAsync();
         Assert.Equal((2L, 1L), (await db.ScalarAsync<long>(ColumnsSql), await db.ScalarAsync<long>(IndexSql)));
-        await target.MigrateAsync("20261216100000_ExploreJobs");
+        await target.MigrateAsync(all[^2]);
         Assert.Equal((0L, 0L), (await db.ScalarAsync<long>(ColumnsSql), await db.ScalarAsync<long>(IndexSql)));
         await target.MigrateAsync();
         Assert.Equal((2L, 1L), (await db.ScalarAsync<long>(ColumnsSql), await db.ScalarAsync<long>(IndexSql)));
+    }
+
+    [Fact]
+    public async Task Usage_migration_goes_down_and_up()
+    {
+        // ADR 0027: 0010_usage adds sessions.metered_at, makes the tenant allowance nullable (NULL = plan value) and lets
+        // the app role update only hard_stop_at_allowance.
+        const string StateSql = """
+            SELECT (SELECT count(*) FROM information_schema.columns
+                      WHERE table_schema = 'core' AND table_name = 'sessions' AND column_name = 'metered_at')
+                || '|' || (SELECT is_nullable FROM information_schema.columns
+                      WHERE table_schema = 'core' AND table_name = 'tenants' AND column_name = 'monthly_minutes_allowance')
+                || '|' || has_column_privilege('demoagent_app', 'core.tenants', 'hard_stop_at_allowance', 'UPDATE')
+            """;
+        await using var migrator = db.CreateDb(Roles.Migrator, tenant: null);
+        var target = migrator.GetService<IMigrator>();
+        await target.MigrateAsync();
+        Assert.Equal("1|YES|true", await db.ScalarAsync<string>(StateSql));
+        await target.MigrateAsync("20261216235900_Integrations");
+        Assert.Equal("0|NO|false", await db.ScalarAsync<string>(StateSql));
+        await target.MigrateAsync();
+        Assert.Equal("1|YES|true", await db.ScalarAsync<string>(StateSql));
+    }
+
+    [Fact]
+    public async Task Tenant_admin_migration_goes_down_and_up()
+    {
+        // ADR 0041: 0011_tenant_admin adds tenants.status, users.status/invited_at/removed_at and the test job kinds.
+        const string StateSql = """
+            SELECT (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'core'
+                      AND ((table_name = 'tenants' AND column_name IN ('status','suspended_at'))
+                        OR (table_name = 'users' AND column_name IN ('status','invited_at','removed_at'))))
+                || '|' || (SELECT count(*) FROM pg_indexes WHERE schemaname = 'core' AND indexname = 'users_tenant_sso_subject')
+                || '|' || (SELECT count(*) FROM pg_constraint
+                      WHERE conname = 'jobs_kind_check' AND pg_get_constraintdef(oid) LIKE '%test_login%')
+            """;
+        await using var migrator = db.CreateDb(Roles.Migrator, tenant: null);
+        var all = migrator.Database.GetMigrations().ToList();
+        var index = all.FindIndex(m => m.EndsWith("_TenantAdmin", StringComparison.Ordinal));
+        Assert.True(index > 0);
+        var previous = all[index - 1];
+        Assert.EndsWith("_Usage", previous, StringComparison.Ordinal);
+
+        var target = migrator.GetService<IMigrator>();
+        await target.MigrateAsync();
+        Assert.Equal("5|1|1", await db.ScalarAsync<string>(StateSql));
+        await target.MigrateAsync(previous);
+        Assert.Equal("0|0|0", await db.ScalarAsync<string>(StateSql));
+        Assert.True(await db.ScalarAsync<bool>(
+            "SELECT relforcerowsecurity FROM pg_class WHERE oid = 'core.jobs'::regclass"));
+        await target.MigrateAsync();
+        Assert.Equal("5|1|1", await db.ScalarAsync<string>(StateSql));
     }
 
     [Fact]

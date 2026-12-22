@@ -3,7 +3,7 @@ using DemoAgent.Ingestion.Data;
 namespace DemoAgent.Ingestion.Sweeping;
 
 /// <summary>
-/// One sweep for sources stuck in <c>ingesting</c> (B-006, ADR 0040): find them across tenants (ops role, ids only),
+/// One sweep for sources stuck in <c>ingesting</c> (B-006, ADR 0047): find them across tenants (ops role, ids only),
 /// then per source, under RLS with the row's tenant, reset it to <c>pending</c> and re-enqueue it, or mark it
 /// <c>error</c> once its retries are used up. A failed re-enqueue puts the source back so the next sweep retries it
 /// without counting a retry. One bad source never stops the sweep.

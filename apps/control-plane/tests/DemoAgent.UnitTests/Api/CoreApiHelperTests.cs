@@ -198,8 +198,8 @@ public sealed class CoreApiHelperTests
         Assert.Equal(ErrorCodes.NoCapacity, ex.Code);
         Assert.Contains("1.8", ex.Detail, StringComparison.Ordinal);
         await Assert.ThrowsAsync<ApiException>(() => services.EndAsync(Guid.NewGuid(), Guid.NewGuid(), "x", default));
-        await Assert.ThrowsAsync<ApiException>(() => services.TestLoginAsync(null!, default));
-        await Assert.ThrowsAsync<ApiException>(() => services.TestPlaybookAsync(null!, default));
+        Assert.False(services.Available);
+        Assert.False(await services.DispatchAsync(null!, default));
         await Assert.ThrowsAsync<ApiException>(() => services.PreviewVoiceAsync(null!, "t", "en", default));
     }
 }

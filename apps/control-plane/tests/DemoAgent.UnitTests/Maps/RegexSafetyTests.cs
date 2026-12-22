@@ -5,7 +5,7 @@ using DemoAgent.Core.Api.Maps;
 
 namespace DemoAgent.UnitTests.Maps;
 
-/// <summary>B-007 / ADR 0040: forbidden-rule patterns are refused at import and on the rule endpoints.</summary>
+/// <summary>B-007 / ADR 0047: forbidden-rule patterns are refused at import and on the rule endpoints.</summary>
 public sealed class RegexSafetyTests
 {
     [Theory]

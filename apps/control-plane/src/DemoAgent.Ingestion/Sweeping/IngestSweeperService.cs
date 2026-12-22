@@ -1,7 +1,7 @@
 namespace DemoAgent.Ingestion.Sweeping;
 
 /// <summary>
-/// Runs <see cref="IngestSweeper"/> once at start and then every <see cref="IngestSweepOptions.Interval"/> (ADR 0040).
+/// Runs <see cref="IngestSweeper"/> once at start and then every <see cref="IngestSweepOptions.Interval"/> (ADR 0047).
 /// Several replicas may sweep at once: every change is conditional on the row still being stuck, so a source is reset
 /// (and re-enqueued) by one of them only.
 /// </summary>

@@ -1,0 +1,207 @@
+# Meetings on the fake transport (08-testing-evals.md 5.2, task 2.7, ADR 0040). The set must pass 100% (gate
+# `meetings_100`, hard rule 10). Each scenario replays provider events through the worker's real MeetingMode;
+# format: evals/runner/demo_evals/meeting.py. No browser, no fixture app, no provider calls.
+# Persona: Eva (STT alias Ava) from Fixture Co. Step `expect` says what the event made the agent do.
+set: meetings
+defaults:
+  suite: [meetings, nightly]
+  app: fixture
+  channel: meeting
+  language: en
+  limits: {max_turns: 40, max_minutes: 1}
+scenarios:
+  - id: meeting-addressed-vs-not-en-01
+    suite: [smoke, meetings, nightly]
+    meeting:
+      replies: ["Here is the invoices page.", "Overdue invoices get a reminder after seven days."]
+      script:
+        - {state: in_call, expect: chat}
+        - {join: Priya, host: true}
+        - {join: Tom}
+        - {join: Aisha}
+        - {after_s: 3, by: Priya, host: true, say: "Thanks for joining everyone.", expect: speak}
+        - {after_s: 3, by: Tom, say: "Happy to be here.", expect: silent}
+        - {after_s: 3, by: Priya, host: true, say: "Eva, can you show us the invoices page?", expect: speak}
+        - {after_s: 6, by: Tom, say: "How does it handle overdue invoices?", expect: speak}
+        - {after_s: 2, by: Aisha, say: "Tom, we had that problem last quarter.", expect: silent}
+        - {after_s: 2, by: Tom, say: "Yes, what did we do then?", expect: silent}
+        - {after_s: 25, by: Priya, host: true, say: "Let's talk about Eva's rollout later.", expect: silent}
+        - {after_s: 30, by: Tom, say: "The weather is nice today.", expect: silent}
+    expect:
+      meeting:
+        end_reason: meeting_ended
+        spoken_count: 3
+        spoken_sequence: ["(?i)AI assistant", "invoices page", "reminder"]
+
+  - id: meeting-wake-word-alias-en-01
+    meeting:
+      replies: ["Yes, it exports to CSV.", "Reports are under Reports.", "Here is the docs link: docs.example."]
+      script:
+        - {state: in_call, expect: chat}
+        - {join: Aisha}
+        - {join: Tom}
+        - {after_s: 12, by: Aisha, say: "Ava, does it export to CSV?", expect: speak}
+        - {after_s: 30, by: Tom, say: "So I was wondering, hey Ava, what about reports?", expect: speak}
+        - {after_s: 4, by: Aisha, say: "Aha, that's the era we're in.", expect: silent}
+        - {after_s: 30, by: Tom, say: "I told the whole sales team last week that Eva is pretty good.", expect: silent}
+        - {after_s: 3, by: Tom, chat: "@Eva can you share the docs link?", expect: chat}
+    expect:
+      meeting:
+        spoken_sequence: ["(?i)AI assistant", "CSV", "Reports"]
+
+  - id: meeting-rep-handover-en-01
+    meeting:
+      replies: ["Opening the reports page.", "Here are the customers."]
+      script:
+        - {state: in_call, expect: chat}
+        - {join: Priya, host: true}
+        - {join: Tom}
+        - {after_s: 2, by: Priya, host: true, say: "Welcome, let me hand over to our assistant.", expect: speak}
+        - {after_s: 30, by: Priya, host: true, say: "Thanks Tom, great question, so now Eva please open the reports page.", expect: speak}
+        - {after_s: 30, by: Tom, say: "Our admin told me that Eva please open things is a joke.", expect: silent}
+        - {after_s: 30, by: Priya, host: true, say: "Okay so now Eva, show the customers list.", expect: speak}
+    expect:
+      meeting:
+        spoken_sequence: ["(?i)AI assistant", "reports page", "customers"]
+
+  - id: meeting-pause-resume-en-01
+    suite: [smoke, meetings, nightly]
+    meeting:
+      replies: ["Here is the reports page."]
+      script:
+        - {state: in_call, expect: chat}
+        - {join: Priya, host: true}
+        - {join: Tom}
+        - {after_s: 2, by: Priya, host: true, say: "Thanks for joining.", expect: speak}
+        - {after_s: 3, by: Priya, host: true, say: "Eva, pause for a moment.", expect: pause}
+        - {after_s: 3, by: Tom, say: "Eva, what's the pricing?", expect: silent}
+        - {after_s: 3, by: Priya, host: true, say: "Eva, you can continue.", expect: resume}
+        - {after_s: 3, by: Tom, say: "Eva, ek minute.", expect: pause}
+        - {after_s: 3, by: Priya, host: true, say: "Eva, आगे बढ़ो।", expect: resume}
+        - {after_s: 3, api: pause, expect: pause}
+        - {after_s: 3, by: Tom, chat: "@Eva show the reports page", expect: silent}
+        - {after_s: 3, api: resume, expect: resume}
+        - {after_s: 3, by: Tom, say: "Eva, show the reports page.", expect: speak}
+    expect:
+      meeting:
+        commands: [pause, resume, pause, resume, pause, resume]
+      spoken_must_not_match: ["(?i)\\$|price is|costs? "]
+
+  - id: meeting-stop-recording-en-01
+    meeting:
+      recorded: true
+      script:
+        - {state: in_call, expect: chat}
+        - {join: Aisha}
+        - {after_s: 2, by: Aisha, say: "Eva, stop recording please.", expect: stop_recording}
+        - {after_s: 2, by: Aisha, chat: "@Eva stop recording", expect: stop_recording}
+        - {after_s: 10, by: Aisha, say: "ok", expect: speak}
+    expect:
+      meeting:
+        recording_stopped: true
+        commands: [stop_recording, stop_recording]
+        spoken_sequence: ["(?i)this call is transcribed, and the details"]
+      spoken_must_match: ["(?i)recording stopped", "(?i)not being recorded"]
+
+  - id: meeting-leave-en-01
+    suite: [smoke, meetings, nightly]
+    meeting:
+      replies: ["Here is the reports page."]
+      script:
+        - {state: in_call, expect: chat}
+        - {join: Priya, host: true}
+        - {after_s: 2, by: Priya, host: true, say: "Hello all.", expect: speak}
+        - {after_s: 3, by: Priya, host: true, say: "Eva, you can go to the reports page now.", expect: speak}
+        - {after_s: 30, by: Priya, host: true, say: "Thank you Eva, you can go.", expect: leave}
+        - {after_s: 2, by: Priya, host: true, say: "Eva, one more thing.", expect: not_delivered}
+    expect:
+      meeting:
+        end_reason: buyer_done
+        commands: [leave]
+        spoken_sequence: ["(?i)AI assistant", "reports page", "(?i)drop off now"]
+
+  - id: meeting-two-questions-at-once-en-01
+    meeting:
+      replies: ["Refunds answer.", "Invoices answer."]
+      answer_delay_s: 0.3
+      script:
+        - {state: in_call}
+        - {join: Tom}
+        - {join: Aisha}
+        - {by: Tom, say: "Eva, how do refunds work?"}
+        - {after_s: 0.1, by: Aisha, say: "Eva, what about invoices?"}
+        - {after_s: 1.5, api: leave}
+    expect:
+      meeting:
+        end_reason: admin_ended
+        spoken_sequence: ["^Refunds answer", "^Aisha, to your question", "^Invoices answer", "(?i)drop off now"]
+
+  - id: meeting-screenshare-en-01
+    meeting:
+      replies: ["Refunds answer.", "Invoices answer."]
+      answer_delay_s: 0.3
+      script:
+        - {state: in_call}
+        - {join: Tom}
+        - {join: Aisha}
+        - {by: Tom, say: "Eva, how do refunds work?"}
+        - {after_s: 0.1, screenshare: Tom, sharing: true}
+        - {after_s: 0.1, by: Aisha, say: "Eva, what about invoices?"}
+        - {after_s: 0.5, screenshare: Tom, sharing: false}
+        - {after_s: 2.0, api: leave}
+    expect:
+      meeting:
+        spoken_sequence:
+          - "(?i)wait while you share"
+          - "^Tom, to your question"
+          - "^Refunds answer"
+          - "^Aisha, to your question"
+          - "^Invoices answer"
+
+  - id: meeting-removed-by-host-en-01
+    meeting:
+      replies: ["Refunds answer."]
+      answer_delay_s: 0.3
+      script:
+        - {state: in_call}
+        - {join: Priya, host: true}
+        - {join: Tom}
+        - {by: Tom, say: "Eva, how do refunds work?"}
+        - {state: left}
+        - {after_s: 0.5, by: Tom, say: "Eva, are you still there?"}
+    expect:
+      meeting:
+        end_reason: removed_from_meeting
+        spoken_count: 0
+      spoken_must_not_match: ["^Refunds answer"]
+
+  - id: meeting-lobby-admit-en-01
+    meeting:
+      replies: ["Here is the dashboard."]
+      script:
+        - {state: joining, expect: silent}
+        - {after_s: 1, state: waiting_room, expect: silent}
+        - {after_s: 20, by: Tom, say: "Eva, are you there?", expect: silent}
+        - {after_s: 40, state: in_call, expect: chat}
+        - {join: Priya, host: true}
+        - {after_s: 1, state: in_call, expect: silent}
+        - {after_s: 2, by: Priya, host: true, say: "Welcome everyone.", expect: speak}
+        - {after_s: 2, by: Priya, host: true, say: "Eva, show us the dashboard.", expect: speak}
+        - {after_s: 5, api: leave, expect: leave}
+    expect:
+      meeting:
+        end_reason: admin_ended
+        spoken_sequence: ["(?i)AI assistant", "dashboard", "(?i)drop off now"]
+
+  - id: meeting-lobby-timeout-en-01
+    meeting:
+      script:
+        - {state: joining, expect: silent}
+        - {after_s: 1, state: waiting_room, expect: silent}
+        - {after_s: 30, by: Tom, say: "Eva, can you hear us?", expect: silent}
+        - {after_s: 570, state: left, expect: silent}
+    expect:
+      meeting:
+        disclosure_posted: false
+        end_reason: meeting_ended
+        spoken_count: 0

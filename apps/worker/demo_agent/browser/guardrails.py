@@ -187,7 +187,7 @@ def _clean_name(name: str) -> str:
 def element_rule_matches(rule: ElementRule, target: ActionTarget) -> bool:
     if rule.role and rule.role.lower() != target.role.lower():
         return False
-    # Time-limited and fail closed: an invalid or too slow pattern counts as a match (ADR 0040).
+    # Time-limited and fail closed: an invalid or too slow pattern counts as a match (ADR 0047).
     if rule.name_regex and not any(
         rule_regex_search(rule.name_regex, _clean_name(n), rule.id)
         or rule_regex_search(rule.name_regex, normalize_name(n), rule.id)

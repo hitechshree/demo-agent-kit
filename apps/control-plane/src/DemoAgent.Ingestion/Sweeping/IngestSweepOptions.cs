@@ -3,7 +3,7 @@ using System.Globalization;
 namespace DemoAgent.Ingestion.Sweeping;
 
 /// <summary>
-/// Settings of the stuck-ingestion sweeper (ADR 0040): INGEST_STUCK_TIMEOUT_MINUTES (default 30) and
+/// Settings of the stuck-ingestion sweeper (ADR 0047): INGEST_STUCK_TIMEOUT_MINUTES (default 30) and
 /// INGEST_STUCK_MAX_RETRIES (default 3). The timeout must exceed the job cap (<see cref="Jobs.IngestionLimits.JobTimeout"/>)
 /// so a run that is merely slow is never swept while it is still working.
 /// </summary>

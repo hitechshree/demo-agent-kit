@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DemoAgent.UnitTests.Ingestion;
 
-/// <summary>B-006 / ADR 0040: the stuck-ingestion sweep, with fakes for the finder, store and queue.</summary>
+/// <summary>B-006 / ADR 0047: the stuck-ingestion sweep, with fakes for the finder, store and queue.</summary>
 public sealed class IngestSweeperTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 16, 12, 0, 0, TimeSpan.Zero);

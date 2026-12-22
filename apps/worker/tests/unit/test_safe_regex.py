@@ -1,4 +1,4 @@
-"""B-007 / ADR 0040: forbidden-rule name_regex runs with a time limit and fails closed."""
+"""B-007 / ADR 0047: forbidden-rule name_regex runs with a time limit and fails closed."""
 
 from __future__ import annotations
 

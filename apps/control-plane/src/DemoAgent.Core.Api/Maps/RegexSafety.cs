@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace DemoAgent.Core.Api.Maps;
 
 /// <summary>
-/// Import-time checks for forbidden-rule <c>name_regex</c> patterns (B-007, ADR 0040). The worker evaluates them with a
+/// Import-time checks for forbidden-rule <c>name_regex</c> patterns (B-007, ADR 0047). The worker evaluates them with a
 /// time limit anyway; this refuses the shapes known to backtrack catastrophically before they reach a session: patterns
 /// over <see cref="MaxLength"/> characters, backreferences, a repeated group that itself contains a repetition or an
 /// alternation (<c>(a+)+</c>, <c>(a|aa)*</c>, <c>(\w+\s?){2,}</c>), and patterns .NET cannot compile.

@@ -157,7 +157,8 @@ class LocalRecognizeStream(stt.RecognizeStream):
         self._stable_s = 0.0
 
     async def _run(self) -> None:
-        session = await asyncio.to_thread(self._engine.open_stream, self._owner.language)
+        language = self._owner.language
+        session = await asyncio.to_thread(self._engine.open_stream, language)
         pending = bytearray()
         async for item in self._input_ch:
             if isinstance(item, stt.RecognizeStream._FlushSentinel):
@@ -165,6 +166,12 @@ class LocalRecognizeStream(stt.RecognizeStream):
                 pending.clear()
                 await self._finish(session)
                 continue
+            if not self._text and self._owner.language != language:
+                # Mid-session language switch: a per-language engine (Vosk) gets the new model at the
+                # next utterance boundary, never in the middle of one.
+                language = self._owner.language
+                session = await asyncio.to_thread(self._engine.open_stream, language)
+                log.info("stt.language_switched", engine=self._engine.name, language=language)
             pending += to_pcm16_16k(item)
             if len(pending) >= FEED_BYTES:
                 await self._feed(session, bytes(pending))

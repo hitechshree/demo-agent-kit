@@ -220,14 +220,14 @@ and `POST /v1/knowledge/upload`; the tenant is the admin's JWT tenant (ADR 0017)
 | `tool.call` | agent | tool, args (redacted), model |
 | `tool.result` | system | tool, ok, error_code, page_changed, new_url |
 | `guardrail.blocked` | system | rule_id, kind, target |
-| `guardrail.config_invalid` | system | rule_id, kind, problem (a forbidden rule the worker cannot parse; the session does not start, ADR 0040) |
+| `guardrail.config_invalid` | system | rule_id, kind, problem (a forbidden rule the worker cannot parse; the session does not start, ADR 0047) |
 | `playbook.started` / `playbook.step` / `playbook.finished` | system | playbook_id, step_index, ok |
 | `knowledge.retrieved` | system | query, chunk_ids |
 | `qualification.recorded` | agent | field, value, confidence |
 | `speech.filtered` | system | reason, original_hash |
 | `open_question` | agent | text |
 | `language.switched` | system | from, to |
-| `meeting.addressed_check` | system | addressed, confidence, speaker |
+| `meeting.addressed_check` | system | addressed, confidence, speaker, rule (wake, handover, follow_up, chat, none) |
 | `meeting.command` | participant / api | command |
 | `lead.captured` | agent | name?, email_masked, goal |
 | `booking.offered` / `booking.made` | agent | slot?, link? |

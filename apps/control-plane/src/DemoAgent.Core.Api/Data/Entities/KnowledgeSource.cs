@@ -17,7 +17,7 @@ public sealed class KnowledgeSource
     public string? LastError { get; init; }
     public int ChunkCount { get; init; }
 
-    /// <summary>When the current ingestion run claimed the source; null unless <c>ingesting</c> (ADR 0040).</summary>
+    /// <summary>When the current ingestion run claimed the source; null unless <c>ingesting</c> (ADR 0047).</summary>
     public DateTimeOffset? IngestingSince { get; init; }
 
     /// <summary>Times the sweeper reset this source after a stuck run, since the last success or manual ingest.</summary>

@@ -1,4 +1,4 @@
-"""Forbidden-rule `name_regex` evaluation with a time limit (B-007, ADR 0040).
+"""Forbidden-rule `name_regex` evaluation with a time limit (B-007, ADR 0047).
 
 Patterns come from tenants' product maps, so they are untrusted. Core.Api refuses known catastrophic shapes
 at import; here every search runs on the `regex` engine with `timeout=`, and anything that is not a clean

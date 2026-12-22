@@ -1,7 +1,7 @@
 namespace DemoAgent.Ingestion.Data;
 
 /// <summary>
-/// The only cross-tenant read of the Ingestion service (ops role, BYPASSRLS; ADR 0040): which sources are stuck in
+/// The only cross-tenant read of the Ingestion service (ops role, BYPASSRLS; ADR 0047): which sources are stuck in
 /// <c>ingesting</c>. It returns ids only; every change is made under RLS with the row's tenant.
 /// </summary>
 internal interface IStuckSourceFinder

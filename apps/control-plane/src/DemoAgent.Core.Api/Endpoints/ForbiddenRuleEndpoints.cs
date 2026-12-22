@@ -22,7 +22,7 @@ internal sealed class ForbiddenRuleRequestValidator : AbstractValidator<Forbidde
         RuleFor(r => r.Pattern).Must(Json.IsObject).WithMessage("pattern must be an object.");
         RuleFor(r => r.Pattern).Must(p => p.EnumerateObject().Any()).When(r => Json.IsObject(r.Pattern))
             .WithMessage("pattern must not be empty.");
-        // Same per-kind shape and name_regex checks as map import (ADR 0040): the worker must never get a rule it
+        // Same per-kind shape and name_regex checks as map import (ADR 0047): the worker must never get a rule it
         // cannot parse or a catastrophic pattern.
         RuleFor(r => r.Pattern).Custom((pattern, context) =>
         {

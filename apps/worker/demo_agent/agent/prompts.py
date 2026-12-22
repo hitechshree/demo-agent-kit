@@ -20,6 +20,7 @@ from typing import Any
 import structlog
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from demo_agent.i18n.lines import will_confirm_line
 from demo_agent.knowledge.map_client import ProductMap
 
 WILL_CONFIRM_EN = (
@@ -76,6 +77,7 @@ class PromptContext:
     visitor_name: str | None = None
     visitor_summary: str = "unknown visitor"
     reply_language_name: str = "English"
+    reply_language: str = "en"  # BCP-47; picks lines/<lang>.yaml (ADR 0039)
     minutes_used: int = 0
     max_minutes: int = 30
     qualification: dict[str, Any] = field(default_factory=dict)
@@ -133,7 +135,7 @@ def render_system(ctx: PromptContext) -> str:
         channel=ctx.channel,
         reply_language_name=ctx.reply_language_name,
         visitor={"name": ctx.visitor_name},
-        lines={"will_confirm": WILL_CONFIRM_EN},
+        lines={"will_confirm": will_confirm_line(ctx.reply_language)},
         features=m.features,
         playbooks=m.playbooks,
         sample_data_json=neutralize_untrusted(json.dumps(m.sample_data, ensure_ascii=False)),

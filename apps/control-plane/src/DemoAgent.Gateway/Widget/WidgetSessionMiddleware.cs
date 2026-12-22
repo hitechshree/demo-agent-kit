@@ -6,7 +6,7 @@ using Microsoft.Net.Http.Headers;
 namespace DemoAgent.Gateway.Widget;
 
 /// <summary>
-/// Widget calls to POST /v1/sessions (03-api.md section 1): answers the CORS preflight, requires a well-formed
+/// Widget calls to POST /v1/sessions (03-api.md section 1) and POST /v1/meetings/bots with a widget key (ADR 0034): answers the CORS preflight, requires a well-formed
 /// publishable key and the page's Origin, and lets the browser read the response only for that Origin. Which origins a
 /// key may be used from is checked by Core.Api against the tenant (ADR 0013): the Gateway holds no database
 /// credentials. The Origin header is a browser control; non-browser clients are held back by the rate limits.
@@ -19,7 +19,7 @@ public sealed partial class WidgetSessionMiddleware(RequestDelegate next)
     public async Task InvokeAsync(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
-        if (!GatewayPaths.IsSessions(http.Request.Path))
+        if (!GatewayPaths.IsWidgetEntry(http.Request.Path))
         {
             await next(http).ConfigureAwait(false);
             return;

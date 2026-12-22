@@ -27,6 +27,10 @@ public sealed class GatewayOptions
     [ConfigurationKeyName("WIDGET_RATE_LIMIT_PER_HOUR")]
     public int WidgetRateLimitPerHour { get; set; } = 10;
 
+    /// <summary>Widget "Join my meeting instead" requests per client address per day (ADR 0034).</summary>
+    [ConfigurationKeyName("WIDGET_MEETING_RATE_LIMIT_PER_DAY")]
+    public int WidgetMeetingRateLimitPerDay { get; set; } = 5;
+
     [ConfigurationKeyName("ADMIN_RATE_LIMIT_PER_MINUTE")]
     public int AdminRateLimitPerMinute { get; set; } = 600;
 

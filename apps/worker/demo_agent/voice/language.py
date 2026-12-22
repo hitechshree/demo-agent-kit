@@ -53,3 +53,22 @@ class LanguageTracker:
         return LanguageUpdate(
             LanguageState(state.current, candidate=lang, candidate_count=count), switched=False
         )
+
+
+# Script ranges of the supported languages: a cheap, deterministic language id for typed chat and for
+# transcripts without a language tag (04-worker.md section 10 "STT language tag or fast LID model").
+_DEVANAGARI = (0x0900, 0x097F)
+
+
+def detect_text_language(text: str) -> str | None:
+    """`hi` for mostly Devanagari letters, `en` for mostly Latin letters, None when there are no letters."""
+    devanagari = latin = 0
+    for ch in text:
+        code = ord(ch)
+        if _DEVANAGARI[0] <= code <= _DEVANAGARI[1]:
+            devanagari += 1
+        elif ch.isascii() and ch.isalpha():
+            latin += 1
+    if devanagari == 0 and latin == 0:
+        return None
+    return "hi" if devanagari >= latin else "en"

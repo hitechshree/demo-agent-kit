@@ -27,7 +27,7 @@ internal interface IKnowledgeStore
     Task FailAsync(Guid tenantId, Guid sourceId, string error, CancellationToken ct);
 
     /// <summary>
-    /// Sweeper (ADR 0040): if the source is still <c>ingesting</c> since before <paramref name="stuckBefore"/>, resets it
+    /// Sweeper (ADR 0047): if the source is still <c>ingesting</c> since before <paramref name="stuckBefore"/>, resets it
     /// to <c>pending</c> and counts a retry, or, once <paramref name="maxRetries"/> retries were used, marks it
     /// <c>error</c> with <paramref name="error"/>. Skipped when a run claimed it meanwhile or it is gone.
     /// </summary>

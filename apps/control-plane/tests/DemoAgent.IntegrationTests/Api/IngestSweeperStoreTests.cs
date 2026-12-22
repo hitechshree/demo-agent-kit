@@ -9,7 +9,7 @@ using DbRoles = DemoAgent.IntegrationTests.Database.Roles;
 namespace DemoAgent.IntegrationTests.Api;
 
 /// <summary>
-/// B-006 / ADR 0040 on PostgreSQL: the ops-role finder sees stuck sources of every tenant, the app-role store resets or
+/// B-006 / ADR 0047 on PostgreSQL: the ops-role finder sees stuck sources of every tenant, the app-role store resets or
 /// fails them only under the row's tenant (RLS), and a run that claimed the source meanwhile is never reset.
 /// </summary>
 [Collection(ApiTestGroup.Name)]

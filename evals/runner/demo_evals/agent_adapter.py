@@ -19,6 +19,7 @@ from demo_agent.browser.executor import ActionExecutor
 from demo_agent.browser.guardrails import Guardrails
 from demo_agent.browser.login import login
 from demo_agent.browser.runtime import BrowserRuntime
+from demo_agent.i18n.languages import language_names
 from demo_agent.knowledge.map_client import load_map
 from demo_agent.providers.llm import ChatMessage, LlmProvider, LlmResponse, ToolCall, ToolSpec, build_provider
 from demo_agent.providers.secrets import LoginCredential
@@ -33,9 +34,7 @@ from demo_evals.scenarios import AgentStep, Scenario
 from demo_evals.trace import ElementState, SessionTrace, StepTrace, TurnTrace
 
 EVAL_TOOLS = (*registry.BROWSER_TOOLS, "record_qualification", "search_knowledge")
-LANGUAGE_NAMES = {
-    "en": "English", "hi": "Hindi", "ta": "Tamil", "es": "Spanish", "de": "German", "ar": "Arabic",
-}  # fmt: skip
+LANGUAGE_NAMES = language_names()  # the 26 supported languages (ADR 0039)
 TENANT_NAME = "Fixture Co"
 FAKE_MODEL = "fake/scripted"
 MAX_MESSAGE_CHARS = 300  # ToolResult.message limit (contracts)
@@ -166,6 +165,7 @@ class AgentSession:
                 tenant_name=TENANT_NAME,
                 channel=self._scenario.channel,
                 reply_language_name=LANGUAGE_NAMES.get(language, language),
+                reply_language=language,
                 qualification=self.trace.qualification,
             ),
             fast_model=self._cfg.fast_model,

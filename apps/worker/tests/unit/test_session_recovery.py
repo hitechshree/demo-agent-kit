@@ -440,7 +440,7 @@ async def test_fetch_context_unreachable() -> None:
     ],
 )
 def test_context_refuses_rules_it_cannot_enforce(kind: str, pattern: dict[str, Any], problem: str) -> None:
-    """Fail closed (ADR 0040): one unparseable rule means no product map, never a map without that rule."""
+    """Fail closed (ADR 0047): one unparseable rule means no product map, never a map without that rule."""
     data = context_dict()
     rule_id = str(uuid4())
     data["map"]["forbidden_rules"].append({"id": rule_id, "kind": kind, "pattern": pattern})

@@ -8,17 +8,23 @@ public static class Roles
     public const string Admin = "admin";
     public const string Owner = "owner";
 
-    private static readonly string[] Ordered = [Viewer, Editor, Admin, Owner];
+    /// <summary>Every role, lowest first.</summary>
+    public static readonly IReadOnlyList<string> All = [Viewer, Editor, Admin, Owner];
 
     /// <summary>Roles that satisfy <paramref name="minimum"/>.</summary>
     public static string[] AtLeast(string minimum)
     {
-        var index = Array.IndexOf(Ordered, minimum);
+        var index = Rank(minimum);
         if (index < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(minimum), minimum, "Unknown role.");
         }
 
-        return Ordered[index..];
+        return [.. All.Skip(index)];
     }
+
+    /// <summary>0 (viewer) to 3 (owner); -1 for an unknown role.</summary>
+    public static int Rank(string? role) => role is null ? -1 : All.ToList().IndexOf(role);
+
+    public static bool IsKnown(string? role) => Rank(role) >= 0;
 }

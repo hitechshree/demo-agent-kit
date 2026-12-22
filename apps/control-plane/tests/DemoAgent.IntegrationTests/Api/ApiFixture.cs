@@ -79,7 +79,10 @@ public sealed class ApiFixture : IAsyncLifetime
                 services.AddSingleton<IWorkerAssigner>(Fakes);
                 services.AddSingleton<ISessionControl>(Fakes);
                 services.AddSingleton<IAgentJobs>(Fakes);
+                services.AddSingleton<ITestJobDispatcher>(Fakes);
+                services.AddSingleton<DemoAgent.Shared.Email.IEmailSender>(Fakes);
                 services.AddSingleton<IIngestionQueue>(Fakes);
+                services.AddSingleton<DemoAgent.Core.Api.Decks.IDeckRenderQueue>(Fakes);
             });
         });
 
@@ -135,10 +138,20 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>A client without credentials (widget and link calls).</summary>
     public HttpClient Anonymous() => Factory.CreateClient();
 
+    /// <summary>A client whose token carries <paramref name="extra"/> claims too (ops role, email).</summary>
+    public HttpClient ClientWith(string role, Guid tenant, string subject, params Claim[] extra)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            Token(role, tenant, subject, extra: extra));
+        return client;
+    }
+
     public static string Token(string role, Guid tenant, string? subject = null, string audience = Audience,
-        DateTime? expires = null, bool includeTenant = true)
+        DateTime? expires = null, bool includeTenant = true, IEnumerable<Claim>? extra = null)
     {
         var claims = new List<Claim> { new("sub", subject ?? DevSeeder.OwnerUserId.ToString()), new("role", role) };
+        claims.AddRange(extra ?? []);
         if (includeTenant)
         {
             claims.Add(new Claim("tenant_id", tenant.ToString()));

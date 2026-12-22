@@ -14,7 +14,7 @@ REQUIRED_COUNTS = {
     "grounding": 10,
     "guardrails": 10,
     "qualification": 5,
-    "languages": 5,
+    "languages": 5 + 26 * 10,
     "abuse": 5,
 }
 

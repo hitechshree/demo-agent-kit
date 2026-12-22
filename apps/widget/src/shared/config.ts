@@ -38,6 +38,8 @@ export interface WidgetConfig {
   readonly privacyUrl: string;
   /** URL of widget-app.js, next to widget.js. */
   readonly appUrl: string;
+  /** Offer "Join my meeting instead" (`data-meeting-join="true"`, widget channel only; ADR 0034). */
+  readonly meetingJoin: boolean;
 }
 
 export const DEFAULT_LABEL = 'See it live';
@@ -111,6 +113,7 @@ export function parseConfig(data: Readonly<Record<string, string | undefined>>, 
     apiBase: api,
     privacyUrl: safeUrl(data['privacyUrl']),
     appUrl: scriptOrigin ? new URL(APP_FILE, scriptSrc).href : '',
+    meetingJoin: data['meetingJoin'] === 'true',
   };
 }
 

@@ -16,6 +16,7 @@ from typing import Literal, cast
 
 from livekit.agents import AgentSession, vad
 
+from demo_agent.i18n.voices import PIPER, PersonaVoice, is_safe_voice_id
 from demo_agent.providers.llm import LlmProvider
 from demo_agent.voice.cascaded import DemoVoiceAgent, VoiceState, build_session, wire_session
 from demo_agent.voice.fillers import FillerCache
@@ -28,9 +29,9 @@ from demo_agent.voice.tts.base import LocalTTS, TtsEngine
 from demo_agent.voice.turn_taking import Channel, turn_taking_for
 
 PipelineKind = Literal["cascaded", "realtime"]
-STT_PROVIDERS = ("faster_whisper", "vosk", "fake")
+STT_PROVIDERS = ("faster_whisper", "vosk", "fake", "sarvam")  # sarvam: ADR 0036
 WHISPER_MODELS = ("base", "small")
-TTS_PROVIDERS = ("piper", "kokoro", "fake")
+TTS_PROVIDERS = ("piper", "kokoro", "fake", "sarvam")
 SUPPORTED_LANGUAGES = ("en", "hi")
 CHANNELS: tuple[Channel, ...] = ("widget", "link", "meeting")
 
@@ -51,6 +52,8 @@ class VoiceConfig:
     channel: Channel = "widget"
     preemptive: bool = True
     models_root: Path | None = None
+    # (language, Piper voice name) from the persona (i18n/voices.py); overrides PIPER_VOICES (ADR 0039).
+    tts_voices: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if self.pipeline not in ("cascaded", "realtime"):
@@ -131,6 +134,10 @@ def build_stt_engine(cfg: VoiceConfig) -> SttEngine:
 
             dirs = {lang: root / "vosk" / VOSK_MODELS[lang] for lang in cfg.languages}
             return VoskEngine(dirs, cfg.default_language)
+        if cfg.stt_provider == "sarvam":
+            from demo_agent.voice.sarvam_factory import sarvam_stt_engine
+
+            return sarvam_stt_engine()
         from demo_agent.voice.stt.fake import FakeSttEngine
 
         return FakeSttEngine(script=[])
@@ -149,18 +156,52 @@ def build_tts_engine(cfg: VoiceConfig) -> TtsEngine:
         if cfg.tts_provider == "piper":
             from demo_agent.voice.tts.piper import PiperEngine
 
-            return PiperEngine({lang: root / "piper" / PIPER_VOICES[lang] for lang in cfg.languages})
+            return PiperEngine({lang: root / "piper" / piper_voice_file(cfg, lang) for lang in cfg.languages})
         if cfg.tts_provider == "kokoro":
             from demo_agent.voice.tts.kokoro import KokoroEngine
 
             return KokoroEngine(
                 root / "kokoro" / "kokoro-v1.0.int8.onnx", root / "kokoro" / "voices-v1.0.bin"
             )
+        if cfg.tts_provider == "sarvam":
+            from demo_agent.voice.sarvam_factory import sarvam_tts_engine
+
+            return sarvam_tts_engine(root, cfg.languages)
         from demo_agent.voice.tts.fake import FakeTtsEngine
 
         return FakeTtsEngine()
 
-    return _cached(("tts", cfg.tts_provider, str(root), ",".join(cfg.languages)), make)
+    voices = ",".join(f"{lang}={voice}" for lang, voice in cfg.tts_voices)
+    return _cached(("tts", cfg.tts_provider, str(root), ",".join(cfg.languages), voices), make)
+
+
+def piper_voice_file(cfg: VoiceConfig, lang: str) -> str:
+    """The persona's voice for `lang` when set, else the default local voice."""
+    chosen = dict(cfg.tts_voices).get(lang)
+    if chosen is None:
+        return PIPER_VOICES[lang]
+    if not is_safe_voice_id(chosen):
+        raise VoiceConfigError(f"invalid voice id for {lang!r}")
+    return chosen if chosen.endswith(".onnx") else f"{chosen}.onnx"
+
+
+def with_persona_voices(cfg: VoiceConfig, voice: PersonaVoice, default_language: str = "en") -> VoiceConfig:
+    """The persona's per-language Piper voices (ADR 0039) for this session.
+
+    Only voices whose model file is installed are used, so a missing file falls back to the default voice
+    instead of failing the voice pipeline. Other TTS providers keep their configured default speaker.
+    """
+    if cfg.tts_provider != "piper" or voice.provider != PIPER:
+        return cfg
+    chosen: list[tuple[str, str]] = []
+    for lang in cfg.languages:
+        name = voice.voice_for(lang, default_language)
+        if name is None:
+            continue
+        file = name if name.endswith(".onnx") else f"{name}.onnx"
+        if file != PIPER_VOICES.get(lang) and (cfg.root / "piper" / file).is_file():
+            chosen.append((lang, name))
+    return replace(cfg, tts_voices=tuple(chosen))
 
 
 @dataclass(frozen=True)
@@ -210,4 +251,4 @@ async def assemble_session(
 
 def stt_language(cfg: VoiceConfig) -> str | None:
     """Whisper auto-detects (needed for language switching); Vosk has one model per language."""
-    return None if cfg.stt_provider == "faster_whisper" else cfg.default_language
+    return None if cfg.stt_provider in ("faster_whisper", "sarvam") else cfg.default_language

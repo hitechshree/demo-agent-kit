@@ -1,6 +1,6 @@
 namespace DemoAgent.Ingestion.Data;
 
-/// <summary>What the sweeper did with a source it found stuck in <c>ingesting</c> (ADR 0040).</summary>
+/// <summary>What the sweeper did with a source it found stuck in <c>ingesting</c> (ADR 0047).</summary>
 internal enum StuckOutcome
 {
     /// <summary>A run claimed it meanwhile, it finished, or it was deleted: nothing changed.</summary>

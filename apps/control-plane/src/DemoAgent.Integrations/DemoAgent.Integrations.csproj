@@ -4,6 +4,15 @@
     <ProjectReference Include="..\DemoAgent.Shared\DemoAgent.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Polly.Core" Version="8.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DemoAgent.UnitTests" />
+    <InternalsVisibleTo Include="DemoAgent.IntegrationTests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

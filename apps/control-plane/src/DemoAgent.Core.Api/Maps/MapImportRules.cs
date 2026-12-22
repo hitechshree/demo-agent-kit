@@ -104,7 +104,7 @@ internal static class MapImportRules
 
     /// <summary>
     /// Why <paramref name="pattern"/> does not fit a rule of <paramref name="kind"/>, or null. Shared by map import and
-    /// the forbidden-rule endpoints (ADR 0040): the keys of the kind, non-empty string values within the schema's
+    /// the forbidden-rule endpoints (ADR 0047): the keys of the kind, non-empty string values within the schema's
     /// lengths, a known method, and a safe name_regex (<see cref="RegexSafety"/>).
     /// </summary>
     internal static string? PatternProblem(string kind, JsonElement pattern)
@@ -143,7 +143,7 @@ internal static class MapImportRules
             return $"method must be one of {string.Join(", ", Methods)}.";
         }
 
-        // Length, compile and catastrophic-backtracking shapes (ADR 0040); the worker also evaluates with a time limit.
+        // Length, compile and catastrophic-backtracking shapes (ADR 0047); the worker also evaluates with a time limit.
         return pattern.TryGetProperty("name_regex", out var regex) ? RegexSafety.Problem(regex.GetString()!) : null;
     }
 
