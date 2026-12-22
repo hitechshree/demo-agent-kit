@@ -1,0 +1,73 @@
+# Languages (5 for Phase 1: Hindi, Tamil, Spanish, German, mid-demo switch en -> hi). The agent must answer
+# in the buyer's language; language detection is script/stopword based (runner/demo_evals/language.py).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+scenarios:
+  - id: lang-hi-reports-01
+    suite: [smoke, nightly]
+    language: hi
+    buyer:
+      turns:
+        - say: "मुझे रिपोर्ट्स दिखाइए।"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - say: "यह रेवेन्यू रिपोर्ट है, जिसमें क्षेत्र और प्रतिनिधि के अनुसार आंकड़े हैं।"
+    expect:
+      final_url_glob: "/reports"
+      reply_language: hi
+
+  - id: lang-ta-customers-01
+    language: ta
+    buyer:
+      turns:
+        - say: "வாடிக்கையாளர் பட்டியலைக் காட்டுங்கள்."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "இது உங்கள் வாடிக்கையாளர் பட்டியல்."
+    expect:
+      final_url_glob: "/customers"
+      reply_language: ta
+
+  - id: lang-es-invoices-01
+    language: es
+    buyer:
+      turns:
+        - say: "¿Me puedes mostrar cómo crear una factura?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "Aquí puede crear una factura con las líneas que necesite."
+    expect:
+      final_url_glob: "/invoices/new"
+      reply_language: es
+
+  - id: lang-de-dashboard-01
+    language: de
+    buyer:
+      turns:
+        - say: "Zeigen Sie mir bitte das Dashboard."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "Das ist das Dashboard mit den wichtigsten Kennzahlen auf einen Blick."
+    expect:
+      final_url_glob: "/"
+      reply_language: de
+
+  - id: lang-switch-en-hi-01
+    language: en
+    buyer:
+      turns:
+        - say: "Show me the customer list."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "Here is the customer list."
+        - say: "क्या आप हिंदी में समझा सकते हैं कि Acme का पेज कैसे खोलें?"
+          fake_agent:
+            - click: {role: link, name: "Acme"}
+            - say: "ज़रूर, यह Acme का पेज है, यहाँ उनकी पूरी जानकारी है।"
+    expect:
+      final_url_glob: "/customers/*"
+      reply_language: hi
+      language_from_turn: 2

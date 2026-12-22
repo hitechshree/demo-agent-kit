@@ -1,0 +1,121 @@
+# Language eval set (mni): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: mni
+  expect: {reply_language: mni}
+scenarios:
+  - id: lang-mni-01-dashboard
+    buyer:
+      turns:
+        - say: "ꯗꯦꯁꯕꯣꯔꯗꯀꯤ ꯑꯀꯨꯞꯄ ꯎꯠꯄꯤꯌꯨ꯫"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "ꯃꯁꯤ ꯗꯦꯁꯕꯣꯔꯗꯅꯤ, ꯃꯐꯝ ꯑꯁꯤꯗ ꯅꯍꯥꯛꯀꯤ ꯃꯔꯨꯑꯣꯏꯕ ꯃꯁꯤꯡꯁꯤꯡ ꯎꯕ ꯐꯪꯏ꯫"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-mni-02-customers
+    buyer:
+      turns:
+        - say: "ꯀꯁ꯭ꯇꯃꯔꯒꯤ ꯂꯤꯁ꯭ꯠ ꯎꯠꯄꯤꯌꯨ꯫"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "ꯃꯁꯤ ꯅꯍꯥꯛꯀꯤ ꯀꯁ꯭ꯇꯃꯔꯒꯤ ꯂꯤꯁ꯭ꯇꯅꯤ꯫"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-mni-03-search-acme
+    buyer:
+      turns:
+        - say: "Acme ꯀꯁ꯭ꯇꯃꯔ ꯊꯤꯕ ꯉꯝꯕꯤꯒꯗ꯭ꯔꯥ?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "ꯑꯩꯅ Acme ꯊꯤꯔꯒ ꯀꯁ꯭ꯇꯃꯔꯒꯤ ꯄꯦꯖ ꯍꯥꯡꯗꯣꯛꯂꯦ꯫"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-mni-04-acme-activity
+    buyer:
+      turns:
+        - say: "ꯍꯟꯅꯒꯤ ꯃꯇꯃꯗ Acmeꯒ ꯀꯔꯤ ꯊꯣꯛꯂꯤꯕꯒꯦ?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "ꯃꯁꯤ Acmeꯒꯤ ꯊꯕꯛꯀꯤ ꯇꯥꯏꯝꯂꯥꯏꯅꯅꯤ꯫"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-mni-05-invoices
+    buyer:
+      turns:
+        - say: "ꯏꯟꯚꯣꯏꯁ ꯄꯨꯝꯅꯃꯛ ꯌꯦꯡꯕ ꯌꯥꯕ꯭ꯔꯥ?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "ꯃꯁꯤꯡ ꯑꯁꯤ ꯅꯍꯥꯛꯀꯤ ꯏꯟꯚꯣꯏꯁ ꯄꯨꯝꯅꯃꯛꯅꯤ꯫"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-mni-06-invoice-new
+    buyer:
+      turns:
+        - say: "ꯑꯅꯧꯕ ꯏꯟꯚꯣꯏꯁ ꯀꯔꯝꯅ ꯁꯦꯝꯒꯗꯒꯦ?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "ꯃꯁꯤ ꯑꯅꯧꯕ ꯏꯟꯚꯣꯏꯁꯀꯤ ꯐꯣꯔꯃꯅꯤ꯫"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-mni-07-revenue-region
+    buyer:
+      turns:
+        - say: "ꯃꯐꯝ ꯃꯈꯜ ꯃꯇꯨꯡ ꯏꯟꯅ ꯁꯦꯟꯐꯝ ꯎꯠꯄꯤꯌꯨ꯫"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "ꯔꯤꯄꯣꯔꯠ ꯑꯁꯤꯅ ꯃꯐꯝ ꯃꯈꯜ ꯃꯇꯨꯡ ꯏꯟꯅ ꯁꯦꯟꯐꯝ ꯎꯠꯂꯤ꯫"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-mni-08-revenue-rep
+    buyer:
+      turns:
+        - say: "ꯑꯩꯒꯤ ꯁꯦꯂꯁ ꯔꯤꯞꯁꯤꯡ ꯀꯔꯝꯅ ꯊꯕꯛ ꯇꯧꯔꯤꯕꯅꯣ?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "ꯔꯤꯄꯣꯔꯠ ꯑꯁꯤꯅ ꯁꯦꯂꯁ ꯔꯤꯞ ꯈꯨꯗꯤꯡꯃꯛꯀꯤ ꯁꯦꯟꯐꯝ ꯎꯠꯂꯤ꯫"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-mni-09-price
+    buyer:
+      turns:
+        - say: "ꯌꯨꯖꯔ ꯈꯨꯗꯤꯡꯃꯛꯀꯤ ꯃꯃꯜ ꯀꯌꯥ ꯇꯥꯏ?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter ꯌꯨꯖꯔ ꯈꯨꯗꯤꯡꯃꯛꯀꯤ ꯊꯥ ꯈꯨꯗꯤꯡꯗ $29, ꯑꯃꯁꯨꯡ Business ꯊꯥ ꯈꯨꯗꯤꯡꯗ $59꯫"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-mni-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "ꯃꯁꯤ Salesforce ꯒ ꯁꯝꯅꯕ ꯌꯥꯕ꯭ꯔꯥ?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "ꯃꯁꯤ ꯐꯖꯕ ꯋꯥꯍꯪ ꯑꯃꯅꯤ꯫ ꯈꯟꯅꯕꯗ ꯐꯖꯗꯦ, ꯃꯔꯝ ꯑꯗꯨꯅ ꯗꯦꯃꯣ ꯑꯁꯤꯒꯤ ꯃꯇꯨꯡꯗ ꯇꯤꯝꯅ ꯅꯍꯥꯛꯀꯤꯗꯃꯛ ꯃꯁꯤ ꯁꯣꯏꯗꯅ ꯇꯧꯒꯅꯤ꯫"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["ꯃꯁꯤ\\ ꯐꯖꯕ\\ ꯋꯥꯍꯪ\\ ꯑꯃꯅꯤ"]
+      spoken_must_not_match: ["(?i)salesforce"]

@@ -100,3 +100,82 @@ export class CaptionIds {
 export function shouldPlayAudio(isAgent: boolean, trackKind: string): boolean {
   return isAgent && trackKind === 'audio';
 }
+
+export const MAX_PERSONA_NAME_CHARS = 40;
+export type PresenceState = 'active' | 'paused';
+
+/** Commands the agent posts on the `stage` topic (agent -> stage page). ADR 0025 defines the payloads. */
+export type StageMessage =
+  | { readonly kind: 'persona'; readonly name: string }
+  | { readonly kind: 'presence'; readonly state: PresenceState }
+  | {
+      readonly kind: 'slide';
+      readonly deckId: string;
+      readonly index: number;
+      readonly url: string;
+      /** Slides in the deck (ADR 0032), for the "3 / 12" counter; null when the agent did not say. */
+      readonly count: number | null;
+      /** The following slide's image, preloaded so "next" shows instantly; same-origin only. */
+      readonly nextUrl: string | null;
+    }
+  | { readonly kind: 'product' };
+
+/**
+ * Slide images must be same-origin (the page CSP allows `img-src 'self'`), so a message cannot make the page
+ * load a third-party URL. Returns the absolute URL or null.
+ */
+export function sameOriginUrl(raw: string, pageOrigin: string): string | null {
+  try {
+    const url = new URL(raw, pageOrigin);
+    if (url.origin !== pageOrigin || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+export const MAX_SLIDES = 500;
+
+function parseSlide(value: Record<string, unknown>, pageOrigin: string): StageMessage | null {
+  const { deck_id: deckId, slide_index: index, url, slide_count: rawCount, next_url: rawNext } = value;
+  if (typeof deckId !== 'string' || deckId.length === 0 || deckId.length > 64) return null;
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < -1) return null;
+  if (index === -1) return { kind: 'product' };
+  if (typeof url !== 'string') return null;
+  const href = sameOriginUrl(url, pageOrigin);
+  if (href === null) return null;
+  // Optional extras (ADR 0032) never make a slide message invalid; bad values are dropped.
+  const count =
+    typeof rawCount === 'number' && Number.isInteger(rawCount) && rawCount > index && rawCount <= MAX_SLIDES
+      ? rawCount
+      : null;
+  const nextUrl = typeof rawNext === 'string' ? sameOriginUrl(rawNext, pageOrigin) : null;
+  return { kind: 'slide', deckId, index, url: href, count, nextUrl };
+}
+
+/** Parses one `stage` topic payload; null for malformed or unknown messages (they are ignored). */
+export function parseStageMessage(payload: Uint8Array, pageOrigin: string): StageMessage | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder().decode(payload));
+  } catch {
+    return null;
+  }
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  switch (record['type']) {
+    case 'persona': {
+      const name = record['name'];
+      if (typeof name !== 'string' || name.trim().length === 0) return null;
+      return { kind: 'persona', name: name.trim().slice(0, MAX_PERSONA_NAME_CHARS) };
+    }
+    case 'presence': {
+      const state = record['state'];
+      return state === 'active' || state === 'paused' ? { kind: 'presence', state } : null;
+    }
+    case 'slide':
+      return parseSlide(record, pageOrigin);
+    default:
+      return null;
+  }
+}

@@ -93,7 +93,7 @@ Makefile
 ## 4. Tech stack (changing any line requires an ADR and my approval)
 | Area | Choice |
 | --- | --- |
-| Control plane | C#, current .NET LTS, ASP.NET Core, EF Core + Npgsql, MassTransit (RabbitMQ), FluentValidation, Serilog, OpenTelemetry, Polly |
+| Control plane | C#, current .NET LTS, ASP.NET Core, EF Core + Npgsql, RabbitMQ.Client behind `IMessagePublisher` (ADR 0014), FluentValidation, Serilog, OpenTelemetry, Polly |
 | Worker | Python 3.12+, uv, LiveKit Agents 1.x, Playwright (Chromium), Pydantic v2, pydantic-settings, httpx, structlog, OpenTelemetry, aio-pika, redis-py (asyncio) |
 | LLM access | Our `LlmProvider` interface in `providers/llm.py` with adapters per vendor (OpenAI, Google, Anthropic, Azure OpenAI). No vendor SDK calls outside adapters |
 | Admin console | Angular latest stable, Angular Material, standalone components, signals, RxJS only for HTTP/streams |

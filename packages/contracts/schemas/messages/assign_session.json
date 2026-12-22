@@ -156,6 +156,11 @@
     "credential_ref": {
       "type": "string"
     },
+    "worker_token": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "Short-lived JWT for worker -> control plane calls, scoped to this session (03-api.md section 1: claims session_id, tenant_id, scope=worker). Optional until the worker uses it (task 1.5)."
+    },
     "model_routing": {
       "type": "object",
       "additionalProperties": false,

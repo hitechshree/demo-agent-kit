@@ -1,0 +1,20 @@
+# German. DRAFT machine translation: needs native-speaker review (ADR 0039).
+language: de
+will_confirm: "Das ist eine gute Frage. Ich möchte nicht raten, deshalb lasse ich das Team das nach dieser Demo für Sie bestätigen."
+fillers: ["Gern,", "Okay,", "Moment,"]
+disclosure_chat:
+  transcribed: "Hallo, ich bin {name}, ein KI-Assistent von {tenant}. Ich zeige {product} live. Dieser Anruf wird für {tenant} transkribiert. Sagen Sie '{name}, Aufnahme stoppen' oder entfernen Sie mich jederzeit."
+  recorded: "Hallo, ich bin {name}, ein KI-Assistent von {tenant}. Ich zeige {product} live. Dieser Anruf wird für {tenant} transkribiert und aufgezeichnet. Sagen Sie '{name}, Aufnahme stoppen' oder entfernen Sie mich jederzeit."
+disclosure_spoken:
+  transcribed: "Hallo zusammen, ich bin {name}, ein KI-Assistent von {tenant}; dieser Anruf wird transkribiert, und die Details stehen im Chat."
+  recorded: "Hallo zusammen, ich bin {name}, ein KI-Assistent von {tenant}; dieser Anruf wird transkribiert und aufgezeichnet, und die Details stehen im Chat."
+commands:
+  pause: ["pause", "warte", "warten sie", "sei still", "hör auf zu reden"]
+  resume: ["weiter", "mach weiter", "fahren sie fort", "fortsetzen"]
+  stop_recording: ["aufnahme stoppen", "aufnahme beenden", "nicht aufnehmen"]
+  leave: ["du kannst gehen", "sie können gehen", "das war's", "das wäre alles"]
+command_fillers: ["bitte", "jetzt", "ok", "okay", "danke", "also", "dann"]
+claim_words:
+  money: ["euro", "dollar", "rupien", "franken"]
+  percent: ["prozent"]
+  offer: ["rabatt", "nachlass", "kostenlos", "gratis", "umsonst"]

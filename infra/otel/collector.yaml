@@ -22,6 +22,9 @@ exporters:
     endpoint: http://loki:3100/otlp
   prometheusremotewrite:
     endpoint: http://prometheus:9090/api/v1/write
+    # Keep instrument names as written (no `_milliseconds` / `_total` suffixes): the names in
+    # infra/prometheus/metrics.yaml are the Prometheus series names (ADR 0022).
+    translation_strategy: UnderscoreEscapingWithoutSuffixes
 
 service:
   pipelines:

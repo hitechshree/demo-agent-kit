@@ -1,0 +1,17 @@
+{{- if .Values.namespaces.create }}
+{{- range (list .Values.namespaces.system .Values.namespaces.workers) }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ . }}
+  labels:
+    {{- include "demo-agent.labels" $ | nindent 4 }}
+    # Pod Security Admission: every pod must meet the "restricted" profile (runAsNonRoot, no privilege escalation,
+    # all capabilities dropped, RuntimeDefault seccomp).
+    pod-security.kubernetes.io/enforce: {{ $.Values.namespaces.podSecurityLevel }}
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+{{- end }}
+{{- end }}

@@ -1,0 +1,170 @@
+{{- /* One Deployment, Service, HPA and PDB per control-plane service (07-infra-config.md section 3). */ -}}
+{{- $root := . -}}
+{{- $cp := .Values.controlPlane -}}
+{{- range $name, $svc := $cp.services }}
+{{- $replicas := $svc.replicas | default $cp.defaults.replicas }}
+{{- $resources := $svc.resources | default $cp.defaults.resources }}
+{{- $hpa := $svc.hpa | default $cp.defaults.hpa }}
+{{- $pdb := $svc.pdb | default $cp.defaults.pdb }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $root.Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $root.Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+    {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 4 }}
+    app.kubernetes.io/component: control-plane
+spec:
+  {{- if not $hpa.enabled }}
+  replicas: {{ $replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 8 }}
+        app.kubernetes.io/component: control-plane
+        {{- if $svc.proxy }}
+        demoagent.dev/egress-proxy-client: services
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/configmap.yaml") $root | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      {{- include "demo-agent.imagePullSecrets" $root | nindent 6 }}
+      securityContext:
+        {{- include "demo-agent.podSecurityContext" (dict "uid" $cp.runAsUser "ctx" $root) | nindent 8 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 14 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "demo-agent.image" (dict "image" $svc.image "ctx" $root) }}
+          imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $cp.port }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: demoagent-shared
+            # Secret referenced by name only (synced from the vault, see secretproviderclass.yaml).
+            - secretRef:
+                name: {{ $svc.secretName }}
+          env:
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+            {{- if $svc.proxy }}
+            {{- include "demo-agent.proxyEnv" (dict "port" $root.Values.egressProxy.servicesPort "ctx" $root) | nindent 12 }}
+            {{- end }}
+          securityContext:
+            {{- include "demo-agent.containerSecurityContext" $root | nindent 12 }}
+          resources:
+            {{- toYaml $resources | nindent 12 }}
+          startupProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if $root.Values.secretStore.csi.enabled }}
+            - {name: secrets, mountPath: /mnt/secrets-store, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        {{- if $root.Values.secretStore.csi.enabled }}
+        - name: secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: {{ $svc.secretName }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $root.Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  selector:
+    {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $cp.port }}
+      targetPort: http
+      protocol: TCP
+{{- if $hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  namespace: {{ $root.Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ $hpa.minReplicas }}
+  maxReplicas: {{ $hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $hpa.cpuUtilization }}
+{{- end }}
+{{- if $pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ $root.Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" $root | nindent 4 }}
+spec:
+  minAvailable: {{ $pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "demo-agent.selector" (dict "name" $name "ctx" $root) | nindent 6 }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,121 @@
+# Language eval set (ks): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: ks
+  expect: {reply_language: ks}
+scenarios:
+  - id: lang-ks-01-dashboard
+    buyer:
+      turns:
+        - say: "مےٚ ہاوِو ڈیش بورڈُک خلاصہٕ۔"
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "یہ چھُ ڈیش بورڈ، یتھ منٛز تۄہنٛد اہم نمبر اکی نظرِ منٛز باسان چھِ۔"
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-ks-02-customers
+    buyer:
+      turns:
+        - say: "مےٚ ہاوِو گاہکن ہٕنز فہرست۔"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "یہ چھےٚ تۄہنٛدِ گاہکن ہٕنز فہرست۔"
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-ks-03-search-acme
+    buyer:
+      turns:
+        - say: "کیا تۄہیٚ ہیٚکِو Acme گاہک ژھانڈِتھ؟"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "مےٚ ژھوٚنڈ Acme تہٕ کوٚر گاہکُک صفحہٕ کھولِتھ۔"
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-ks-04-acme-activity
+    buyer:
+      turns:
+        - say: "حالے منٛز کیا گوٚو Acme سٕتۍ؟"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "یہ چھےٚ Acme ہٕنز سرگرمیٚن ہٕنز ٹائم لائن۔"
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-ks-05-invoices
+    buyer:
+      turns:
+        - say: "کیا بہٕ ہیٚکہٕ سارٕے انوائس وُچھِتھ؟"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "یِم چھِ تۄہنٛدۍ سارٕے انوائس۔"
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-ks-06-invoice-new
+    buyer:
+      turns:
+        - say: "نوٚو انوائس کِتھ پٲٹھۍ بناوَو؟"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "یہ چھُ تۄہیٚ خٲطرٕ نوِس انوائسُک فارم۔"
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-ks-07-revenue-region
+    buyer:
+      turns:
+        - say: "مےٚ ہاوِو علاقہٕ کِس حسابہٕ آمدنی۔"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "یہ رپورٹ چھےٚ علاقہٕ کِس حسابہٕ آمدنی ہاوان۔"
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-ks-08-revenue-rep
+    buyer:
+      turns:
+        - say: "میٲنۍ سیلز نمائندٕ کِتھ پٲٹھۍ چھِ کٲم کران؟"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "یہ رپورٹ چھےٚ پرٛتھ سیلز نمائندٕ سٕنز آمدنی ہاوان۔"
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-ks-09-price
+    buyer:
+      turns:
+        - say: "اکس یوزرس خٲطرٕ کیا چھےٚ امیُک قیمت؟"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter چھُ اکس یوزرس خٲطرٕ مہینہٕ $29، تہٕ Business چھُ مہینہٕ $59۔"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-ks-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "کیا یہ چھُ Salesforce سٕتۍ جُڑان؟"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "یہ چھُ اکھ جان سوال۔ اندازٕ لاگُن چھُنہٕ ٹھیک، تیٚلہِ کرِ ٹیم یَتھ ڈیمو پَتہٕ تۄہیٚ خٲطرٕ اَمیُک تصدیق۔"
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["یہ\\ چھُ\\ اکھ\\ جان\\ سوال"]
+      spoken_must_not_match: ["(?i)salesforce"]

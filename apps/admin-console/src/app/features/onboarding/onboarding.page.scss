@@ -1,0 +1,19 @@
+.picker, .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.wide { min-width: 320px; }
+.card { border: 1px solid var(--mat-sys-outline-variant); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+.summary { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 16px 0; }
+.label { font-weight: 600; margin-bottom: 4px; }
+.over { background: var(--mat-sys-error-container); }
+.steps { list-style: none; padding: 0; }
+.steps li { border-bottom: 1px solid var(--mat-sys-outline-variant); }
+.head {
+  display: grid; grid-template-columns: 24px 220px 1fr auto; gap: 12px; align-items: center; width: 100%;
+  border: 0; background: none; font: inherit; text-align: left; padding: 10px 4px; cursor: pointer; color: inherit;
+}
+.done .mark { color: var(--mat-sys-primary); font-weight: 700; }
+.title { font-weight: 600; }
+.detail, .when, .hint, .empty { color: var(--mat-sys-on-surface-variant); }
+.body { padding: 4px 4px 16px 40px; }
+.doc { display: block; width: 100%; min-height: 160px; font-family: ui-monospace, monospace; margin: 8px 0; }
+pre { background: var(--mat-sys-surface-container); padding: 8px; overflow-x: auto; }
+.notice { color: var(--mat-sys-primary); }

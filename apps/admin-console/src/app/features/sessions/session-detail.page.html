@@ -1,0 +1,120 @@
+<a routerLink="/sessions" i18n>&larr; Sessions</a>
+@if (store.loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+<da-problem-banner [problem]="store.error()" />
+
+@if (store.detail(); as d) {
+  <header class="head">
+    <div>
+      <h1>{{ d.session.visitor?.name ?? 'Anonymous visitor' }}
+        @if (d.session.visitor?.company) { <span class="company">· {{ d.session.visitor?.company }}</span> }
+      </h1>
+      <div class="meta">
+        <mat-chip>{{ d.session.channel }}</mat-chip>
+        <mat-chip>{{ d.session.language }}</mat-chip>
+        <mat-chip data-testid="session-status">{{ d.session.status }}</mat-chip>
+        <span>{{ d.session.started_at ?? d.session.requested_at | date: 'medium' }}</span>
+        @if (d.session.duration_s !== null) { <span>{{ clock(d.session.duration_s) }}</span> }
+        @if (d.session.end_reason) { <span i18n>ended: {{ d.session.end_reason }}</span> }
+      </div>
+    </div>
+    @if (store.isOpen() && auth.can('admin')) {
+      <button mat-stroked-button (click)="store.end()" [disabled]="store.ending()" i18n>End session</button>
+    }
+  </header>
+
+  <div class="replay">
+    <section class="player">
+      @if (recording(); as src) {
+        <video #video controls [src]="src" (timeupdate)="onTimeUpdate($event)" data-testid="recording"></video>
+      } @else {
+        <div class="empty-player" data-testid="no-recording" i18n>
+          No recording is available for this session yet.
+        </div>
+      }
+      <h2 i18n>Transcript</h2>
+      <da-problem-banner [problem]="store.eventsError()" />
+      @if (store.transcript().length === 0) {
+        <p class="empty" i18n>No transcript yet.</p>
+      } @else {
+        <ol class="transcript" data-testid="transcript">
+          @for (line of store.transcript(); track line.id; let i = $index) {
+            <li [class.active]="i === activeIndex()">
+              <button type="button" class="line" (click)="seek(line)" [attr.aria-current]="i === activeIndex() ? 'true' : null">
+                <span class="at">{{ clock(line.offsetS) }}</span>
+                <span class="speaker">{{ line.speaker }}</span>
+                <span class="text">{{ line.text }}</span>
+              </button>
+            </li>
+          }
+        </ol>
+      }
+    </section>
+
+    <section class="side">
+      <mat-tab-group>
+        <mat-tab label="Brief">
+          <da-brief-panel [brief]="d.brief" />
+        </mat-tab>
+        <mat-tab label="Events">
+          @if (store.tools().length === 0) {
+            <p class="empty" i18n>No tool calls recorded.</p>
+          } @else {
+            <table class="grid" data-testid="events">
+              <thead><tr><th>At</th><th>Tool</th><th>Result</th><th>ms</th></tr></thead>
+              <tbody>
+                @for (row of store.tools(); track row.id) {
+                  <tr [class.err]="row.ok === false">
+                    <td>{{ clock(row.offsetS) }}</td>
+                    <td><div>{{ row.tool }}</div><div class="args">{{ row.args }}</div></td>
+                    <td>{{ row.ok === null ? 'pending' : row.ok ? 'ok' : (row.errorCode ?? 'error') }}</td>
+                    <td>{{ row.latencyMs ?? '' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </mat-tab>
+        <mat-tab label="Reasoning">
+          @if (store.turns().length === 0) {
+            <p class="empty" i18n>No turns recorded.</p>
+          } @else {
+            <table class="grid" data-testid="reasoning">
+              <thead><tr><th>Turn</th><th>Model</th><th>Prompt</th><th>Total ms</th><th>STT/LLM/TTS ms</th><th>Tools</th></tr></thead>
+              <tbody>
+                @for (t of store.turns(); track t.turnId) {
+                  <tr>
+                    <td>{{ t.turnId }}</td>
+                    <td>{{ t.model ?? '' }}</td>
+                    <td>{{ t.promptVersion ?? '' }}</td>
+                    <td>{{ t.totalMs ?? '' }}</td>
+                    <td>{{ t.sttMs ?? '-' }} / {{ t.llmMs ?? '-' }} / {{ t.ttsMs ?? '-' }}</td>
+                    <td>{{ t.toolCalls }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </mat-tab>
+        <mat-tab label="Qualification">
+          @if (store.qualification().length === 0) {
+            <p class="empty" i18n>No qualification answers yet.</p>
+          } @else {
+            <table class="grid">
+              <thead><tr><th>Field</th><th>Value</th><th>Confidence</th></tr></thead>
+              <tbody>
+                @for (q of store.qualification(); track q.field) {
+                  <tr><td>{{ q.field }}</td><td>{{ q.value }}</td><td>{{ q.confidence ?? '' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          }
+        </mat-tab>
+        <mat-tab label="Links">
+          <pre class="links">{{ d.links | json }}</pre>
+        </mat-tab>
+      </mat-tab-group>
+    </section>
+  </div>
+}

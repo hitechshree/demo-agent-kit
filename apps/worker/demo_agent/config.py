@@ -26,20 +26,37 @@ class WorkerSettings(BaseSettings):
     livekit_api_key: SecretStr = SecretStr("")
     livekit_api_secret: SecretStr = SecretStr("")
     public_base_url: str = "http://localhost:8080"
+    core_api_url: str = "http://core-api:8080"
+    object_store_endpoint: str = ""
+    object_store_key: SecretStr = SecretStr("")
+    object_store_secret: SecretStr = SecretStr("")
+    object_store_path: Path = Path("/data/objects")
+    build_sha: str = "dev"
 
     worker_id: str = ""
     mode: Literal["session", "explore"] = "session"
+    explore_job_file: Path = Path("/run/explore/job.json")
+    explore_out_dir: Path = Path("/data/explore")
+    explore_use_llm: bool = True
     worker_state_key: SecretStr = SecretStr("")
-    llm_fast_model: str = "ollama/qwen3:4b"
-    llm_strong_model: str = "ollama/qwen3:4b"
-    llm_classifier_model: str = "ollama/qwen3:4b"
-    llm_fallback_models: str = ""
+    llm_fast_model: str = "ollama/qwen3:4b-instruct"  # local-mode defaults: ADR 0005
+    llm_strong_model: str = "ollama/qwen3:4b-instruct"
+    llm_classifier_model: str = "ollama/qwen3:1.7b"
+    llm_fallback_models: str = "ollama/qwen3:1.7b"
     ollama_base_url: str = "http://127.0.0.1:11434"
     openai_api_key: SecretStr = SecretStr("")
     google_api_key: SecretStr = SecretStr("")
     anthropic_api_key: SecretStr = SecretStr("")
     azure_openai_endpoint: str = ""
     azure_openai_api_key: SecretStr = SecretStr("")
+    # ADR 0036: Sarvam AI (LLM `sarvam/<model>`, STT/TTS provider `sarvam`, embeddings `sarvam/<model>`).
+    sarvam_api_key: SecretStr = SecretStr("")
+    sarvam_stt_mode: Literal["rest", "realtime"] = "rest"
+    sarvam_tts_speaker: str = ""
+    sarvam_base_url: str = "https://api.sarvam.ai"  # shared with the control plane (ADR 0037)
+    # ADR 0036: any OpenAI-compatible endpoint as `compat/<model>` (Groq, OpenRouter, Gemini OpenAI endpoint).
+    llm_openai_base_url: str = ""
+    llm_openai_api_key: SecretStr = SecretStr("")
     embedding_model: str = "ollama/bge-m3"
     embedding_dim: int = 1024
     stt_provider: str = "faster_whisper"
@@ -48,6 +65,9 @@ class WorkerSettings(BaseSettings):
     tts_provider: str = "piper"
     tts_api_key: SecretStr = SecretStr("")
     voice_pipeline: Literal["cascaded", "realtime"] = "cascaded"
+    voice_languages: str = "en,hi"
+    voice_turn_detector: Literal["model", "vad"] = "model"
+    voice_models_dir: str = ""
     max_tool_steps: int = Field(default=8, ge=1, le=20)
     action_nudge: bool = True
     playbook_match_threshold: float = Field(default=0.82, ge=0, le=1)
@@ -61,6 +81,10 @@ class WorkerSettings(BaseSettings):
     addressed_confidence_min: float = 0.7
     live_tests: bool = False
     prices_file: Path = Path("/app/config/prices.yaml")
+
+    @property
+    def voice_language_list(self) -> tuple[str, ...]:
+        return tuple(s.strip() for s in self.voice_languages.split(",") if s.strip()) or ("en",)
 
     @property
     def fallback_models(self) -> tuple[str, ...]:

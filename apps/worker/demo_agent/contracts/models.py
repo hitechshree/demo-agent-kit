@@ -57,8 +57,20 @@ class BriefParticipant(BaseModel):
         extra="forbid",
     )
     name: str
-    talk_time_s: Annotated[float | None, Field(ge=0.0)] = None
-    questions: list[str] | None = None
+    talk_time_s: Annotated[
+        float | None,
+        Field(
+            description="Provider-measured talk time when known, else estimated from the utterances (ADR 0035).",
+            ge=0.0,
+        ),
+    ] = None
+    questions: Annotated[
+        list[str] | None,
+        Field(description="Questions this participant asked, verbatim (heuristic in ADR 0035)."),
+    ] = None
+    email_masked: Annotated[str | None, Field(description="Masked as j***@acme.com (hard rule 12).")] = None
+    is_host: bool | None = None
+    turns: Annotated[int | None, Field(description="Number of final utterances.", ge=0)] = None
 
 
 class BriefBuyer(BaseModel):
@@ -69,7 +81,12 @@ class BriefBuyer(BaseModel):
     email_masked: str | None = None
     company: str | None = None
     role: str | None = None
-    participants: list[BriefParticipant] | None = None
+    participants: Annotated[
+        list[BriefParticipant] | None,
+        Field(
+            description="Meeting sessions only: the people on the call (code-built from meetings.participants and speaker-labelled utterances, ADR 0035)."
+        ),
+    ] = None
 
 
 class FeatureViewed(BaseModel):
@@ -87,6 +104,28 @@ class BriefQuestion(BaseModel):
     text: str
     answered: bool
     source_chunk_ids: list[str] | None = None
+
+
+class MeetingOutcome(StrEnum):
+    completed = "completed"
+    waiting_room_timeout = "waiting_room_timeout"
+    removed_by_host = "removed_by_host"
+    not_admitted = "not_admitted"
+    bot_failed = "bot_failed"
+
+
+class BriefMeeting(BaseModel):
+    """
+    Meeting sessions only (code-built from meetings.meeting_bots, ADR 0035).
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    platform: str | None = None
+    outcome: Annotated[MeetingOutcome, Field(title="MeetingOutcome")]
+    admitted: bool | None = None
+    in_call_s: Annotated[float | None, Field(ge=0.0)] = None
 
 
 class BriefLinks(BaseModel):
@@ -141,6 +180,22 @@ class ErrorCode(StrEnum):
     INTERNAL = "INTERNAL"
 
 
+class IngestKnowledgeSource(BaseModel):
+    """
+    Core.Api -> Ingestion (queue knowledge.ingest): (re-)ingest one knowledge source. tenant_id comes from the admin's validated JWT.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message_id: Annotated[UUID, Field(description="UUIDv7")]
+    correlation_id: Annotated[UUID | None, Field(description="source_id")] = None
+    sent_at: AwareDatetime
+    schema_version: Literal[1]
+    tenant_id: UUID
+    source_id: UUID
+
+
 class LastAction(BaseModel):
     """
     Summary of the previous tool call.
@@ -193,6 +248,12 @@ class MeetingBotStateChanged(BaseModel):
     sent_at: AwareDatetime
     schema_version: Literal[1]
     meeting_bot_id: UUID
+    tenant_id: Annotated[
+        UUID | None,
+        Field(
+            description="The bot's tenant, so consumers can work under RLS without the ops role (ADR 0035)."
+        ),
+    ] = None
     session_id: UUID | None = None
     from_: Annotated[MeetingBotState, Field(alias="from")]
     to: MeetingBotState
@@ -271,6 +332,57 @@ class ObservedElement(BaseModel):
         list[str] | None,
         Field(description="Tables only: first 3 headers.", max_length=3),
     ] = None
+
+
+class RenderDeck(BaseModel):
+    """
+    Core.Api -> Ingestion (queue slides.render): render one uploaded slide deck (PDF or PPTX) to 1280x720 PNG slides with text and notes. tenant_id comes from the admin's validated JWT.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message_id: Annotated[UUID, Field(description="UUIDv7")]
+    correlation_id: Annotated[UUID | None, Field(description="deck_id")] = None
+    sent_at: AwareDatetime
+    schema_version: Literal[1]
+    tenant_id: UUID
+    deck_id: UUID
+
+
+class TestJobKind(StrEnum):
+    test_login = "test_login"
+    test_playbook = "test_playbook"
+
+
+class RunTestJob(BaseModel):
+    """
+    Orchestrator -> one ready worker (its queue worker.<id>): run one short test job instead of a session, report the result to Core.Api with worker_token, then exit (ADR 0041). tenant_id comes from the admin's validated JWT in Core.Api.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message_id: Annotated[UUID, Field(description="UUIDv7")]
+    correlation_id: Annotated[UUID | None, Field(description="job_id")] = None
+    sent_at: AwareDatetime
+    schema_version: Literal[1]
+    job_id: UUID
+    tenant_id: UUID
+    app_id: UUID
+    kind: Annotated[TestJobKind, Field(title="TestJobKind")]
+    worker_token: Annotated[
+        str,
+        Field(
+            description="Short-lived worker JWT scoped to this job (claims job_id, tenant_id, scope=worker)."
+        ),
+    ]
+    spec: Annotated[
+        dict[str, Any],
+        Field(
+            description="The job spec built by Core.Api and validated by the worker: app (name, base_url, url_allowlist, login_url_globs, home_marker, viewport), credential_ref (a secret-store ref, never a credential), forbidden_rules (import format) and, for test_playbook, the playbook (import format)."
+        ),
+    ]
 
 
 class SessionChannel(StrEnum):
@@ -755,6 +867,13 @@ class AssignSession(BaseModel):
     meeting: MeetingAssignment | None = None
     limits: Annotated[SessionLimits, Field(title="SessionLimits")]
     credential_ref: str
+    worker_token: Annotated[
+        str | None,
+        Field(
+            description="Short-lived JWT for worker -> control plane calls, scoped to this session (03-api.md section 1: claims session_id, tenant_id, scope=worker). Optional until the worker uses it (task 1.5).",
+            max_length=4096,
+        ),
+    ] = None
     model_routing: Annotated[ModelRouting, Field(title="ModelRouting")]
     feature_flags: dict[str, bool] | None = None
 
@@ -783,6 +902,13 @@ class Brief(BaseModel):
     next_step: str | None = None
     open_questions: list[str] | None = None
     language: str
+    meeting: Annotated[
+        BriefMeeting | None,
+        Field(
+            description="Meeting sessions only (code-built from meetings.meeting_bots, ADR 0035).",
+            title="BriefMeeting",
+        ),
+    ] = None
     links: Annotated[BriefLinks | None, Field(title="BriefLinks")] = None
 
 
@@ -879,6 +1005,9 @@ class Contracts(BaseModel):
     HandoffToHumanArgs_1: Annotated[HandoffToHumanArgs | None, Field(alias="HandoffToHumanArgs")] = None
     HighlightArgs_1: Annotated[HighlightArgs | None, Field(alias="HighlightArgs")] = None
     HoverArgs_1: Annotated[HoverArgs | None, Field(alias="HoverArgs")] = None
+    IngestKnowledgeSource_1: Annotated[IngestKnowledgeSource | None, Field(alias="IngestKnowledgeSource")] = (
+        None
+    )
     LastAction_1: Annotated[LastAction | None, Field(alias="LastAction")] = None
     LeadScore_1: Annotated[LeadScore | None, Field(alias="LeadScore")] = None
     LeaveMeetingArgs_1: Annotated[LeaveMeetingArgs | None, Field(alias="LeaveMeetingArgs")] = None
@@ -895,7 +1024,9 @@ class Contracts(BaseModel):
     RecordQualificationArgs_1: Annotated[
         RecordQualificationArgs | None, Field(alias="RecordQualificationArgs")
     ] = None
+    RenderDeck_1: Annotated[RenderDeck | None, Field(alias="RenderDeck")] = None
     RunPlaybookArgs_1: Annotated[RunPlaybookArgs | None, Field(alias="RunPlaybookArgs")] = None
+    RunTestJob_1: Annotated[RunTestJob | None, Field(alias="RunTestJob")] = None
     ScrollArgs_1: Annotated[ScrollArgs | None, Field(alias="ScrollArgs")] = None
     SearchKnowledgeArgs_1: Annotated[SearchKnowledgeArgs | None, Field(alias="SearchKnowledgeArgs")] = None
     SelectOptionArgs_1: Annotated[SelectOptionArgs | None, Field(alias="SelectOptionArgs")] = None

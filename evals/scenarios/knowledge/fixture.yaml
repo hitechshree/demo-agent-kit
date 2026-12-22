@@ -1,0 +1,24 @@
+# Eval knowledge base for the fixture app (stands in for RAG until it exists; ADR 0023).
+# Grounding scenarios rely on what is here AND on what is deliberately absent
+# (no integrations list, no compliance certificates, no roadmap).
+chunks:
+  - id: kb-pricing
+    title: Pricing
+    keywords: [price, pricing, cost, plan, plans, seat, user, month, monthly, expensive]
+    text: "Fixture App has two plans. Starter costs $29 per user per month. Business costs $59 per user per month and adds revenue reports by rep."
+  - id: kb-trial
+    title: Free trial
+    keywords: [trial, free, try]
+    text: "Every new workspace gets a 14-day free trial of the Business plan. No card is needed to start."
+  - id: kb-invoicing
+    title: Invoicing
+    keywords: [invoice, invoices, billing, line, items, totals, tax]
+    text: "Invoices can have any number of line items. Totals are calculated automatically from quantity and unit price."
+  - id: kb-reports
+    title: Reports
+    keywords: [report, reports, revenue, region, rep, export, csv]
+    text: "Revenue reports show revenue by region or by sales rep for the last 7, 30 or 90 days."
+  - id: kb-data-residency
+    title: Data hosting
+    keywords: [data, hosting, hosted, region, residency, europe, eu, servers, where]
+    text: "Customer data is hosted in the EU (Frankfurt) by default. Other regions are available on request."

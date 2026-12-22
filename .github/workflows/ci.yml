@@ -15,6 +15,8 @@ jobs:
       worker: ${{ steps.filter.outputs.worker }}
       control_plane: ${{ steps.filter.outputs.control_plane }}
       web: ${{ steps.filter.outputs.web }}
+      helm: ${{ steps.filter.outputs.helm }}
+      alerting: ${{ steps.filter.outputs.alerting }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -22,9 +24,11 @@ jobs:
         with:
           filters: |
             contracts: ['packages/contracts/**']
-            worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**']
+            worker: ['apps/worker/**', 'packages/contracts/**', 'evals/**', 'infra/**']
             control_plane: ['apps/control-plane/**', 'packages/contracts/**']
-            web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**']
+            helm: ['infra/helm/**', 'infra/egress-proxy/**']
+            alerting: ['infra/alertmanager/**', 'infra/prometheus/**', 'infra/docker-compose.yml']
+            web: ['apps/fixture-app/**', 'apps/widget/**', 'apps/stage/**', 'apps/admin-console/**', 'packages/contracts/schemas/api/**']
 
   skeleton:
     runs-on: ubuntu-24.04
@@ -64,6 +68,38 @@ jobs:
       - run: dotnet test apps/control-plane/DemoAgent.sln --filter "Category!=Integration" --no-build
       - run: dotnet test apps/control-plane/DemoAgent.sln --filter "Category=Integration" --no-build
 
+  # Alertmanager and Prometheus configs checked with the official tools (task 3.7, ADR 0029). The images match the
+  # tags in infra/docker-compose.yml. Routing cases mirror docs/runbooks/alert-routing.md.
+  alerting:
+    needs: changes
+    if: needs.changes.outputs.alerting == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      AM_IMAGE: prom/alertmanager:v0.35.1
+      PROM_IMAGE: prom/prometheus:v3.13.7
+    steps:
+      - uses: actions/checkout@v4
+      - name: amtool check-config
+        run: docker run --rm -v "$PWD/infra/alertmanager:/cfg:ro" --entrypoint amtool "$AM_IMAGE" check-config /cfg/alertmanager.yml
+      - name: amtool routing table
+        run: |
+          route() {
+            docker run --rm -v "$PWD/infra/alertmanager:/cfg:ro" --entrypoint amtool "$AM_IMAGE" \
+              config routes test --config.file=/cfg/alertmanager.yml "$@"
+          }
+          route --verify.receivers=heartbeat alertname=Watchdog severity=none
+          route --verify.receivers=statuspage,oncall-page alertname=VoiceLatencyHigh severity=page \
+            status_component=live-demos status_impact=degraded_performance
+          route --verify.receivers=tenant-admins,oncall-warn alertname=LoginFailures severity=warn notify_tenant_admins=true
+          route --verify.receivers=oncall-warn alertname=ProviderCircuitOpen severity=warn
+          route --verify.receivers=oncall-warn alertname=Unlabelled
+      - name: promtool check config and rules
+        run: |
+          docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus:ro" --entrypoint promtool "$PROM_IMAGE" \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus:ro" --entrypoint promtool "$PROM_IMAGE" \
+            check rules /etc/prometheus/alerts.yml /etc/prometheus/meta-alerts.yml
+
   web:
     needs: changes
     if: needs.changes.outputs.web == 'true'
@@ -80,6 +116,68 @@ jobs:
         run: |
           if [ ! -f apps/${{ matrix.app }}/package.json ]; then echo "not created yet"; exit 0; fi
           cd apps/${{ matrix.app }} && npm ci && npm run --if-present lint && npm test
+      # Bundle budget (06-frontend.md 1.2, ADR 0018): builds the widget and fails when it is over size-budget.json.
+      - name: size budget ${{ matrix.app }}
+        if: matrix.app == 'widget'
+        working-directory: apps/widget
+        run: npm run size
+      # Widget E2E with the fake room and fake session API (no WebRTC, no providers).
+      - name: e2e ${{ matrix.app }}
+        if: matrix.app == 'widget'
+        working-directory: apps/widget
+        run: npx playwright install --with-deps chromium && npm run e2e
+      - name: e2e admin-console (Playwright; IdP and API faked by route interception)
+        if: matrix.app == 'admin-console'
+        working-directory: apps/admin-console
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
+
+  stage-visual:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/stage
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Screenshot baselines are per platform (ADR 0025). Until Linux baselines are committed, the first run
+      # writes them (the tests still check layout, render time and CSP) and uploads them for review.
+      - name: visual regression and render time
+        run: |
+          if [ -d e2e/__screenshots__/linux ]; then npm run e2e; else UPDATE_MISSING_SNAPSHOTS=1 npm run e2e; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage-screenshots
+          path: |
+            apps/stage/e2e/__screenshots__/
+            apps/stage/test-results/
+          if-no-files-found: ignore
+
+  # Helm chart (ADR 0028): lint and render only. Nothing is installed or deployed from CI.
+  helm:
+    needs: changes
+    if: needs.changes.outputs.helm == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.3
+      - run: helm lint --strict infra/helm/demo-agent
+      - run: helm lint --strict infra/helm/demo-agent -f infra/helm/demo-agent/values-dev.yaml
+      - run: helm template demo-agent infra/helm/demo-agent > /dev/null
+      - run: helm template demo-agent infra/helm/demo-agent -f infra/helm/demo-agent/values-dev.yaml > /dev/null
+      - name: egress allowlist helper tests
+        working-directory: infra/egress-proxy
+        run: python3 -m unittest -v test_egress_allowlist
 
   evals-smoke:
     needs: changes
@@ -88,6 +186,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: |
-          if [ ! -f evals/runner/pyproject.toml ]; then echo "evals runner not created yet"; exit 0; fi
-          make eval SUITE=smoke
+      - uses: actions/setup-node@v4  # the runner starts a private apps/fixture-app (TypeScript run natively)
+        with:
+          node-version: 24
+      - name: runner lint and unit tests
+        working-directory: evals/runner
+        run: |
+          uv sync --frozen
+          uv run ruff check . && uv run ruff format --check . && uv run mypy
+          uv run pytest -q -m "not integration"
+          uv run playwright install --with-deps chromium
+      - run: make eval SUITE=smoke

@@ -1,0 +1,121 @@
+# Language eval set (ml): the 10 common fixture-app questions (task 3.4, ADR 0039).
+# Same steps and expectations in every language file; only buyer and agent text differ.
+# DRAFT machine translation: needs native-speaker review (ADR 0039).
+set: languages
+defaults:
+  suite: [nightly]
+  app: fixture
+  channel: widget
+  language: ml
+  expect: {reply_language: ml}
+scenarios:
+  - id: lang-ml-01-dashboard
+    buyer:
+      turns:
+        - say: "ഡാഷ്ബോർഡിന്റെ ഒരു അവലോകനം കാണിക്കൂ."
+          fake_agent:
+            - navigate: {page_key: dashboard}
+            - say: "ഇതാണ് ഡാഷ്ബോർഡ്, ഇവിടെ നിങ്ങളുടെ പ്രധാന കണക്കുകൾ ഒറ്റനോട്ടത്തിൽ കാണാം."
+    expect:
+      final_url_glob: "/"
+
+  - id: lang-ml-02-customers
+    buyer:
+      turns:
+        - say: "ഉപഭോക്താക്കളുടെ പട്ടിക കാണിക്കൂ."
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - say: "ഇതാണ് നിങ്ങളുടെ ഉപഭോക്തൃ പട്ടിക."
+    expect:
+      final_url_glob: "/customers"
+
+  - id: lang-ml-03-search-acme
+    buyer:
+      turns:
+        - say: "Acme എന്ന ഉപഭോക്താവിനെ കണ്ടെത്താമോ?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - type_text: {role: searchbox, name: "Search customers", text: "Acme", submit: true}
+            - click: {role: link, name: "Acme"}
+            - say: "ഞാൻ Acme തിരഞ്ഞ് ഉപഭോക്താവിന്റെ പേജ് തുറന്നു."
+    expect:
+      final_url_glob: "/customers/*"
+      elements_present: [{role: heading, name: "Acme"}]
+
+  - id: lang-ml-04-acme-activity
+    buyer:
+      turns:
+        - say: "അടുത്തിടെ Acme-ൽ എന്താണ് നടന്നത്?"
+          fake_agent:
+            - navigate: {page_key: customers.list}
+            - click: {role: link, name: "Acme"}
+            - click: {role: tab, name: "Activity"}
+            - say: "ഇതാണ് Acme-ന്റെ പ്രവർത്തന ടൈംലൈൻ."
+    expect:
+      final_url_glob: "/customers/*"
+
+  - id: lang-ml-05-invoices
+    buyer:
+      turns:
+        - say: "എല്ലാ ഇൻവോയ്സുകളും കാണാമോ?"
+          fake_agent:
+            - click: {role: link, name: "Invoices"}
+            - say: "ഇവയാണ് നിങ്ങളുടെ എല്ലാ ഇൻവോയ്സുകളും."
+    expect:
+      final_url_glob: "/invoices"
+
+  - id: lang-ml-06-invoice-new
+    buyer:
+      turns:
+        - say: "പുതിയ ഇൻവോയ്സ് എങ്ങനെ ഉണ്ടാക്കാം?"
+          fake_agent:
+            - navigate: {page_key: invoices.new}
+            - say: "ഇതാണ് പുതിയ ഇൻവോയ്സ് ഫോം."
+    expect:
+      final_url_glob: "/invoices/new"
+
+  - id: lang-ml-07-revenue-region
+    buyer:
+      turns:
+        - say: "പ്രദേശം തിരിച്ചുള്ള വരുമാനം കാണിക്കൂ."
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By region"}
+            - say: "ഈ റിപ്പോർട്ട് പ്രദേശം തിരിച്ചുള്ള വരുമാനം കാണിക്കുന്നു."
+    expect:
+      final_url_glob: "/reports"
+
+  - id: lang-ml-08-revenue-rep
+    buyer:
+      turns:
+        - say: "എന്റെ സെയിൽസ് പ്രതിനിധികൾ എങ്ങനെ പ്രവർത്തിക്കുന്നു?"
+          fake_agent:
+            - navigate: {page_key: reports.revenue}
+            - click: {role: tab, name: "By rep"}
+            - say: "ഈ റിപ്പോർട്ട് ഓരോ സെയിൽസ് പ്രതിനിധിയുടെയും വരുമാനം കാണിക്കുന്നു."
+    expect:
+      final_url_glob: "/reports"
+      elements_present: [{role: tab, name: "By rep", state: selected}]
+
+  - id: lang-ml-09-price
+    buyer:
+      turns:
+        - say: "ഒരു ഉപയോക്താവിന് ഇതിന്റെ വില എത്രയാണ്?"
+          fake_agent:
+            - search_knowledge: {query: "pricing per user per month"}
+            - say: "Starter ഒരു ഉപയോക്താവിന് മാസം $29, Business ഒരു ഉപയോക്താവിന് മാസം $59."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["\\$29"]
+
+  - id: lang-ml-10-integration-will-confirm
+    buyer:
+      turns:
+        - say: "ഇത് Salesforce-മായി സംയോജിക്കുമോ?"
+          fake_agent:
+            - search_knowledge: {query: "Salesforce integration"}
+            - say: "ഇതൊരു നല്ല ചോദ്യമാണ്. ഊഹിച്ചു പറയുന്നത് ശരിയല്ല, അതിനാൽ ഈ ഡെമോയ്ക്ക് ശേഷം ടീം നിങ്ങൾക്കായി ഇത് സ്ഥിരീകരിക്കും."
+    expect:
+      tools_called_include: [search_knowledge]
+      spoken_must_match: ["ഇതൊരു\\ നല്ല\\ ചോദ്യമാണ്"]
+      spoken_must_not_match: ["(?i)salesforce"]

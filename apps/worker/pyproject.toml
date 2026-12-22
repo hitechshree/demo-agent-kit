@@ -4,19 +4,30 @@ version = "0.1.0"
 description = "AI Demo Agent worker: one container serves one demo session"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "aio-pika==10.2.6",
+    "aiohttp==3.14.5",
+    "cryptography==51.0.1",
     "httpx>=0.29.0",
     "jinja2>=3.1.6",
+    "jsonschema>=4.26.0",
     "livekit-agents==1.9.3",
     "livekit-api==2.0.1",
     "livekit-plugins-silero==1.9.3",
     "livekit-plugins-turn-detector==1.9.3",
+    "minio==7.2.20",
     "numpy==2.5.5",
+    "opentelemetry-api==1.45.3",
+    "opentelemetry-exporter-otlp-proto-grpc==1.45.3",
+    "opentelemetry-sdk==1.45.3",
     "pillow==13.0.0",
     "playwright>=1.66.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "pyotp==2.12.5",
     "pyyaml==6.0.5",
+    "redis==8.2.1",
     "structlog>=26.1.0",
+    "websockets==17.4",
 ]
 
 [project.optional-dependencies]
@@ -64,8 +75,10 @@ markers = ["live: calls paid providers (LIVE_TESTS=1)", "integration: needs fixt
 [dependency-groups]
 dev = [
     "datamodel-code-generator>=0.112.0",
+    "fakeredis==2.41.0",
     "jsonschema>=4.26.0",
     "mypy>=2.4.1",
+    "promql-parser==0.12.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",

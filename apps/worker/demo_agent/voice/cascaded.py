@@ -15,6 +15,7 @@ from livekit.agents import Agent, AgentSession, FlushSentinel, ModelSettings, ll
 from livekit.agents.voice.events import UserInputTranscribedEvent, UserStateChangedEvent
 from livekit.agents.voice.turn import TurnHandlingOptions
 
+from demo_agent.i18n.languages import language_names
 from demo_agent.voice.fillers import FillerCache
 from demo_agent.voice.language import LanguageState, LanguageTracker
 from demo_agent.voice.stt.base import LocalSTT
@@ -27,7 +28,7 @@ FRAME_MS = 20
 FILLER_POLL_S = 0.05
 MAX_EOS_LAG_S = 2.0
 _END = object()
-LANGUAGE_NAMES = {"en": "English", "hi": "Hindi"}
+LANGUAGE_NAMES = language_names()  # the 26 supported languages (i18n/languages.py)
 
 
 def pcm_frames(pcm16: bytes, sample_rate: int, frame_ms: int = FRAME_MS) -> list[rtc.AudioFrame]:

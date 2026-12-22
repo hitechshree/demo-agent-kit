@@ -6,9 +6,10 @@ forbidden request rules get a local 403, new tabs outside the allowlist are clos
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,46 @@ class ActionSideEffects:
     dialogs: list[str] = field(default_factory=list)
 
 
+class ChromiumHost:
+    """Chromium launched once per worker in `warming`, before the session is known (04-worker.md section 1).
+
+    The session's context is created later by `BrowserRuntime.start(host=...)`; the host closes the browser
+    at exit.
+    """
+
+    def __init__(self) -> None:
+        self._pw: Playwright | None = None
+        self.browser: Browser | None = None
+
+    @property
+    def version(self) -> str:
+        return self.browser.version if self.browser is not None else ""
+
+    async def start(self, headless: bool = True) -> Browser:
+        try:
+            self._pw = await async_playwright().start()
+            self.browser = await self._pw.chromium.launch(headless=headless, args=list(LAUNCH_ARGS))
+            # Warm the browser process with a throwaway context, as the spec's "create empty context".
+            warm = await self.browser.new_context()
+            await warm.close()
+        except BaseException:  # including the warm-up timeout's cancellation: never leave Playwright running
+            await asyncio.shield(self.close())
+            raise
+        return self.browser
+
+    async def close(self) -> None:
+        try:
+            if self.browser is not None:
+                with contextlib.suppress(Exception):
+                    await self.browser.close()
+        finally:
+            if self._pw is not None:
+                with contextlib.suppress(Exception):
+                    await self._pw.stop()
+            self.browser = None
+            self._pw = None
+
+
 class BrowserRuntime:
     def __init__(self, product_map: ProductMap, guardrails: Guardrails, on_event: EventSink) -> None:
         self._map = product_map
@@ -67,6 +108,8 @@ class BrowserRuntime:
         self._browser: Browser | None = None
         self._context: BrowserContext | None = None
         self._page: Page | None = None
+        self._owns_browser = True
+        self._record_dir: Path | None = None
         self.tracker = NetworkTracker()
         self.effects = ActionSideEffects()
         self.allow_confirm = False
@@ -77,34 +120,94 @@ class BrowserRuntime:
             raise RuntimeError("browser runtime not started")
         return self._page
 
-    async def start(self, headless: bool = True, display: str | None = None) -> Page:
-        """`display`: an X display (Xvfb) to run Chromium headed on, for the x11grab source (ADR 0003)."""
-        self._pw = await async_playwright().start()
-        if display is None:
+    async def start(
+        self,
+        headless: bool = True,
+        display: str | None = None,
+        *,
+        host: ChromiumHost | None = None,
+        storage_state: dict[str, Any] | None = None,
+        record_dir: Path | None = None,
+    ) -> Page:
+        """`display`: an X display (Xvfb) to run Chromium headed on, for the x11grab source (ADR 0003).
+
+        `host`: an already launched Chromium (the worker's warm browser), which this runtime does not close.
+        `storage_state`: a cached login to restore. `record_dir`: record the session video there (webm).
+        """
+        self._record_dir = record_dir
+        if host is not None and host.browser is not None:
+            self._browser = host.browser
+            self._owns_browser = False
+        elif display is None:
+            self._pw = await async_playwright().start()
             self._browser = await self._pw.chromium.launch(headless=headless, args=list(LAUNCH_ARGS))
         else:
             from demo_agent.browser.screencast import xvfb_launch_args
 
+            self._pw = await async_playwright().start()
             size = (self._map.viewport_width, self._map.viewport_height)
             self._browser = await self._pw.chromium.launch(
                 headless=False,
                 args=[*LAUNCH_ARGS, *xvfb_launch_args(*size)],
                 env={**os.environ, "DISPLAY": display},
             )
+        await self._new_context(storage_state)
+        return self.page
+
+    async def _new_context(self, storage_state: dict[str, Any] | None) -> None:
+        assert self._browser is not None
+        size: Any = {"width": self._map.viewport_width, "height": self._map.viewport_height}
         self._context = await self._browser.new_context(
-            viewport={"width": self._map.viewport_width, "height": self._map.viewport_height},
+            viewport=size,
             accept_downloads=False,
             service_workers="block",
+            storage_state=storage_state,  # type: ignore[arg-type]
+            record_video_dir=self._record_dir,
+            record_video_size=size if self._record_dir is not None else None,
         )
         await self._context.add_init_script(OVERLAY_JS)
         await self._context.route("**/*", self._route)
         self._attach(await self._context.new_page())
         # Registered after the first tab exists: Playwright fires "page" for it before new_page() returns.
         self._context.on("page", self._on_new_page)
+
+    async def storage_state(self) -> dict[str, Any]:
+        """Cookies and local storage of the session context (for the encrypted login cache)."""
+        if self._context is None:
+            raise RuntimeError("browser runtime not started")
+        return dict(await self._context.storage_state())
+
+    async def restart_context(self, storage_state: dict[str, Any] | None = None) -> Page:
+        """Browser crash recovery: a fresh context (same browser), optionally with a restored login."""
+        if self._context is not None:
+            with contextlib.suppress(PlaywrightError):
+                await self._context.close()
+        self._context = self._page = None
+        await self._new_context(storage_state)
         return self.page
 
+    async def start_recording(self, record_dir: Path) -> Page:
+        """Record from here on: a fresh context with the signed-in state and video on, back on the home
+        page. Called after login so the recording never shows the login form (hard rule 4)."""
+        state = await self.storage_state()
+        self._record_dir = record_dir
+        page = await self.restart_context(state)
+        await page.goto(self._map.base_url, wait_until="load")
+        return page
+
+    def video_path(self) -> Awaitable[Path | None]:
+        """The recording of the current page. Call before `close()` and await after it (the file is complete
+        only once the context closes)."""
+        video = self._page.video if self._page is not None else None
+
+        async def resolve() -> Path | None:
+            return Path(await video.path()) if video is not None else None
+
+        return resolve()
+
     async def close(self) -> None:
-        for closer in (self._context, self._browser):
+        closers = (self._context, self._browser) if self._owns_browser else (self._context,)
+        for closer in closers:
             if closer is not None:
                 try:
                     await closer.close()

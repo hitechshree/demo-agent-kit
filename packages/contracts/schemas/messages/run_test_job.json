@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "messages/run_test_job",
+  "title": "RunTestJob",
+  "description": "Orchestrator -> one ready worker (its queue worker.<id>): run one short test job instead of a session, report the result to Core.Api with worker_token, then exit (ADR 0041). tenant_id comes from the admin's validated JWT in Core.Api.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "sent_at",
+    "schema_version",
+    "job_id",
+    "tenant_id",
+    "app_id",
+    "kind",
+    "worker_token",
+    "spec"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUIDv7"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "job_id"
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "job_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "app_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "test_login",
+        "test_playbook"
+      ],
+      "title": "TestJobKind"
+    },
+    "worker_token": {
+      "type": "string",
+      "description": "Short-lived worker JWT scoped to this job (claims job_id, tenant_id, scope=worker)."
+    },
+    "spec": {
+      "type": "object",
+      "description": "The job spec built by Core.Api and validated by the worker: app (name, base_url, url_allowlist, login_url_globs, home_marker, viewport), credential_ref (a secret-store ref, never a credential), forbidden_rules (import format) and, for test_playbook, the playbook (import format)."
+    }
+  }
+}
