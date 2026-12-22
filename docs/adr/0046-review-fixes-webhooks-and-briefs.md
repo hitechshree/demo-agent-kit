@@ -72,3 +72,12 @@
 - Briefs quote masked contact details; a buyer who spells an address in an unusual way ("jane at acme period com")
   is not caught. Non-English number words are not masked.
 - Prompt evals for `brief` should be re-run against v3/v4 when a model is available (not measured here).
+
+## Notes after merging main (task 3.3 integrations, 2.5 meeting entry points)
+- `GET /v1/hooks/oauth/{type}/callback` (Integrations OAuth install) has no provider segment in `WEBHOOK_PROVIDERS`,
+  so it is charged to the per-address bucket and the shared `other` bucket, as before the merge.
+- `POST /v1/hooks/slack/commands` (Meetings) counts as `slack`: Slack signs slash commands with the same
+  `X-Slack-Signature` / `X-Slack-Request-Timestamp` headers, so signed commands use the provider bucket.
+- Main's widget "Join my meeting instead" limit (`widget-meetings`, ADR 0034) is kept unchanged in the route policies.
+- Main has only brief prompts v1/v2, so v3/v4 keep their numbers; meeting briefs (v4) already wrap the transcript,
+  events and participant names.
