@@ -176,14 +176,32 @@ public sealed class GatewayApiTests(ApiFixture api)
     [Fact]
     public async Task Webhooks_go_to_their_service_and_are_limited_per_provider()
     {
-        await using var gw = GatewayHost.Create(api, new Dictionary<string, string?> { ["WEBHOOK_RATE_LIMIT_PER_SECOND"] = "1" });
+        await using var gw = GatewayHost.Create(api, new Dictionary<string, string?>
+        {
+            ["WEBHOOK_RATE_LIMIT_PER_SECOND"] = "1",
+            ["WEBHOOK_UNSIGNED_RATE_LIMIT_PER_SECOND"] = "1",
+        });
         var client = gw.CreateClient();
         var meeting = await client.PostAsync(new Uri("/v1/hooks/meeting-provider", UriKind.Relative), new StringContent("{}"));
         Assert.Equal("meetings", meeting.Headers.GetValues("X-Upstream").Single());
         var slack = await client.PostAsync(new Uri("/v1/hooks/slack", UriKind.Relative), new StringContent("{}"));
         Assert.Equal("integrations", slack.Headers.GetValues("X-Upstream").Single());
+
+        // ADR 0046: calls without the provider's signature headers share a small "unsigned" bucket ...
         await ApiAssert.Problem(await client.PostAsync(new Uri("/v1/hooks/slack", UriKind.Relative), new StringContent("{}")),
             HttpStatusCode.TooManyRequests, "rate_limited");
+
+        // ... so they cannot use up the provider bucket that signed calls are charged to.
+        HttpRequestMessage Signed()
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/v1/hooks/slack") { Content = new StringContent("{}") };
+            request.Headers.Add("X-Slack-Signature", "v0=" + new string('a', 64));
+            request.Headers.Add("X-Slack-Request-Timestamp", "1766400000");
+            return request;
+        }
+
+        Assert.Equal("integrations", (await client.SendAsync(Signed())).Headers.GetValues("X-Upstream").Single());
+        await ApiAssert.Problem(await client.SendAsync(Signed()), HttpStatusCode.TooManyRequests, "rate_limited");
 
         // Unknown provider names share one bucket, so they cannot mint keys or starve a known provider.
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(new Uri("/v1/hooks/made-up-1", UriKind.Relative), new StringContent("{}"))).StatusCode);
