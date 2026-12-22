@@ -82,6 +82,7 @@ public sealed class ApiFixture : IAsyncLifetime
                 services.AddSingleton<ITestJobDispatcher>(Fakes);
                 services.AddSingleton<DemoAgent.Shared.Email.IEmailSender>(Fakes);
                 services.AddSingleton<IIngestionQueue>(Fakes);
+                services.AddSingleton<DemoAgent.Core.Api.Jobs.IJobNotifier>(Fakes);
                 services.AddSingleton<DemoAgent.Core.Api.Decks.IDeckRenderQueue>(Fakes);
             });
         });

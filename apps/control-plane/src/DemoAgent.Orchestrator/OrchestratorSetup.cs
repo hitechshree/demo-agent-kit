@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DemoAgent.Orchestrator.Api;
 using DemoAgent.Orchestrator.Assignment;
+using DemoAgent.Orchestrator.Explore;
 using DemoAgent.Orchestrator.Messaging;
 using DemoAgent.Orchestrator.Pool;
 using DemoAgent.Orchestrator.Sessions;
@@ -46,6 +47,8 @@ public static class OrchestratorSetup
         services.AddSingleton(sp => new TokenMinter(options.LiveKitApiKey!, options.LiveKitApiSecret!, options.WorkerTokenSigningKey!,
             sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<AssignmentService>();
+        services.AddSingleton<IExplorePool, RedisExplorePool>();
+        services.AddSingleton<ExploreAssignmentService>();
         services.AddSingleton<TestJobService>();
 
         services.AddScoped<IMessageHandler<WorkerHeartbeat>, HeartbeatHandler>();
@@ -69,6 +72,7 @@ public static class OrchestratorSetup
         app.UseInternalAuth();
         app.MapDemoAgentHealth();
         app.MapAssignmentEndpoints();
+        app.MapExploreAssignmentEndpoints();
         return app;
     }
 

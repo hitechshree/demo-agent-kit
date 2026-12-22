@@ -12,6 +12,9 @@ public static class WorkerAuth
     public const string Scheme = "Worker";
     public const string Policy = "worker";
 
+    /// <summary>Explore workers' job tokens (<c>scope=explore</c>, ADR 0043): only the <c>/internal/v1/worker/explore-job</c> routes.</summary>
+    public const string ExplorePolicy = "explore-worker";
+
     /// <summary>Test-job tokens (ADR 0041): <c>job_id</c> instead of <c>session_id</c>; only the job result route accepts them.</summary>
     public const string JobPolicy = "worker-job";
 
@@ -23,6 +26,7 @@ public static class WorkerAuth
         {
             // No key (allowed in local/dev/test only, CoreApiSetup checks): the route exists but nobody can pass it.
             services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireAssertion(_ => false))
+                .AddPolicy(ExplorePolicy, p => p.RequireAssertion(_ => false))
                 .AddPolicy(JobPolicy, p => p.RequireAssertion(_ => false));
             return services;
         }
@@ -39,17 +43,23 @@ public static class WorkerAuth
             .RequireAuthenticatedUser()
             .RequireClaim(WorkerTokens.ScopeClaim, WorkerTokens.Scope)
             .RequireClaim(WorkerTokens.SessionClaim)
-            .RequireClaim(WorkerTokens.TenantClaim));
-        services.AddAuthorizationBuilder().AddPolicy(JobPolicy, p => p
-            .AddAuthenticationSchemes(Scheme)
-            .RequireAuthenticatedUser()
-            .RequireClaim(WorkerTokens.ScopeClaim, WorkerTokens.Scope)
-            .RequireClaim(WorkerTokens.JobClaim)
-            .RequireClaim(WorkerTokens.TenantClaim));
+            .RequireClaim(WorkerTokens.TenantClaim))
+            .AddPolicy(ExplorePolicy, p => p
+                .AddAuthenticationSchemes(Scheme)
+                .RequireAuthenticatedUser()
+                .RequireClaim(WorkerTokens.ScopeClaim, WorkerTokens.ExploreScope)
+                .RequireClaim(WorkerTokens.JobClaim)
+                .RequireClaim(WorkerTokens.TenantClaim))
+            .AddPolicy(JobPolicy, p => p
+                .AddAuthenticationSchemes(Scheme)
+                .RequireAuthenticatedUser()
+                .RequireClaim(WorkerTokens.ScopeClaim, WorkerTokens.Scope)
+                .RequireClaim(WorkerTokens.JobClaim)
+                .RequireClaim(WorkerTokens.TenantClaim));
         return services;
     }
 
-    /// <summary>The job and tenant a validated test-job token is for.</summary>
+    /// <summary>The job and tenant a validated job token (test job or explore job) is for.</summary>
     public static (Guid Job, Guid Tenant)? JobClaims(System.Security.Claims.ClaimsPrincipal user)
     {
         ArgumentNullException.ThrowIfNull(user);

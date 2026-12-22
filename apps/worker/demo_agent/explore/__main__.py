@@ -20,7 +20,7 @@ from demo_agent.explore.models import ExploreProgress
 from demo_agent.explore.progress import ProgressSink
 from demo_agent.explore.run import ExploreJob, run_explore, run_replay
 from demo_agent.providers.llm import LlmProvider, build_provider
-from demo_agent.providers.secrets import FileSecretStore, LoginCredential
+from demo_agent.providers.secrets import LoginCredential, SecretStore, build_secret_store
 
 log = structlog.get_logger(__name__)
 
@@ -34,6 +34,11 @@ def file_progress_sink(path: Path) -> ProgressSink:
     return sink
 
 
+def secret_store(settings: WorkerSettings) -> SecretStore:
+    """The adapter of `SECRET_STORE_KIND`; the plaintext file store only in local, dev and test."""
+    return build_secret_store(settings.secret_store_kind, settings.secret_store_path, settings.environment)
+
+
 async def run_job(
     job_file: Path, out_dir: Path, settings: WorkerSettings, *, replay: bool, use_llm: bool
 ) -> int:
@@ -41,7 +46,7 @@ async def run_job(
     log.info("explore.job_started", job_id=job.job_id, tenant_id=job.tenant_id, kind=job.kind)
     credential: LoginCredential | None = None
     if job.credential_ref:
-        credential = await FileSecretStore(settings.secret_store_path).get_login(job.credential_ref)
+        credential = await secret_store(settings).get_login(job.credential_ref)
     await asyncio.to_thread(out_dir.mkdir, parents=True, exist_ok=True)
     if replay or job.kind == "playbook_replay":
         report = await run_replay(job, credential=credential)
@@ -71,7 +76,8 @@ async def run_job(
 
 
 def run_from_settings(settings: WorkerSettings) -> int:  # pragma: no cover - process entry
-    """`MODE=explore`: the job file and output folder come from the environment (ADR 0031)."""
+    """`MODE=explore` with `EXPLORE_JOB_FILE`: run that job file (ADR 0031) instead of joining the pool."""
+    assert settings.explore_job_file is not None
     try:
         return asyncio.run(
             run_job(

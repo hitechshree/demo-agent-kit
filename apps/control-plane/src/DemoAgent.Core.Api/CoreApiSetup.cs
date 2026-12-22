@@ -138,6 +138,7 @@ public static class CoreApiSetup
         v1.MapUsers();
         v1.MapOpsTenants();
         app.MapWorkerEndpoints();
+        app.MapExploreWorkerEndpoints();
         app.MapWorkerJobEndpoints();
         app.MapWorkerMeetingEndpoints();
         app.MapWorkerDeckEndpoints();
@@ -207,15 +208,42 @@ public static class CoreApiSetup
     }
 
     public const string SessionEventsQueue = "session.events";
+    private const string ExploreClientName = "orchestrator-explore";
 
     /// <summary>
-    /// Explorer jobs (ADR 0031): the dispatcher is a documented stub until the Orchestrator has an explore-worker pool;
-    /// the weekly explore / nightly replay scheduler runs only with EXPLORE_SCHEDULE_ENABLED=true (it uses the ops role).
+    /// Explorer jobs (ADR 0031, 0043): with ORCHESTRATOR_URL, jobs go to an explore worker through the Orchestrator and the
+    /// dispatch sweep offers queued jobs again and fails silent ones; without it (local/dev/test only) the documented
+    /// stub leaves them queued for the CLI. In both modes the sweep fails jobs nobody took within an hour, so a stuck job
+    /// never blocks the app's next explore (one active job per app). Alerts go to <see cref="IJobNotifier"/> (logging until Integrations, task 3.3).
+    /// The weekly explore / nightly replay scheduler runs only with EXPLORE_SCHEDULE_ENABLED=true (ops role).
     /// </summary>
     private static void AddExploreJobs(IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<IExploreDispatcher, PendingExploreDispatcher>();
+        services.AddSingleton<JobDispatchStore>();
+        services.AddSingleton<IJobNotifier, LoggingJobNotifier>();
+        var url = configuration["ORCHESTRATOR_URL"];
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            services.AddSingleton<IExploreDispatcher, PendingExploreDispatcher>();
+        }
+        else
+        {
+            var token = configuration["ORCHESTRATOR_API_TOKEN"] is { Length: > 0 } t
+                ? t
+                : throw new InvalidOperationException("ORCHESTRATOR_API_TOKEN is required with ORCHESTRATOR_URL.");
+            services.AddHttpClient(ExploreClientName, http =>
+            {
+                http.BaseAddress = new Uri(url);
+                http.Timeout = TimeSpan.FromSeconds(10);
+            });
+            services.AddTransient(sp => new OrchestratorExploreClient(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(ExploreClientName), token));
+            services.AddTransient<IExploreDispatcher, OrchestratorExploreDispatcher>();
+        }
+
+        services.AddHostedService<ExploreDispatchSweeper>();
+
         services.AddScoped<JobProgressRecorder>();
         if (string.Equals(configuration["EXPLORE_SCHEDULE_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
         {

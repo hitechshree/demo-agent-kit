@@ -34,13 +34,22 @@ def new_worker_id(prefix: str = "w") -> str:
     return worker_id
 
 
+SESSION_POOL = "ready"
+EXPLORE_POOL = "explore"  # MODE=explore workers: `workers:explore:<region>` (ADR 0043)
+
+
 class WorkerRegistry:
-    def __init__(self, redis: RedisLike, worker_id: str, region: str, ttl_s: int = 15) -> None:
+    def __init__(
+        self, redis: RedisLike, worker_id: str, region: str, ttl_s: int = 15, pool: str = SESSION_POOL
+    ) -> None:
         if not WORKER_ID.fullmatch(worker_id):
             raise ValueError("invalid worker id")
+        if pool not in (SESSION_POOL, EXPLORE_POOL):
+            raise ValueError("unknown worker pool")
         self._redis = redis
         self.worker_id = worker_id
         self.region = region
+        self.pool = pool
         self._ttl_s = ttl_s
 
     @property
@@ -49,7 +58,7 @@ class WorkerRegistry:
 
     @property
     def ready_key(self) -> str:
-        return f"workers:ready:{self.region}"
+        return f"workers:{self.pool}:{self.region}"
 
     async def mark_ready(self) -> None:
         await self._redis.set(self.heartbeat_key, "ready", ex=self._ttl_s)

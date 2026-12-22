@@ -16,6 +16,73 @@ namespace DemoAgent.Shared.Contracts
     #pragma warning disable // Disable all warnings
 
     /// <summary>
+    /// Orchestrator -&gt; one explore worker (MODE=explore): run one explore or playbook-replay job (ADR 0043). The job spec is read from Core.Api with the job token.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    public partial record AssignExplore
+    {
+        [System.Text.Json.Serialization.JsonConstructor]
+        public AssignExplore(System.Guid @appId, System.Guid? @correlationId, System.Guid @jobId, AssignExploreKind @kind, System.Guid @messageId, int @schemaVersion, System.DateTimeOffset @sentAt, System.Guid @tenantId, string @workerToken)
+        {
+            this.MessageId = @messageId;
+            this.CorrelationId = @correlationId;
+            this.SentAt = @sentAt;
+            this.SchemaVersion = @schemaVersion;
+            this.JobId = @jobId;
+            this.TenantId = @tenantId;
+            this.AppId = @appId;
+            this.Kind = @kind;
+            this.WorkerToken = @workerToken;
+        }
+
+        /// <summary>
+        /// UUIDv7
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("message_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid MessageId { get; }
+
+        /// <summary>
+        /// job_id
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("correlation_id")]
+        public System.Guid? CorrelationId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("sent_at")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.DateTimeOffset SentAt { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("schema_version")]
+        public int SchemaVersion { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("job_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid JobId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("tenant_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid TenantId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("app_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid AppId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("kind")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AssignExploreKind>))]
+        public AssignExploreKind Kind { get; }
+
+        /// <summary>
+        /// Short-lived JWT for explore worker -&gt; Core.Api calls, scoped to this job (claims job_id, tenant_id, scope=explore).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("worker_token")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.ComponentModel.DataAnnotations.StringLength(4096)]
+        public string WorkerToken { get; }
+
+    }
+
+    /// <summary>
     /// Orchestrator -&gt; one worker: start a session.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
@@ -423,6 +490,73 @@ namespace DemoAgent.Shared.Contracts
         [System.Text.Json.Serialization.JsonStringEnumMemberName("INTERNAL")]
         INTERNAL = 11,
 
+
+    }
+
+    /// <summary>
+    /// Explore worker -&gt; Core.Api (POST /internal/v1/worker/explore-job/updates, job token): status, progress and, when final, the result of an explore or playbook-replay job (ADR 0043). Core.Api clamps every value.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    public partial record ExploreJobUpdate
+    {
+        [System.Text.Json.Serialization.JsonConstructor]
+        public ExploreJobUpdate(System.Guid? @draftMapId, string? @error, System.Guid @jobId, System.Guid @messageId, Progress? @progress, System.Text.Json.JsonElement? @result, int @schemaVersion, System.DateTimeOffset @sentAt, ExploreJobUpdateStatus @status)
+        {
+            this.MessageId = @messageId;
+            this.SentAt = @sentAt;
+            this.SchemaVersion = @schemaVersion;
+            this.JobId = @jobId;
+            this.Status = @status;
+            this.Progress = @progress;
+            this.Result = @result;
+            this.Error = @error;
+            this.DraftMapId = @draftMapId;
+        }
+
+        /// <summary>
+        /// UUIDv7
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("message_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid MessageId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("sent_at")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.DateTimeOffset SentAt { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("schema_version")]
+        public int SchemaVersion { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("job_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public System.Guid JobId { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("status")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ExploreJobUpdateStatus>))]
+        public ExploreJobUpdateStatus Status { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("progress")]
+        public Progress? Progress { get; }
+
+        /// <summary>
+        /// Final status only: explore {stats, diff, diff_summary}, replay {results, broken}.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("result")]
+        public System.Text.Json.JsonElement? Result { get; }
+
+        /// <summary>
+        /// Failure code and short reason; never page text, credentials or URLs with secrets.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("error")]
+        [System.ComponentModel.DataAnnotations.StringLength(500)]
+        public string? Error { get; }
+
+        /// <summary>
+        /// The draft map version Core.Api created from POST /internal/v1/worker/explore-job/draft.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("draft_map_id")]
+        public System.Guid? DraftMapId { get; }
 
     }
 
@@ -1971,8 +2105,9 @@ namespace DemoAgent.Shared.Contracts
     public partial record Contracts
     {
         [System.Text.Json.Serialization.JsonConstructor]
-        public Contracts(AssignSession? @assignSession, BookMeetingArgs? @bookMeetingArgs, Brief? @brief, BriefReady? @briefReady, ClickArgs? @clickArgs, EndReason? @endReason, EndSessionArgs? @endSessionArgs, ErrorCode? @errorCode, HandoffToHumanArgs? @handoffToHumanArgs, HighlightArgs? @highlightArgs, HoverArgs? @hoverArgs, IngestKnowledgeSource? @ingestKnowledgeSource, LastAction? @lastAction, LeadScore? @leadScore, LeaveMeetingArgs? @leaveMeetingArgs, MeetingBotState? @meetingBotState, MeetingBotStateChanged? @meetingBotStateChanged, MeetingCommand? @meetingCommand, NavigateArgs? @navigateArgs, Observation? @observation, ObserveArgs? @observeArgs, ObservedElement? @observedElement, PresentSlidesArgs? @presentSlidesArgs, RecordQualificationArgs? @recordQualificationArgs, RenderDeck? @renderDeck, RunPlaybookArgs? @runPlaybookArgs, RunTestJob? @runTestJob, ScrollArgs? @scrollArgs, SearchKnowledgeArgs? @searchKnowledgeArgs, SelectOptionArgs? @selectOptionArgs, SendMeetingChatArgs? @sendMeetingChatArgs, SessionChannel? @sessionChannel, SessionCompleted? @sessionCompleted, SessionEvent? @sessionEvent, SessionEventBatch? @sessionEventBatch, SessionEventType? @sessionEventType, SetPresenceArgs? @setPresenceArgs, SwitchOutputArgs? @switchOutputArgs, ToolResult? @toolResult, TypeTextArgs? @typeTextArgs, Visitor? @visitor, WaitArgs? @waitArgs, WorkerHeartbeat? @workerHeartbeat)
+        public Contracts(AssignExplore? @assignExplore, AssignSession? @assignSession, BookMeetingArgs? @bookMeetingArgs, Brief? @brief, BriefReady? @briefReady, ClickArgs? @clickArgs, EndReason? @endReason, EndSessionArgs? @endSessionArgs, ErrorCode? @errorCode, ExploreJobUpdate? @exploreJobUpdate, HandoffToHumanArgs? @handoffToHumanArgs, HighlightArgs? @highlightArgs, HoverArgs? @hoverArgs, IngestKnowledgeSource? @ingestKnowledgeSource, LastAction? @lastAction, LeadScore? @leadScore, LeaveMeetingArgs? @leaveMeetingArgs, MeetingBotState? @meetingBotState, MeetingBotStateChanged? @meetingBotStateChanged, MeetingCommand? @meetingCommand, NavigateArgs? @navigateArgs, Observation? @observation, ObserveArgs? @observeArgs, ObservedElement? @observedElement, PresentSlidesArgs? @presentSlidesArgs, RecordQualificationArgs? @recordQualificationArgs, RenderDeck? @renderDeck, RunPlaybookArgs? @runPlaybookArgs, RunTestJob? @runTestJob, ScrollArgs? @scrollArgs, SearchKnowledgeArgs? @searchKnowledgeArgs, SelectOptionArgs? @selectOptionArgs, SendMeetingChatArgs? @sendMeetingChatArgs, SessionChannel? @sessionChannel, SessionCompleted? @sessionCompleted, SessionEvent? @sessionEvent, SessionEventBatch? @sessionEventBatch, SessionEventType? @sessionEventType, SetPresenceArgs? @setPresenceArgs, SwitchOutputArgs? @switchOutputArgs, ToolResult? @toolResult, TypeTextArgs? @typeTextArgs, Visitor? @visitor, WaitArgs? @waitArgs, WorkerHeartbeat? @workerHeartbeat)
         {
+            this.AssignExplore = @assignExplore;
             this.AssignSession = @assignSession;
             this.BookMeetingArgs = @bookMeetingArgs;
             this.Brief = @brief;
@@ -1981,6 +2116,7 @@ namespace DemoAgent.Shared.Contracts
             this.EndReason = @endReason;
             this.EndSessionArgs = @endSessionArgs;
             this.ErrorCode = @errorCode;
+            this.ExploreJobUpdate = @exploreJobUpdate;
             this.HandoffToHumanArgs = @handoffToHumanArgs;
             this.HighlightArgs = @highlightArgs;
             this.HoverArgs = @hoverArgs;
@@ -2018,6 +2154,9 @@ namespace DemoAgent.Shared.Contracts
             this.WorkerHeartbeat = @workerHeartbeat;
         }
 
+        [System.Text.Json.Serialization.JsonPropertyName("AssignExplore")]
+        public AssignExplore? AssignExplore { get; }
+
         [System.Text.Json.Serialization.JsonPropertyName("AssignSession")]
         public AssignSession? AssignSession { get; }
 
@@ -2043,6 +2182,9 @@ namespace DemoAgent.Shared.Contracts
         [System.Text.Json.Serialization.JsonPropertyName("ErrorCode")]
         [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ErrorCode>))]
         public ErrorCode? ErrorCode { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("ExploreJobUpdate")]
+        public ExploreJobUpdate? ExploreJobUpdate { get; }
 
         [System.Text.Json.Serialization.JsonPropertyName("HandoffToHumanArgs")]
         public HandoffToHumanArgs? HandoffToHumanArgs { get; }
@@ -2161,6 +2303,23 @@ namespace DemoAgent.Shared.Contracts
             get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
             set { _additionalProperties = value; }
         }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AssignExploreKind>))]
+    public enum AssignExploreKind
+    {
+
+        [System.Runtime.Serialization.EnumMember(Value = @"explore")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("explore")]
+        Explore = 0,
+
+
+        [System.Runtime.Serialization.EnumMember(Value = @"playbook_replay")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("playbook_replay")]
+        Playbook_replay = 1,
+
 
     }
 
@@ -2415,6 +2574,68 @@ namespace DemoAgent.Shared.Contracts
         [System.Runtime.Serialization.EnumMember(Value = @"freshsales")]
         [System.Text.Json.Serialization.JsonStringEnumMemberName("freshsales")]
         Freshsales = 3,
+
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    public partial record Progress
+    {
+        [System.Text.Json.Serialization.JsonConstructor]
+        public Progress(int? @etaSeconds, int @maxPages, double? @pagesPerHour, int @pagesQueued, int @pagesVisited, int @patternsFound)
+        {
+            this.PagesVisited = @pagesVisited;
+            this.PatternsFound = @patternsFound;
+            this.PagesQueued = @pagesQueued;
+            this.EtaSeconds = @etaSeconds;
+            this.PagesPerHour = @pagesPerHour;
+            this.MaxPages = @maxPages;
+        }
+
+        [System.Text.Json.Serialization.JsonPropertyName("pages_visited")]
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+        public int PagesVisited { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("patterns_found")]
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+        public int PatternsFound { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("pages_queued")]
+        [System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]
+        public int PagesQueued { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("eta_seconds")]
+        [System.ComponentModel.DataAnnotations.Range(0D, double.MaxValue)]
+        public int? EtaSeconds { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("pages_per_hour")]
+        [System.ComponentModel.DataAnnotations.Range(0D, double.MaxValue)]
+        public double? PagesPerHour { get; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("max_pages")]
+        [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)]
+        public int MaxPages { get; }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "11.6.2.0 (Newtonsoft.Json v13.0.0.0)")]
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ExploreJobUpdateStatus>))]
+    public enum ExploreJobUpdateStatus
+    {
+
+        [System.Runtime.Serialization.EnumMember(Value = @"running")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("running")]
+        Running = 0,
+
+
+        [System.Runtime.Serialization.EnumMember(Value = @"succeeded")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("succeeded")]
+        Succeeded = 1,
+
+
+        [System.Runtime.Serialization.EnumMember(Value = @"failed")]
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("failed")]
+        Failed = 2,
 
 
     }

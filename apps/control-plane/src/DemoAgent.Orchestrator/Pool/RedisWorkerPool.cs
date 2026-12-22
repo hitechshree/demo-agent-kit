@@ -19,13 +19,15 @@ public sealed class RedisWorkerPool(IConnectionMultiplexer redis) : IWorkerPool
 
     public static string AssignmentsKey(string region) => "orchestrator:assignments:" + region;
 
-    public async Task<string?> TakeReadyAsync(string region, CancellationToken ct)
+    public Task<string?> TakeReadyAsync(string region, CancellationToken ct) => PopLiveAsync(redis.GetDatabase(), ReadyKey(region), ct);
+
+    /// <summary>SPOPs members of <paramref name="setKey"/> until one has a live heartbeat key (or none is left).</summary>
+    internal static async Task<string?> PopLiveAsync(IDatabase db, string setKey, CancellationToken ct)
     {
-        var db = redis.GetDatabase();
         for (var i = 0; i < MaxSkips; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var member = await db.SetPopAsync(ReadyKey(region)).WaitAsync(ct).ConfigureAwait(false);
+            var member = await db.SetPopAsync(setKey).WaitAsync(ct).ConfigureAwait(false);
             if (member.IsNullOrEmpty)
             {
                 return null;

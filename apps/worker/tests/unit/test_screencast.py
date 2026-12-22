@@ -135,7 +135,21 @@ class FakeCdp:
         self.handlers["Page.screencastFrame"]({"sessionId": session_id, "data": data, "metadata": {}})
 
 
-@pytest.mark.skip(reason="flaky on the slow build machine; see BLOCKERS.md B-010")
+SLOW_DECODE_S = 60.0
+
+
+async def wait_until(condition: Callable[[], bool], timeout_s: float) -> None:
+    """Poll `condition` every 10 ms until it holds; fail the test after `timeout_s`."""
+
+    async def poll() -> None:
+        while True:  # the condition is a plain predicate over fake CDP state, so there is no event to await
+            if condition():
+                return
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(poll(), timeout_s)
+
+
 async def test_cdp_screencast_acks_keeps_newest_and_decodes() -> None:
     cdp = FakeCdp()
     cast = CdpScreencast(None, cdp=cdp)
@@ -155,13 +169,13 @@ async def test_cdp_screencast_acks_keeps_newest_and_decodes() -> None:
     cdp.push(5, None)  # corrupt frame: skipped, not fatal
     assert cast.dropped == 3
     nxt = asyncio.ensure_future(anext(frames))
-    for _ in range(100):
-        if cast.undecodable:
-            break
-        await asyncio.sleep(0.02)
+    # Decoding runs in a worker thread. The first undecodable frame makes Pillow load every image plugin
+    # (Image.init), which takes seconds on a slow, loaded machine when this test runs alone; so wait on the
+    # condition itself with a generous bound instead of a fixed 2 s poll. What is checked is unchanged.
+    await wait_until(lambda: cast.undecodable > 0, timeout_s=SLOW_DECODE_S)
     assert not nxt.done() and cast.undecodable == 1
     cdp.push(7, strip_image(1007))
-    assert read_page_clock(await asyncio.wait_for(nxt, 5)) == 1007
+    assert read_page_clock(await asyncio.wait_for(nxt, SLOW_DECODE_S)) == 1007
     await cast.stop()
     assert await anext(frames, None) is None
     assert [m for m, _ in cdp.sent][-1] == "Page.stopScreencast"

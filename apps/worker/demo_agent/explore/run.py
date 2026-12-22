@@ -32,6 +32,7 @@ from demo_agent.explore.draft import build_document, page_infos
 from demo_agent.explore.models import ExploreProgress, ImportDocument, PageSummary
 from demo_agent.explore.progress import ProgressSink, ProgressTracker
 from demo_agent.explore.replay import ReplayReport, playbooks_from_import, replay_playbooks
+from demo_agent.explore.screens import LocalScreens, ScreenStore
 from demo_agent.explore.summarize import group_features, summarize_page
 from demo_agent.knowledge.map_client import (
     ElementRule,
@@ -154,12 +155,12 @@ def product_map_for(job: ExploreJob) -> ProductMap:
 
 
 class ExecutorBrowser:
-    """`ExploreBrowser` over the real action executor; screenshots go to `out_dir/screens/`."""
+    """`ExploreBrowser` over the real action executor; screenshots go to a `ScreenStore` (ADR 0043)."""
 
-    def __init__(self, executor: ActionExecutor, runtime: BrowserRuntime, out_dir: Path) -> None:
+    def __init__(self, executor: ActionExecutor, runtime: BrowserRuntime, screens: ScreenStore) -> None:
         self._executor = executor
         self._runtime = runtime
-        self._screens = out_dir / "screens"
+        self._screens = screens
 
     async def observe(self, last_action: c.LastAction | None = None) -> BuiltObservation:
         return await self._executor.observe(last_action)
@@ -171,19 +172,10 @@ class ExecutorBrowser:
         name = hashlib.sha256(pattern.encode()).hexdigest()[:16] + ".jpg"
         try:
             data = await self._runtime.page.screenshot(type="jpeg", quality=SCREENSHOT_QUALITY)
-            self._screens.mkdir(parents=True, exist_ok=True)
-            path = self._screens / name
-            await _write_bytes(path, data)
         except Exception as exc:  # a missing screenshot must not stop the exploration
             log.warning("explore.screenshot_failed", reason=type(exc).__name__)
             return None
-        return f"screens/{name}"
-
-
-async def _write_bytes(path: Path, data: bytes) -> None:
-    import asyncio
-
-    await asyncio.to_thread(path.write_bytes, data)
+        return await self._screens.save(name, data)
 
 
 @dataclass
@@ -237,6 +229,7 @@ async def run_explore(
     strong_model: str = "",
     progress_sink: ProgressSink | None = None,
     headless: bool = True,
+    screens: ScreenStore | None = None,
 ) -> ExploreOutcome:
     started = time.monotonic()
     tracker = ProgressTracker(job.max_pages, job.max_minutes * 60.0, progress_sink)
@@ -247,7 +240,7 @@ async def run_explore(
             summaries[visit.pattern] = await summarize_page(llm, fast_model, visit)
 
         explorer = Explorer(
-            ExecutorBrowser(b.executor, b.runtime, out_dir),
+            ExecutorBrowser(b.executor, b.runtime, screens or LocalScreens(out_dir)),
             b.guard,
             b.product_map.base_url,
             tracker,

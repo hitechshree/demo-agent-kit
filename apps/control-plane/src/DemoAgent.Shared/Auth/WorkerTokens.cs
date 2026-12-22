@@ -18,6 +18,12 @@ public static class WorkerTokens
 
     /// <summary>Set instead of <see cref="SessionClaim"/> in the token of a test job (ADR 0041).</summary>
     public const string JobClaim = "job_id";
+
+    /// <summary>Scope of an explore worker's job token (ADR 0043): claims <c>job_id</c>, <c>tenant_id</c>, one job.</summary>
+    public const string ExploreScope = "explore";
+
+    /// <summary>Lifetime of an explore job token: the explorer's longest default job (120 min) plus a margin for the report.</summary>
+    public static readonly TimeSpan ExploreTokenLifetime = TimeSpan.FromMinutes(150);
     public const string TenantClaim = JwtSetup.TenantClaim;
     public const int MinKeyBytes = 32;
 

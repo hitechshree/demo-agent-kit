@@ -15,6 +15,7 @@
 | fixture-app | built from `apps/fixture-app` | 4000 | see 08-testing-evals.md |
 | gateway, core-api, orchestrator, meetings, integrations, postprocessing, ingestion | built from `apps/control-plane` | 8080 (gateway only exposed) | each with `/health/ready` healthcheck |
 | worker | built from `apps/worker` | none | `deploy.replicas: ${WARM_POOL_SIZE:-2}`; `shm_size: 1gb` |
+| explorer | built from `apps/worker` | none | `MODE=explore`; `deploy.replicas: ${EXPLORE_POOL_SIZE:-1}`; `shm_size: 1gb` (ADR 0043) |
 | admin-console | built, served by nginx | 4200 | |
 | widget-dev | Vite dev server + demo host page | 5173 | test page that embeds the widget |
 | stage | built, served by nginx behind gateway | via 8080 `/stage` | |
@@ -69,11 +70,12 @@
 | `INTERNAL_TRUSTED_NETWORKS` | private ranges (dev) | the Gateway's CIDRs, whose `X-Forwarded-For` Core.Api trusts; required outside local/dev/test |
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
 | `SESSION_IDLE_SECONDS` | 180 | `AssignSession.limits.idle_seconds` |
-| `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API; required outside local/dev/test |
+| `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API (sessions and explore jobs, ADR 0043); required outside local/dev/test. Without it explore jobs stay `queued` (CLI path, ADR 0031) |
 | `EXPLORE_SCHEDULE_ENABLED` | `false` | Core.Api: hourly pass that queues the weekly explorer re-run and nightly playbook replay per app (ops role; ADR 0031) |
 | `ORCHESTRATOR_API_TOKEN` | generated | bearer token for that API (internal secret); `WORKER_TOKEN_SIGNING_KEY` signs worker JWTs |
 | `WORKER_TOKEN_SIGNING_KEY` / `RABBITMQ_URL` (Core.Api) | generated / see above | Core.Api validates worker JWTs on `/internal/v1/worker/*` and consumes `session.events`; both required outside local/dev/test (ADR 0015). Without RABBITMQ_URL, knowledge ingest answers 503 (ADR 0017) |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
+| `EXPLORE_POOL_SIZE` | 1 | compose replicas of the `explorer` service (`MODE=explore` workers in `workers:explore:<region>`, ADR 0043) |
 | `SESSION_MAX_MINUTES_DEFAULT` | 30 | |
 | `MEETING_MAX_MINUTES_DEFAULT` | 60 | |
 | `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | empty | HubSpot public app (OAuth install, ADR 0026). Client id read by Core.Api (authorize URL) and Integrations; secret by Integrations only |
@@ -123,8 +125,8 @@
 | `MODE` | `session` | session, explore |
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
 | `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
-| `EXPLORE_JOB_FILE` | `/run/explore/job.json` | `MODE=explore`: job spec (app, forbidden rules, published map, `credential_ref`; ADR 0031) |
-| `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json`, `report.json`, `progress.jsonl` and screenshots go |
+| `EXPLORE_JOB_FILE` | empty | `MODE=explore`: empty = join the explore pool and take one job from the Orchestrator (ADR 0043); a path = run that job file once instead (app, forbidden rules, published map, `credential_ref`; ADR 0031) |
+| `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json` and `report.json` go (the job file mode also writes `progress.jsonl` and `screens/`; pool jobs upload screenshots to the object store, ADR 0043) |
 | `EXPLORE_USE_LLM` | `true` | `MODE=explore`: page summaries and feature grouping with `LLM_FAST_MODEL` / `LLM_STRONG_MODEL`; `false` = heuristics only |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
 | `SARVAM_STT_MODE` | `rest` | `rest` (one Saaras request per VAD segment) or `realtime` (WebSocket streaming) |
