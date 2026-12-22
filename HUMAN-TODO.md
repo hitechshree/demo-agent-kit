@@ -274,3 +274,5 @@
 53. **Explorer hand-off (follow-up, ADR 0043)**: review ADR 0043; then run one real explore job end to end with Docker
     (`docker compose up explorer` with `ORCHESTRATOR_URL` and `WORKER_TOKEN_SIGNING_KEY` set) and check progress,
     screenshots in the object store and the draft map.
+54. **Object store and retention (follow-up, ADR 0042)**: with Docker running MinIO, run the live object-store test
+    (`LIVE_TESTS=1`, `Storage/LiveMinioTests.cs`) and check visitor deletion removes the session artefacts.

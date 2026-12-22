@@ -64,6 +64,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 3 | Follow-up: review fixes | DONE (brief prompt v3/v4 real-model evals SKIPPED-NEEDS-HUMAN, HUMAN-TODO 52) | 67b8cd6 | per-address webhook rate-limit buckets in the Gateway, brief prompts v3/v4 wrap untrusted session text (links removed, transcript masked), model-only qualification weight capped, spoken emails/phone numbers masked in PiiMask.Text; ADR 0046 |
 | 3 | Follow-up: explorer hand-off | DONE (ADR review and Docker explore run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 53) | 3f7c4e8 | explore/replay jobs handed to workers through the Orchestrator, progress to the job recorder, screenshots in the object store, untaken jobs failed after an hour, explorer uses the SECRET_STORE_KIND adapter, feature-grouping input wrapped in untrusted_screen; CDP screencast test re-enabled (waits on conditions); ADR 0043 |
 | 3 | Follow-up: tenant access cache bound | DONE | a10eb90 | TenantAccess cache capped at 10,000 entries (drops expired, then closest-to-expiry entries; evicted entries re-read so suspension is still enforced); fix 1b53b85 makes its eviction test deterministic; ADR 0041 amendment |
+| 3 | Follow-up: object store and retention | DONE (live MinIO test SKIPPED-NEEDS-HUMAN, HUMAN-TODO 54) | 105ca47 | S3-compatible IObjectStore (list, prefix delete); visitor artefact deletion; retention for event partitions, orphan screenshots, meeting URLs, orphan visitors and OAuth states; migration 0013_retention_partitions (EF 20261220000000_RetentionPartitions, no model change); ADR 0042 |
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
 
 ## Current task working notes
@@ -144,8 +145,12 @@ had equal expiry and ties were evicted in hash order (random GUIDs); the test no
 C# unit DeckRenderJobTests.Missing_upload_and_timeout_fail_with_a_message failed in 2 of 4 full runs and never alone
 (B-021). After it: lint ok; worker unit 1286, worker integration 46, evals 135, smoke + meetings 11/11 ok, C# unit
 1075, C# integration 255, admin console 150 + 8 e2e, widget 97, stage 26, fixture 31.
+Merge batch 18 (2026-12-22): object store and retention (105ca47, phase3/task-fu-objectstore-retention; no conflicts;
+EF snapshot unchanged, latest designer still equals it). After it: lint ok; worker unit 1286, worker integration 46,
+evals 135, smoke + meetings 11/11 ok, C# unit 1122, C# integration 264 (MigrationTests, Retention* and PrivacyApi
+included, no timeouts), admin console 150 + 8 e2e, widget 97, stage 26, fixture 31.
 Still paused: worktrees in .worktrees/ (fu-hardening,
-fu-objectstore, fu-egress, fu-audit; several have uncommitted work). Then 2.7,
+fu-egress, fu-audit; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 
 ## Assumptions
