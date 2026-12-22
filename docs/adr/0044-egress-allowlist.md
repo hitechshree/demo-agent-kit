@@ -60,6 +60,9 @@ Redis, RabbitMQ, LiveKit secrets); (3) workers must not be able to write another
   not send credentials yet, so provider calls from a worker pod would get 407. Either send the session credentials
   from the provider adapters or route provider calls through the `services` port. Not changed here (voice/providers
   are another agent's area).
+- Test jobs (`RunTestJob`, ADR 0041, merged from main after this ADR) get no egress grant: their httpx checks share
+  the 407 problem above in a cluster, and `RemoveAssignmentAsync` for a job id deletes a grant key that never existed
+  (harmless).
 - Explore mode (`MODE=explore`) launches Chromium without the proxy (it has no `AssignSession`); an explore job needs
   its own grant when explore workers run in a cluster.
 - Gateway and Meetings ACL users are listed but their key use was not audited beyond the prefixes in code.
