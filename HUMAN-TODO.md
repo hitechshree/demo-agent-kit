@@ -264,3 +264,8 @@
     - Per platform run `cd apps/worker && LIVE_TESTS=1 uv run pytest -m live tests/live/test_meetings_live.py -s`
       (steps in `docs/runbooks/meetings-live-tests.md`).
     - Add `promtool check rules` and `amtool check-config` steps to CI (not installed locally).
+51. **Tenant and user admin API (follow-up, ADR 0041)**:
+    - Configure the login provider so only operators get the claim `ops_role=ops`, and admin console tokens carry the
+      `email` claim.
+    - With Docker and Mailpit, run one end-to-end test login, one test playbook job and one user invitation email.
+    - Decide whether removing a user should also revoke their sessions at the login provider.

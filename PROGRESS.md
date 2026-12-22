@@ -1,6 +1,6 @@
 STATUS: IN_PROGRESS
 Mode: keyless (no external provider keys in .env or environment; LLM, embeddings, STT, TTS, meetings, CRM, Slack, email all on local substitutes or fakes)
-Current task: merge batch 13 done (2.7 meeting tests and evals); 37 of 38 build tasks merged (0.10 left); paused follow-up worktrees in .worktrees/ to be resumed
+Current task: merge batch 14 done (tenant/user admin API follow-up); 37 of 38 build tasks merged (0.10 left); remaining follow-up worktrees in .worktrees/
 Last updated: 2026-12-16T12:00:00Z
 
 ## Environment (this machine)
@@ -60,6 +60,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 3 | 3.5 Usage metering and plans | DONE (merged; plan allowances/overage policy decisions and real SMTP check SKIPPED-NEEDS-HUMAN, HUMAN-TODO 49) | 3f76c69 | usage metering per tenant/month, plans with minute allowances, usage alerts, hard stop, billing CSV export, admin console usage page; migration 0010_usage (EF 20261217000000_Usage); ADR 0027 |
 | 3 | 3.6 Security hardening | DONE (cluster install SKIPPED-NEEDS-HUMAN, HUMAN-TODO 37; KEDA ScaledJob decision B-008; follow-ups B-009) | 02fcec2 | Helm chart (restricted pods, NetworkPolicies, lint/template in CI), Squid egress proxy + helper, widget CAPTCHA (429 captcha_required after 3 sessions/IP-hash/tenant/hour, fake verifier), retention job (RETENTION_JOB_ENABLED=false default), STRIDE threat model, security overview, red_team.yaml (20 scenarios, unrun); ADR 0028 |
 | 3 | 3.7 Pilot readiness | DONE (Alertmanager run, pager/status-page choice SKIPPED-NEEDS-HUMAN, HUMAN-TODO 36; gaps B-011) | 72f8bc7 | Alertmanager on-call routing (page/warn/status page/heartbeat), meta-alerts, CI `alerting` job (amtool/promtool), pilot runbooks (onboarding, credentials, LOGIN_FAILED, provider outage, visitor deletion, alert routing); ADR 0029 |
+| 3 | Follow-up: tenant and user admin API | DONE (login-provider setup and Docker/Mailpit end-to-end SKIPPED-NEEDS-HUMAN, HUMAN-TODO 51) | f992fa8 | tenant admin (ops role), user invitations by email, app login hints and TOTP (worker TOTP login via pyotp), test login / test playbook jobs via Orchestrator RunTestJob routed to the worker; migration 0011_tenant_admin (EF 20261218000000_TenantAdmin); closes the 3.7 gaps "no tenant/user creation API", "test endpoints 503", "login hints only via import", "totp_secret unused"; ADR 0041 |
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
 
 ## Current task working notes
@@ -121,8 +122,13 @@ dev environment does and also asserts the refusal. It had never run in `make tes
 `make lint` passes; worker unit 1227 + 1 skipped, worker integration 46/46, evals 135 (+1 deselected), eval smoke
 and meetings (11/11, gate meetings_100) ok in fake mode, C# unit 981, C# integration incl. migration up/down
 238/238, admin console 150 unit + 8 e2e, widget 97, stage 26, fixture 31.
+Merge batch 14 (2026-12-22): tenant/user admin API follow-up (f992fa8, branch phase3/task-fu-tenant-admin-api,
+already contained main; no conflicts, no fixes; EF designer = snapshot). After batch 14: `make lint` passes; worker
+unit 1250 + 1 skipped, worker integration 46 (45 + test_live_voice barge-in test failed once at the 3.0 s latency
+limit during a slow 16-min run, passed alone; B-020), evals 135, eval smoke and meetings 11/11 ok (fake), C# unit
+1004, C# integration incl. migration up/down 248/248, admin console 150 unit + 8 e2e, widget 97, stage 26, fixture 31.
 Still paused: worktrees in .worktrees/ (fu-hardening,
-fu-tenant-admin, fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
+fu-objectstore, fu-explorer, fu-egress, fu-audit, fu-review; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 
 ## Assumptions

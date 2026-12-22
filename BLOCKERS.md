@@ -155,3 +155,12 @@
 - The per-language Sarvam speaker is not wired into TTS voice selection.
 - Closing, idle and meeting fixed replies are still English in 24 languages.
 - Indic tokenising splits words at vowel signs (affects matching of phrases and claims).
+
+## B-020 Flaky worker voice integration test under load (open, test follow-up, not a human blocker)
+- Seen: 2026-12-22, merge batch 14 (tenant/user admin API).
+- `apps/worker/tests/integration/test_live_voice.py::test_voice_turn_runs_the_loop_with_a_tool_then_barge_in_cuts_it`
+  failed once in a full worker integration run that took 16 minutes (normally about 2): first audio came 3.000 s after
+  end of speech against a `< 3.0` s limit. It passed when run alone. The test (task 1.7) and the voice code were not
+  changed by the merge.
+- Next: if it flakes again, measure the latency from a monotonic baseline closer to the turn start or give the limit
+  headroom on slow machines; keep the 3 s target in the production metric.
