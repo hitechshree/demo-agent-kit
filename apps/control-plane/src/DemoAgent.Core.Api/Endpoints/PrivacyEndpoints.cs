@@ -57,6 +57,9 @@ internal static class PrivacyEndpoints
                     .Select(v => v.Id).ToListAsync(ct).ConfigureAwait(false);
                 var sessions = await db.Sessions.Where(s => s.VisitorId != null && visitors.Contains(s.VisitorId.Value))
                     .Select(s => s.Id).ToListAsync(ct).ConfigureAwait(false);
+                // Webhook payloads (brief.ready carries the brief) go with the briefs (ADR 0026).
+                await db.IntegrationDeliveries.Where(d => d.SessionId != null && sessions.Contains(d.SessionId.Value))
+                    .ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.Briefs.Where(b => sessions.Contains(b.SessionId)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.SessionEvents.Where(e => sessions.Contains(e.SessionId)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
                 await db.Sessions.Where(s => sessions.Contains(s.Id))

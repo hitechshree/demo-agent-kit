@@ -1,4 +1,5 @@
 using DemoAgent.Shared.Hosting;
+using DemoAgent.Shared.Sarvam;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -6,8 +7,8 @@ namespace DemoAgent.Shared.Embeddings;
 
 /// <summary>
 /// Registers <see cref="IEmbeddingProvider"/> from EMBEDDING_MODEL: <c>ollama/&lt;model&gt;</c> (OLLAMA_BASE_URL, no
-/// key), <c>openai/&lt;model&gt;</c> (OPENAI_API_KEY required) or <c>fake/hash</c>. Unset means fake in local/dev/test
-/// and is an error elsewhere.
+/// key), <c>openai/&lt;model&gt;</c> (OPENAI_API_KEY required), <c>sarvam/&lt;model&gt;</c> (SARVAM_API_KEY required,
+/// EMBEDDING_DIM=768; ADR 0037) or <c>fake/hash</c>. Unset means fake in local/dev/test and is an error elsewhere.
 /// </summary>
 public static class EmbeddingSetup
 {
@@ -52,9 +53,43 @@ public static class EmbeddingSetup
                     : options.OpenAiApiKey;
                 AddHttp(services, OpenAiBaseUrl, model, apiModel, options.Dimensions, key);
                 return services;
+            case "sarvam":
+                AddSarvam(services, options, apiModel);
+                return services;
             default:
-                throw new InvalidOperationException("EMBEDDING_MODEL must be ollama/<model>, openai/<model> or fake/hash.");
+                throw new InvalidOperationException(
+                    "EMBEDDING_MODEL must be ollama/<model>, openai/<model>, sarvam/<model> or fake/hash.");
         }
+    }
+
+    private static void AddSarvam(IServiceCollection services, EmbeddingOptions options, string apiModel)
+    {
+        var key = SarvamApi.RequireKey(options.SarvamApiKey, "sarvam embeddings");
+        var baseUri = SarvamApi.BaseUri(options.SarvamBaseUrl);
+        if (string.IsNullOrWhiteSpace(apiModel))
+        {
+            throw new InvalidOperationException("EMBEDDING_MODEL must name the Sarvam model, e.g. sarvam/embeddinggemma-2.");
+        }
+
+        if (options.Dimensions != SarvamEmbeddingProvider.NativeDimensions)
+        {
+            throw new InvalidOperationException(
+                $"Sarvam embeddings have {SarvamEmbeddingProvider.NativeDimensions} dimensions; set EMBEDDING_DIM={SarvamEmbeddingProvider.NativeDimensions}.");
+        }
+
+        if (options.SarvamMaxRetries is < 0 or > 10)
+        {
+            throw new InvalidOperationException("SARVAM_MAX_RETRIES must be between 0 and 10.");
+        }
+
+        services.AddHttpClient(HttpClientName, http =>
+        {
+            http.BaseAddress = baseUri;
+            http.Timeout = Timeout;
+        });
+        services.AddSingleton<IEmbeddingProvider>(sp => new SarvamEmbeddingProvider(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName), apiModel, options.Dimensions, key,
+            options.SarvamMaxRetries));
     }
 
     private static void AddHttp(IServiceCollection services, string baseUrl, string model, string apiModel, int dimensions,

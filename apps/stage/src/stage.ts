@@ -108,7 +108,16 @@ export type PresenceState = 'active' | 'paused';
 export type StageMessage =
   | { readonly kind: 'persona'; readonly name: string }
   | { readonly kind: 'presence'; readonly state: PresenceState }
-  | { readonly kind: 'slide'; readonly deckId: string; readonly index: number; readonly url: string }
+  | {
+      readonly kind: 'slide';
+      readonly deckId: string;
+      readonly index: number;
+      readonly url: string;
+      /** Slides in the deck (ADR 0032), for the "3 / 12" counter; null when the agent did not say. */
+      readonly count: number | null;
+      /** The following slide's image, preloaded so "next" shows instantly; same-origin only. */
+      readonly nextUrl: string | null;
+    }
   | { readonly kind: 'product' };
 
 /**
@@ -125,14 +134,23 @@ export function sameOriginUrl(raw: string, pageOrigin: string): string | null {
   }
 }
 
+export const MAX_SLIDES = 500;
+
 function parseSlide(value: Record<string, unknown>, pageOrigin: string): StageMessage | null {
-  const { deck_id: deckId, slide_index: index, url } = value;
+  const { deck_id: deckId, slide_index: index, url, slide_count: rawCount, next_url: rawNext } = value;
   if (typeof deckId !== 'string' || deckId.length === 0 || deckId.length > 64) return null;
   if (typeof index !== 'number' || !Number.isInteger(index) || index < -1) return null;
   if (index === -1) return { kind: 'product' };
   if (typeof url !== 'string') return null;
   const href = sameOriginUrl(url, pageOrigin);
-  return href === null ? null : { kind: 'slide', deckId, index, url: href };
+  if (href === null) return null;
+  // Optional extras (ADR 0032) never make a slide message invalid; bad values are dropped.
+  const count =
+    typeof rawCount === 'number' && Number.isInteger(rawCount) && rawCount > index && rawCount <= MAX_SLIDES
+      ? rawCount
+      : null;
+  const nextUrl = typeof rawNext === 'string' ? sameOriginUrl(rawNext, pageOrigin) : null;
+  return { kind: 'slide', deckId, index, url: href, count, nextUrl };
 }
 
 /** Parses one `stage` topic payload; null for malformed or unknown messages (they are ignored). */

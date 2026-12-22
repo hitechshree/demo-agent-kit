@@ -121,7 +121,15 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _utf8_console() -> None:
+    """Scenario ids and failure reasons in 26 languages must not crash a cp1252 console (Windows)."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_console()
     args = _parser().parse_args(argv)
     env = dict(os.environ)
     if args.command == "run":

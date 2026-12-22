@@ -14,6 +14,8 @@ using orchestrator::DemoAgent.Orchestrator.Api;
 using orchestrator::DemoAgent.Orchestrator.Pool;
 using orchestrator::DemoAgent.Orchestrator.Sessions;
 using OrchestratorProgram = orchestrator::Program;
+using OrchTestJob = orchestrator::DemoAgent.Orchestrator.Assignment.TestJobRequest;
+using OrchTestJobService = orchestrator::DemoAgent.Orchestrator.Assignment.TestJobService;
 
 namespace DemoAgent.UnitTests.Orchestrator;
 
@@ -140,6 +142,56 @@ public sealed class AssignmentApiTests : IAsyncLifetime
             new StringContent("{\"x\":\"" + new string('a', 20_000) + "\"}", null, "application/json"));
         Assert.True((int)response.StatusCode is 400 or 413, response.StatusCode.ToString());
         Assert.Empty(_publisher.Sent);
+    }
+
+    private static TestJobRequest TestJob(string kind = "test_login", string region = "in") =>
+        new(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), kind, region,
+            System.Text.Json.JsonDocument.Parse("""{"app":{"name":"A"},"credential_ref":"tenant/t/app/a/login"}""").RootElement);
+
+    [Fact]
+    public async Task Test_job_goes_to_a_ready_worker_with_a_job_token()
+    {
+        _pool.Ready.Enqueue("w-7");
+        var request = TestJob("test_playbook");
+
+        Assert.True(await Client().DispatchAsync(request, default));
+
+        var sent = Assert.Single(_publisher.Sent);
+        Assert.Equal("worker.w-7", sent.RoutingKey);
+        Assert.True(sent.Mandatory);
+        var message = Assert.IsType<RunTestJob>(sent.Message);
+        Assert.Equal((request.JobId, request.TenantId, RunTestJobKind.Test_playbook), (message.JobId, message.TenantId, message.Kind));
+        Assert.Equal("tenant/t/app/a/login", message.Spec.GetProperty("credential_ref").GetString());
+        var token = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(message.WorkerToken);
+        Assert.Equal(request.JobId.ToString(), token.GetClaim(DemoAgent.Shared.Auth.WorkerTokens.JobClaim).Value);
+        Assert.False(token.TryGetClaim(DemoAgent.Shared.Auth.WorkerTokens.SessionClaim, out _));
+    }
+
+    [Fact]
+    public async Task Test_job_without_a_ready_worker_or_with_a_bad_request_is_not_sent()
+    {
+        Assert.True(Client().Available);
+        Assert.False(await Client().DispatchAsync(TestJob(), default));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Client().DispatchAsync(TestJob(kind: "explore"), default));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Client().DispatchAsync(TestJob(region: "eu"), default));
+        _pool.Ready.Enqueue("w-gone");
+        _publisher.Unroutable.Add("worker.w-gone");
+        Assert.False(await Client().DispatchAsync(TestJob(), default));
+        _pool.Ready.Enqueue("w-8");
+        _publisher.Throw = true;
+        Assert.False(await Client().DispatchAsync(TestJob(), default));
+        Assert.Empty(_publisher.Sent);
+    }
+
+    [Fact]
+    public void Test_job_problems_are_named()
+    {
+        Assert.Equal("The body is required.", OrchTestJobService.Problem(null, "in"));
+        var ok = new OrchTestJob(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), "test_login", "in",
+            System.Text.Json.JsonDocument.Parse("{}").RootElement);
+        Assert.Null(OrchTestJobService.Problem(ok, "in"));
+        Assert.NotNull(OrchTestJobService.Problem(ok with { JobId = Guid.Empty }, "in"));
+        Assert.NotNull(OrchTestJobService.Problem(ok with { Spec = System.Text.Json.JsonDocument.Parse("[]").RootElement }, "in"));
     }
 
     [Fact]

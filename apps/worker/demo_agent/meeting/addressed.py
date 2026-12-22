@@ -198,6 +198,7 @@ class AddressedDecider:
                     "addressed": decision.addressed,
                     "confidence": decision.confidence,
                     "speaker": decision.speaker,
+                    "rule": decision.rule,  # wake | handover | follow_up | chat | none (dashboard 5)
                 },
             )
         return decision

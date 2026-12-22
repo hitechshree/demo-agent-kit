@@ -134,7 +134,13 @@ def failure(code: c.ErrorCode, started: int, detail: str = "") -> c.ToolResult:
 
 class ActionExecutor:
     def __init__(self, runtime: BrowserRuntime, guardrails: Guardrails, product_map: ProductMap,
-                 emit: EventSink, show_typing: bool = True) -> None:  # fmt: skip
+                 emit: EventSink, show_typing: bool = True, *, cursor_scale: float = 1.0,
+                 highlight_font_px: int | None = None, after_change_ms: int = 0) -> None:  # fmt: skip
+        # Readability (04-worker.md 12.6, meeting/readability.py): slower cursor, larger labels, a pause after
+        # a page change so a meeting audience sees the new screen before the narration.
+        self._cursor_scale = cursor_scale
+        self._highlight_font_px = highlight_font_px
+        self._after_change_ms = after_change_ms
         self._rt = runtime
         self._guard = guardrails
         self._map = product_map
@@ -269,6 +275,8 @@ class ActionExecutor:
             or built.observation.dialogs != before_dialogs
             or self._changed_ratio(before_ids, self._fingerprint(built)) > PAGE_CHANGE_RATIO
         )
+        if changed and self._after_change_ms > 0:
+            await asyncio.sleep(self._after_change_ms / 1000)
         new_url = obs_mod.relative_url(self._rt.page.url) if self._rt.page.url != before_url else None
         message = summary + self._screen_summary(built, changed)
         if not settled:
@@ -313,7 +321,7 @@ class ActionExecutor:
             raise ToolFailure(c.ErrorCode.ELEMENT_NOT_VISIBLE)
         x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         distance = math.dist(self._cursor, (x, y))
-        duration = min(700.0, max(250.0, distance * 0.6))
+        duration = min(700.0, max(250.0, distance * 0.6)) * self._cursor_scale
         await self._rt.page.evaluate(
             "(a) => window.__demoAgentOverlay && window.__demoAgentOverlay.moveCursor(a.x, a.y, a.ms)",
             {"x": x, "y": y, "ms": duration},
@@ -407,8 +415,13 @@ class ActionExecutor:
         if box is None:
             raise ToolFailure(c.ErrorCode.ELEMENT_NOT_VISIBLE)
         await self._rt.page.evaluate(
-            "(a) => window.__demoAgentOverlay && window.__demoAgentOverlay.highlight(a.b, a.l, a.s)",
-            {"b": [box["x"], box["y"], box["width"], box["height"]], "l": label or "", "s": seconds},
+            "(a) => window.__demoAgentOverlay && window.__demoAgentOverlay.highlight(a.b, a.l, a.s, a.f)",
+            {
+                "b": [box["x"], box["y"], box["width"], box["height"]],
+                "l": label or "",
+                "s": seconds,
+                "f": self._highlight_font_px,
+            },
         )
         return f'Highlighted "{name}".'
 

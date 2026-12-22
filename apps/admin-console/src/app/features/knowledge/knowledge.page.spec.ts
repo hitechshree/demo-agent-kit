@@ -7,6 +7,9 @@ import { Role } from '../../core/auth/roles';
 import { fakeAuth } from '../../../testing/fakes';
 import { KnowledgePage } from './knowledge.page';
 
+/** Full-page flow; under coverage on a loaded machine it can exceed the default 5 s (BLOCKERS B-013). */
+const SLOW_UI_TEST_MS = 15_000;
+
 const source: KnowledgeSource = {
   id: 'k1',
   app_id: null,
@@ -77,7 +80,7 @@ describe('KnowledgePage', () => {
     del.flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
     expect(el.querySelectorAll('tr[mat-row]').length).toBe(1);
-  });
+  }, SLOW_UI_TEST_MS);
 
   it('shows API errors and hides changes for viewers', async () => {
     const fixture = await setup('viewer', []);

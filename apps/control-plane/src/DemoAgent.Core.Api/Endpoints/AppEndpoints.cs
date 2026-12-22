@@ -12,15 +12,40 @@ namespace DemoAgent.Core.Api.Endpoints;
 
 internal sealed record AppRequest(
     string Name, string BaseUrl, string[] UrlAllowlist, string LoginMethod, string? ResetMethod, string? ResetHookUrl,
-    int? ZoomPercent, int? ViewportWidth, int? ViewportHeight);
+    int? ZoomPercent, int? ViewportWidth, int? ViewportHeight, string[]? LoginUrlGlobs = null, string? HomeMarker = null);
 
+/// <summary>
+/// <c>login_url_globs</c> / <c>home_marker</c> are the app's own login hints (ADR 0041; they win over the map's). Credentials
+/// are never returned: only whether they and a TOTP secret are stored.
+/// </summary>
 internal sealed record AppResponse(
     Guid Id, string Name, string BaseUrl, string[] UrlAllowlist, string LoginMethod, string ResetMethod,
     string? ResetHookUrl, int ZoomPercent, int ViewportWidth, int ViewportHeight, string Status, bool HasCredentials,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    bool HasTotp, string[] LoginUrlGlobs, string HomeMarker, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 /// <summary>Password login, or the test user of an SSO login. Stored in the secret store, never returned.</summary>
 internal sealed record CredentialsRequest(string Username, string Password, string? TotpSecret);
+
+/// <summary>Sets (base32 secret) or clears (null or empty) the TOTP secret of the stored login, without resending the password.</summary>
+internal sealed record TotpRequest(string? TotpSecret);
+
+/// <summary>RFC 6238 shared secrets are base32 (authenticator apps show them grouped by spaces).</summary>
+internal static partial class TotpSecrets
+{
+    public const string Key = "totp_secret";
+
+    /// <summary>Upper case, no spaces or padding; null for an empty value.</summary>
+    public static string? Normalize(string? value)
+    {
+        var compact = value?.Replace(" ", "", StringComparison.Ordinal).TrimEnd('=').ToUpperInvariant();
+        return string.IsNullOrEmpty(compact) ? null : compact;
+    }
+
+    public static bool IsValid(string? value) => Normalize(value) is not { } s || Base32().IsMatch(s);
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Z2-7]{16,128}$")]
+    private static partial System.Text.RegularExpressions.Regex Base32();
+}
 
 internal sealed class AppRequestValidator : AbstractValidator<AppRequest>
 {
@@ -44,6 +69,11 @@ internal sealed class AppRequestValidator : AbstractValidator<AppRequest>
         RuleFor(r => r.ZoomPercent).Must(z => z is null || Zooms.Contains(z.Value)).WithMessage("zoom_percent must be 90, 100, 110, 125 or 150.");
         RuleFor(r => r.ViewportWidth).InclusiveBetween(800, 2560);
         RuleFor(r => r.ViewportHeight).InclusiveBetween(600, 1600);
+        RuleFor(r => r.LoginUrlGlobs).Must(l => l is null || l.Length <= 10).WithMessage("login_url_globs takes at most 10 globs.");
+        RuleForEach(r => r.LoginUrlGlobs).NotEmpty().MaximumLength(500).Must(urls.IsAllowedGlob)
+            .WithMessage($"login_url_globs entries are URL globs for {scheme} host.");
+        RuleFor(r => r.HomeMarker).MaximumLength(200).Must(m => m is null || !m.Any(char.IsControl))
+            .WithMessage("home_marker must be plain text of at most 200 characters.");
     }
 }
 
@@ -54,8 +84,16 @@ internal sealed class CredentialsRequestValidator : AbstractValidator<Credential
         RuleLevelCascadeMode = CascadeMode.Stop;
         RuleFor(r => r.Username).NotEmpty().MaximumLength(320);
         RuleFor(r => r.Password).NotEmpty().MaximumLength(1024);
-        RuleFor(r => r.TotpSecret).MaximumLength(128);
+        RuleFor(r => r.TotpSecret).MaximumLength(160).Must(TotpSecrets.IsValid)
+            .WithMessage("totp_secret must be a base32 secret (16 to 128 characters A-Z and 2-7).");
     }
+}
+
+internal sealed class TotpRequestValidator : AbstractValidator<TotpRequest>
+{
+    public TotpRequestValidator() =>
+        RuleFor(r => r.TotpSecret).MaximumLength(160).Must(TotpSecrets.IsValid)
+            .WithMessage("totp_secret must be a base32 secret (16 to 128 characters A-Z and 2-7).");
 }
 
 /// <summary>/v1/apps, credentials and login test (03-api.md section 4.2). Reads: viewer; writes: admin.</summary>
@@ -70,6 +108,8 @@ internal static class AppEndpoints
         group.MapPut("/{id:guid}", UpdateAsync).RequireAuthorization(Roles.Admin).AddEndpointFilter<ValidationFilter<AppRequest>>();
         group.MapPut("/{id:guid}/credentials", SetCredentialsAsync).RequireAuthorization(Roles.Admin)
             .AddEndpointFilter<ValidationFilter<CredentialsRequest>>();
+        group.MapPut("/{id:guid}/credentials/totp", SetTotpAsync).RequireAuthorization(Roles.Admin)
+            .AddEndpointFilter<ValidationFilter<TotpRequest>>();
         group.MapPost("/{id:guid}/test-login", TestLoginAsync).RequireAuthorization(Roles.Admin);
         return group;
     }
@@ -130,9 +170,9 @@ internal static class AppEndpoints
     {
         var app = await FindAppAsync(db, id, ct).ConfigureAwait(false);
         var secret = new Dictionary<string, string> { ["username"] = body.Username, ["password"] = body.Password };
-        if (!string.IsNullOrEmpty(body.TotpSecret))
+        if (TotpSecrets.Normalize(body.TotpSecret) is { } totp)
         {
-            secret["totp_secret"] = body.TotpSecret;
+            secret[TotpSecrets.Key] = totp;
         }
 
         await secrets.SetAsync(app.CredentialRef, secret, ct).ConfigureAwait(false);
@@ -141,10 +181,42 @@ internal static class AppEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> TestLoginAsync(Guid id, DemoAgentDb db, IAgentJobs jobs, CancellationToken ct)
+    /// <summary>
+    /// Sets or clears only the TOTP secret of the stored login (hard rule 4: secret store only, never echoed or logged).
+    /// 409 when no credentials are stored yet: the secret belongs to a username.
+    /// </summary>
+    private static async Task<IResult> SetTotpAsync(Guid id, TotpRequest body, HttpContext http, DemoAgentDb db,
+        ISecretStore secrets, CancellationToken ct)
     {
         var app = await FindAppAsync(db, id, ct).ConfigureAwait(false);
-        return Results.Ok(await jobs.TestLoginAsync(app, ct).ConfigureAwait(false));
+        var stored = await secrets.GetAsync(app.CredentialRef, ct).ConfigureAwait(false)
+            ?? throw ApiException.Conflict("Store the app's credentials before its TOTP secret.");
+        var secret = stored.Where(kv => kv.Key != TotpSecrets.Key).ToDictionary(kv => kv.Key, kv => kv.Value);
+        var totp = TotpSecrets.Normalize(body.TotpSecret);
+        if (totp is not null)
+        {
+            secret[TotpSecrets.Key] = totp;
+        }
+
+        await secrets.SetAsync(app.CredentialRef, secret, ct).ConfigureAwait(false);
+        await http.AuditAsync(db, app.TenantId, totp is null ? "app.credentials.totp_cleared" : "app.credentials.totp_set",
+            "target_app", app.Id, null, null, ct).ConfigureAwait(false);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Queues a short login check in a worker (ADR 0041): 202 with the job to poll at <c>GET /v1/jobs/{id}</c>; 503
+    /// <c>no_capacity</c> when no worker or broker is available; 409 while a check of this app is running.
+    /// </summary>
+    private static async Task<IResult> TestLoginAsync(Guid id, HttpContext http, DemoAgentDb db, Jobs.TestJobs jobs,
+        CancellationToken ct)
+    {
+        var app = await FindAppAsync(db, id, ct).ConfigureAwait(false);
+        await http.AuditAsync(db, app.TenantId, "job.test_login", "target_app", app.Id, null, null, ct).ConfigureAwait(false);
+        var started = await jobs.TestLoginAsync(app, await http.CurrentUserIdAsync(db, ct).ConfigureAwait(false), ct)
+            .ConfigureAwait(false);
+        return Results.Accepted($"/v1/jobs/{started.JobId}", started);
     }
 
     private static TargetApp ToEntity(AppRequest r, TargetApp current) => new()
@@ -156,7 +228,7 @@ internal static class AppEndpoints
         UrlAllowlist = r.UrlAllowlist,
         LoginMethod = r.LoginMethod,
         CredentialRef = current.CredentialRef,
-        LoginScript = current.LoginScript,
+        LoginScript = Maps.LoginHints.Merge(current.LoginScript, r.LoginUrlGlobs, r.HomeMarker),
         ResetMethod = r.ResetMethod ?? "none",
         ResetHookUrl = r.ResetMethod == "http_hook" ? r.ResetHookUrl : null,
         ResetPlaybookId = current.ResetPlaybookId,
@@ -170,8 +242,10 @@ internal static class AppEndpoints
 
     private static async Task<AppResponse> ToResponseAsync(TargetApp a, ISecretStore secrets, CancellationToken ct)
     {
-        var hasCredentials = await secrets.GetAsync(a.CredentialRef, ct).ConfigureAwait(false) is not null;
+        var stored = await secrets.GetAsync(a.CredentialRef, ct).ConfigureAwait(false);
+        var hints = Maps.LoginHints.OfApp(a);
         return new AppResponse(a.Id, a.Name, a.BaseUrl, a.UrlAllowlist, a.LoginMethod, a.ResetMethod, a.ResetHookUrl,
-            a.ZoomPercent, a.ViewportWidth, a.ViewportHeight, a.Status, hasCredentials, a.CreatedAt, a.UpdatedAt);
+            a.ZoomPercent, a.ViewportWidth, a.ViewportHeight, a.Status, stored is not null,
+            stored?.ContainsKey(TotpSecrets.Key) == true, hints.LoginUrlGlobs, hints.HomeMarker, a.CreatedAt, a.UpdatedAt);
     }
 }

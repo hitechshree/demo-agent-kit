@@ -79,6 +79,29 @@ public sealed class TokenMinter
         });
     }
 
+    /// <summary>Lifetime of a test-job token (ADR 0041): the job times out in Core.Api after 5 minutes.</summary>
+    public static readonly TimeSpan JobTokenLifetime = TimeSpan.FromMinutes(10);
+
+    /// <summary>A worker JWT for one test job: <c>job_id</c> instead of <c>session_id</c>, so no session route accepts it.</summary>
+    public string JobToken(Guid jobId, Guid tenantId, string workerId)
+    {
+        var now = _clock.GetUtcNow().UtcDateTime;
+        return _handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = WorkerTokens.Issuer,
+            Audience = WorkerTokens.Audience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now + JobTokenLifetime,
+            Claims = new Dictionary<string, object>
+            {
+                ["sub"] = workerId, [WorkerTokens.JobClaim] = jobId.ToString(), [WorkerTokens.TenantClaim] = tenantId.ToString(),
+                [WorkerTokens.ScopeClaim] = WorkerTokens.Scope,
+            },
+            SigningCredentials = new SigningCredentials(_workerKey, SecurityAlgorithms.HmacSha256),
+        });
+    }
+
     private string LiveKit(Guid sessionId, string identity, string name, TimeSpan lifetime, Dictionary<string, object> video)
     {
         var now = _clock.GetUtcNow().UtcDateTime;

@@ -180,7 +180,7 @@ public sealed class MeetingBriefTests
         var metrics = DeliveryTests.Metrics();
         var pipeline = new SessionCompletedHandler(store, Service(new FakeLlm()),
             new BriefDelivery(email, new FakeSlackNotifier(), new MemorySecretStore(), metrics, NullLogger<BriefDelivery>.Instance),
-            publisher, metrics, options, TimeProvider.System, NullLogger<SessionCompletedHandler>.Instance);
+            UsageMeterTests.Meter(new FakeUsageStore(), email), publisher, metrics, options, TimeProvider.System, NullLogger<SessionCompletedHandler>.Instance);
         return new Rig(new MeetingEndedHandler(store, pipeline, options, TimeProvider.System, NullLogger<MeetingEndedHandler>.Instance),
             store, publisher, email);
     }

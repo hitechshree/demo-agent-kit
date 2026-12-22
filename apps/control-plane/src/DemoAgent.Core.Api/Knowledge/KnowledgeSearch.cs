@@ -43,7 +43,7 @@ internal sealed class KnowledgeSearch(DemoAgentDb db, IEmbeddingProvider embeddi
             return [];
         }
 
-        var native = (await embeddings.EmbedAsync([query], ct).ConfigureAwait(false))[0];
+        var native = (await embeddings.EmbedAsync([query], EmbeddingPurpose.Query, ct).ConfigureAwait(false))[0];
         var embedding = new Vector(EmbeddingVectors.ToStored(native));
         var hits = new List<KnowledgeSearchHit>();
         var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
