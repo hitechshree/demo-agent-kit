@@ -74,11 +74,11 @@
 
 ## B-010 Explorer follow-ups (open, code follow-up, not a human blocker)
 - Seen: 2026-12-16, task 3.1 merge.
-- Orchestrator hand-off of explore jobs is a stub (logs only); worker progress -> recorder not wired; explorer
-  screenshots not in the object store; explorer alerts not routed through Integrations.
-- Skipped test: `apps/worker/tests/unit/test_screencast.py::test_cdp_screencast_acks_keeps_newest_and_decodes` failed 3
-  times in the batch-3 merge run (also alone; test and screencast.py unchanged since task 0.7): `cast.undecodable`
-  stays 0 within the 2 s poll on this slow machine. Marked `pytest.mark.skip`; investigate the timing and re-enable.
+- Resolved 2026-12-22 (merge batch 16, ADR 0043): Orchestrator hand-off of explore jobs, worker progress -> recorder and
+  explorer screenshots in the object store are built. Still open: explorer alerts not routed through Integrations.
+- Resolved 2026-12-22: `apps/worker/tests/unit/test_screencast.py::test_cdp_screencast_acks_keeps_newest_and_decodes`
+  now waits on conditions instead of fixed short timeouts; the skip was removed and it passed in the full batch-16 run.
+  (Earlier: failed 3 times in the batch-3 run because `cast.undecodable` stayed 0 within a 2 s poll.)
 
 ## B-011 Pilot readiness gaps (open, code follow-up, not a human blocker)
 - Seen: 2026-12-16, task 3.7 merge.

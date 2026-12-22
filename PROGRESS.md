@@ -62,6 +62,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 3 | 3.7 Pilot readiness | DONE (Alertmanager run, pager/status-page choice SKIPPED-NEEDS-HUMAN, HUMAN-TODO 36; gaps B-011) | 72f8bc7 | Alertmanager on-call routing (page/warn/status page/heartbeat), meta-alerts, CI `alerting` job (amtool/promtool), pilot runbooks (onboarding, credentials, LOGIN_FAILED, provider outage, visitor deletion, alert routing); ADR 0029 |
 | 3 | Follow-up: tenant and user admin API | DONE (login-provider setup and Docker/Mailpit end-to-end SKIPPED-NEEDS-HUMAN, HUMAN-TODO 51) | f992fa8 | tenant admin (ops role), user invitations by email, app login hints and TOTP (worker TOTP login via pyotp), test login / test playbook jobs via Orchestrator RunTestJob routed to the worker; migration 0011_tenant_admin (EF 20261218000000_TenantAdmin); closes the 3.7 gaps "no tenant/user creation API", "test endpoints 503", "login hints only via import", "totp_secret unused"; ADR 0041 |
 | 3 | Follow-up: review fixes | DONE (brief prompt v3/v4 real-model evals SKIPPED-NEEDS-HUMAN, HUMAN-TODO 52) | 67b8cd6 | per-address webhook rate-limit buckets in the Gateway, brief prompts v3/v4 wrap untrusted session text (links removed, transcript masked), model-only qualification weight capped, spoken emails/phone numbers masked in PiiMask.Text; ADR 0046 |
+| 3 | Follow-up: explorer hand-off | DONE (ADR review and Docker explore run SKIPPED-NEEDS-HUMAN, HUMAN-TODO 53) | 3f7c4e8 | explore/replay jobs handed to workers through the Orchestrator, progress to the job recorder, screenshots in the object store, untaken jobs failed after an hour, explorer uses the SECRET_STORE_KIND adapter, feature-grouping input wrapped in untrusted_screen; CDP screencast test re-enabled (waits on conditions); ADR 0043 |
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
 
 ## Current task working notes
@@ -132,8 +133,12 @@ Merge batch 15 (2026-12-22): review fixes follow-up (67b8cd6, phase3/task-fu-rev
 After it: lint ok; worker unit 1250 + 1 skipped, worker integration 46, evals 135, eval smoke + meetings 11/11 ok,
 C# unit 1051, C# integration 248, admin console 150 + 8 e2e (map-designer e2e flaked once, passed on rerun; B-013),
 widget 97, stage 26, fixture 31.
+Merge batch 16 (2026-12-22): explorer hand-off follow-up (3f7c4e8, phase3/task-fu-explorer-handoff; no conflicts, no
+fixes). After it: lint ok; worker unit 1286 (0 skipped: the re-enabled screencast test passes), worker integration 46,
+evals 135, smoke + meetings 11/11 ok, C# unit 1069, C# integration 255, admin console 150 + 8 e2e, widget 97, stage
+26, fixture 31.
 Still paused: worktrees in .worktrees/ (fu-hardening,
-fu-objectstore, fu-explorer, fu-egress, fu-audit; several have uncommitted work). Then 2.7,
+fu-objectstore, fu-egress, fu-audit; several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 
 ## Assumptions

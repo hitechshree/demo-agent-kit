@@ -271,3 +271,6 @@
     - Decide whether removing a user should also revoke their sessions at the login provider.
 52. **Review fixes (follow-up, ADR 0046)**: with a real model key, rerun the brief prompt evals for prompt versions v3
     and v4 (untrusted session text wrapped) and compare brief quality with v2.
+53. **Explorer hand-off (follow-up, ADR 0043)**: review ADR 0043; then run one real explore job end to end with Docker
+    (`docker compose up explorer` with `ORCHESTRATOR_URL` and `WORKER_TOKEN_SIGNING_KEY` set) and check progress,
+    screenshots in the object store and the draft map.
