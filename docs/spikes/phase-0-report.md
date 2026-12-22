@@ -69,7 +69,35 @@ meets the 300 ms classifier budget. Token cost $0 (local); machine time 23-351 s
 
 ### 0.10 End-to-end demo
 
-<!-- DEMO-RESULTS -->
+Built (ADR [0010](../adr/0010-phase0-demo-transport.md)): `demo_agent/spikes/demo_server.py` serves the test
+page `apps/widget/dev/demo-test.html` on 127.0.0.1:8091 and wires the production session code (VAD, STT, turn
+detection, TTS, fillers, `AgentLoop` with typed tools, `ActionExecutor` + `Guardrails`, `CdpScreencast`) to the
+page over one local WebSocket. `voice/agent_bridge.py` plugs the agent loop into LiveKit Agents as its LLM;
+`AgentLoop.handle_turn(on_speech=...)` speaks each line before its tool runs. `demo_agent/spikes/demo_record.py`
+plays scripted buyer lines (Kokoro voice) into the page, records it with Playwright and muxes the video and both
+voices into `docs/spikes/demo.mp4` (git-ignored) plus a transcript `docs/spikes/demo-run.json`.
+
+What ran on 2026-12-22 (local-mode numbers):
+| Check | Result |
+| --- | --- |
+| Unit tests for the demo path (`test_demo`, `test_agent_bridge`, `test_stream_io`, `test_screencast`, `test_agent_loop`; fake LLM, fake voice) | 84 passed, 1 skipped (141 s) |
+| `ruff check`, `ruff format --check`, `mypy --strict` (worker) | pass |
+| Recorder against the fixture app (http://localhost:4000) with local Ollama `qwen3:4b-instruct` | **Not completed.** Run 1 failed at once (LiveKit plugin imported from a worker thread; fixed in `demo_record.py`). Run 2 spent 12 minutes in start-up (buyer-voice synthesis and model loading) on a CPU shared with about ten other builds, without reaching the browser, and was stopped to meet the deadline. No end-to-end latency was measured in this task. |
+
+Expected speed when it does run, from the spikes above: first audio about 1.1 s (the filler), the answer 10-20 s
+later, 40-100 s per browser task, and the local model fails the real demo tasks (0/3 on a-e). The recording will
+therefore show the plumbing (voice in, filler, captions, live screen, guardrail notice), not a convincing demo.
+
+**3-minute recording: SKIPPED-NEEDS-HUMAN.** Steps:
+1. On an idle machine (no other builds), with the fixture app on port 4000 and Ollama serving
+   `qwen3:4b-instruct`: `cd apps/worker && uv sync --extra local-voice && uv run python -m demo_agent.voice.models`
+   (once, about 1.3 GB of pinned voice models).
+2. `uv run --extra local-voice python -m demo_agent.spikes.demo_record` (default `--max-seconds 600`,
+   `--turn-timeout 180`). Output: `docs/spikes/demo.mp4` and `docs/spikes/demo-run.json`.
+3. Check the video is at least 3 minutes, and copy the per-turn times from `demo-run.json` into this section as
+   local-mode numbers.
+4. For the real transport: on a network that allows WebRTC, repeat the session through the widget in a LiveKit
+   room (`make up`) and record the screen.
 
 ## Exit criteria (Phase 0)
 | Criterion | Result |
@@ -82,10 +110,10 @@ meets the 300 ms classifier budget. Token cost $0 (local); machine time 23-351 s
 | 0.7 >= 15 fps, < 400 ms | Met up to the LiveKit video source; glass-to-glass SKIPPED-NEEDS-HUMAN (WebRTC). |
 | 0.8 meeting decisions | Met offline; live meeting turns SKIPPED-NEEDS-HUMAN (no Recall.ai key, no real meetings). |
 | 0.9 model choice | Local defaults chosen; production choice SKIPPED-NEEDS-HUMAN (keys). |
-| 0.10 runnable spike, buyer talks in the test page, agent demos the fixture app | See section 0.10. |
-| 0.10 3-minute recording `docs/spikes/demo.mp4` | See section 0.10. |
+| 0.10 runnable spike, buyer talks in the test page, agent demos the fixture app | Built and unit-tested (fakes); live run against the fixture app not completed here (section 0.10). |
+| 0.10 3-minute recording `docs/spikes/demo.mp4` | SKIPPED-NEEDS-HUMAN (steps in section 0.10). |
 | 5 ADRs written | Met: 0002, 0003, 0004, 0005, 0009 (+ 0010 for the demo transport). |
-| `make up` and `make test` green | `make up` needs Docker: SKIPPED-NEEDS-HUMAN on this laptop (no Docker). `make test`: see section 0.10. |
+| `make up` and `make test` green | `make up` needs Docker: SKIPPED-NEEDS-HUMAN on this laptop (no Docker). `make test`: the worker tests this task touches pass (84 passed, 1 skipped); the full suite was not run on this shared machine. |
 
 ## Open questions
 1. **Production models and voice providers.** Every quality and latency target that involves the LLM is out of
@@ -99,6 +127,7 @@ meets the 300 ms classifier budget. Token cost $0 (local); machine time 23-351 s
 5. **Hindi answer latency** (29 s p50 locally) needs a hosted STT/TTS and LLM to judge.
 
 ## Needs a human
+0. Record the 3-minute demo: steps in section 0.10.
 1. On a machine where WebRTC is allowed, start the stack (`make up`), open the widget test page, talk to the agent
    for 3 minutes in a LiveKit room, and record the screen; compare with `docs/spikes/demo.mp4`.
 2. With provider keys in the secret store: re-run `browser_bench --runs 3`, the voice bench and the model bake-off
