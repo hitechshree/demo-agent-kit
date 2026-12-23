@@ -32,7 +32,7 @@ PROMPT_VERSIONS: dict[str, int] = {
     "demo_system": 1,
     "turn_input": 1,
     "history_summary": 1,
-    "meeting_addressed": 1,
+    "meeting_addressed": 2,
     "recovery_step": 1,
     "explorer_page_summary": 1,
     "explorer_feature_grouping": 2,
@@ -187,11 +187,16 @@ def render_meeting_addressed(
     seconds_since_agent: int,
     agent_last_text: str,
 ) -> str:
-    """05-prompts.md section 3. `recent` = (speaker, text) pairs, oldest first."""
+    """05-prompts.md section 3. `recent` = (speaker, text) pairs, oldest first.
+
+    Names and speech come from participants, so both go inside `<untrusted_transcript>` (hard rule 5)."""
     return render(
         "meeting_addressed",
         persona={"name": persona_name},
-        recent=[{"speaker": speaker, "text": text} for speaker, text in recent],
+        recent=[
+            {"speaker": neutralize_untrusted(speaker), "text": neutralize_untrusted(text)}
+            for speaker, text in recent
+        ],
         seconds_since_agent=seconds_since_agent,
         agent_last_text=agent_last_text,
     ).text
