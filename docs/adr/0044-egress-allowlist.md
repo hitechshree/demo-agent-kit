@@ -15,7 +15,7 @@ Redis, RabbitMQ, LiveKit secrets); (3) workers must not be able to write another
      the session was assigned). TTL = session `max_minutes` + 10 min. Written atomically (MULTI: DEL, HSET, EXPIRE).
    - `egress:app:<app_id>` HASH `url_allowlist` (current list). TTL 24 h, rewritten on every app create/update.
    - The helper uses the app's current list when present, else the session snapshot. So an allowlist edit (narrowing
-     included) reaches live sessions on the proxy's next check (external ACL `ttl=30`), and an expired app key never
+     included) reaches live sessions on the proxy's next check (external ACL `ttl=5`, see the 2026-12-23 amendment), and an expired app key never
      widens anything: the snapshot was read from the database at assignment.
 2. **Orchestrator owns session grants.** Core.Api's `AssignRequest` now carries the app's `url_allowlist` (optional,
    additive; validated: at most 50 entries of at most 500 chars). Before taking a worker, `AssignmentService` creates
@@ -27,8 +27,15 @@ Redis, RabbitMQ, LiveKit secrets); (3) workers must not be able to write another
    allowlist gets no grant and no token.
 3. **Core.Api owns app keys.** `AppEgressSync` publishes after `POST /v1/apps` and `PUT /v1/apps/{id}`; Core.Api now
    needs `REDIS_URL` outside local/dev/test (local/dev/test without it: `NoEgressAllowlistStore`). The database
-   change is already committed, so a Redis failure is logged (error) and not returned to the admin; live sessions
-   then keep their snapshot until they end. App deletion does not exist yet; the 24 h TTL cleans up.
+   change is already committed, so a Redis failure is not returned to the admin. Amended 2026-12-23 (review H2): the
+   publish is tried 3 times (waits 200 ms, 1 s) on Redis/timeout errors, then logged (error); `AppEgressReconciler`
+   (Core.Api hosted service, registered only with `REDIS_URL`) republishes every app's allowlist from
+   `core.target_apps` through the ops role every 30 s (keyset pages of 500), so a failed publish, a Redis failover or a
+   flushed key is repaired within one pass instead of leaving live sessions on an older, wider snapshot. Squid's helper
+   caches are lowered to a few seconds (values `egressProxy.authCredentialsTtlSeconds`, `aclTtlSeconds`,
+   `aclNegativeTtlSeconds`, default 5 s each, positive and negative): worst case for a narrowing to reach new requests
+   is about 30 s + 5 s. Not covered: CONNECT tunnels and WebSockets already open keep running until they close (review
+   H2b; needs `client_lifetime`/session teardown). App deletion does not exist yet; the 24 h TTL cleans up.
 4. **Helper hardening.** Destination hosts and globs are compared in lower-case punycode (unicode globs are IDNA
    encoded; a wildcard inside an IDN label is refused); IP literals (v4, v6 with or without brackets) only match
    exactly, never through a wildcard; hosts containing fnmatch specials (`[`, `?`) are refused; `host:*` refused.

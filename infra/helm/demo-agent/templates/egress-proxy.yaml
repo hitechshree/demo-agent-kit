@@ -41,9 +41,10 @@ data:
     auth_param basic program /usr/bin/python3 /usr/local/bin/egress_allowlist.py auth
     auth_param basic children 10 startup=2 idle=2
     auth_param basic realm demo-agent-egress
-    auth_param basic credentialsttl 5 minutes
+    # Short caches (ADR 0044): a revoked session or narrowed allowlist applies to new requests within seconds.
+    auth_param basic credentialsttl {{ $p.authCredentialsTtlSeconds | default 5 }} seconds
     acl session_user proxy_auth REQUIRED
-    external_acl_type session_allowlist ttl=30 negative_ttl=5 children-max=10 %LOGIN %DST %PORT /usr/bin/python3 /usr/local/bin/egress_allowlist.py acl
+    external_acl_type session_allowlist ttl={{ $p.aclTtlSeconds | default 5 }} negative_ttl={{ $p.aclNegativeTtlSeconds | default 5 }} children-max=10 %LOGIN %DST %PORT /usr/bin/python3 /usr/local/bin/egress_allowlist.py acl
     acl session_allowed external session_allowlist
 
     http_access deny !safe_ports

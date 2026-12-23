@@ -207,6 +207,11 @@ egressProxy:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: "1", memory: 512Mi}
   secretName: demoagent-egress-proxy   # REDIS_URL only (reads egress:session:<id> keys)
+  # Squid caches of the auth and allowlist helpers (ADR 0044): kept to a few seconds so a revoked session grant or a
+  # narrowed app allowlist reaches new requests quickly. Positive and negative results use the same short TTLs.
+  authCredentialsTtlSeconds: 5
+  aclTtlSeconds: 5
+  aclNegativeTtlSeconds: 5
   # Model, voice, meeting, CRM and messaging provider domains (dstdomain syntax: leading dot = subdomains).
   providerDomains:
     - .openai.com
