@@ -1,7 +1,7 @@
 # 0010: Phase 0 demo runs over a local WebSocket instead of a LiveKit room (task 0.10)
 
 - Status: accepted for Phase 0 only (autonomous build; awaiting human review)
-- Date: 2026-12-15
+- Date: 2026-12-22
 
 ## Context
 Task 0.10 wires the voice pipeline, the browser agent and the screencast into one runnable spike. The production
@@ -12,8 +12,9 @@ media here. The user decided to keep building on this laptop.
 ## Decision
 1. `demo_agent/spikes/demo_server.py` serves a test page (`apps/widget/dev/demo-test.html`) and one WebSocket
    per session on 127.0.0.1. Up: 16 kHz mono PCM16 microphone audio and typed messages. Down: JPEG screen frames
-   (CDP screencast, at most 10 fps), the agent's PCM16 voice at real-time pace, captions, agent state, barge-in
-   `clear`, and a content-free `guardrail` notice.
+   (CDP screencast, at most 10 fps: `SCREEN_FPS = 10` at `demo_server.py` line 64, enforced in
+   `_stream_screen` at line 333, which also skips frames while 20 messages wait), the agent's PCM16 voice at
+   real-time pace, captions, agent state, barge-in `clear`, and a content-free `guardrail` notice.
 2. Everything behind the transport is the production code path: `assemble_session` (VAD, STT, turn detection,
    TTS, fillers), `AgentLoop` with the typed tools, `ActionExecutor` + `Guardrails`, `CdpScreencast`. The agent
    loop is plugged into LiveKit Agents as its LLM through `voice/agent_bridge.py`, so the voice session decides

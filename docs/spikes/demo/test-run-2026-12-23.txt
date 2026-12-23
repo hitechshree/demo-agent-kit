@@ -1,0 +1,9 @@
+# Re-run on 2026-12-23 after the on_speech guard (branch phase0/task-0.10-demo), cwd apps/worker
+$ uv run ruff check demo_agent/agent/loop.py tests/unit/test_agent_loop.py
+All checks passed!
+$ uv run ruff format --check demo_agent/agent/loop.py tests/unit/test_agent_loop.py
+2 files already formatted
+$ .venv/Scripts/python.exe -m pytest tests/unit/test_agent_loop.py -q -p no:cacheprovider
+.......................                                                  [100%]
+23 passed in 130.01s (0:02:10)
+exit=0

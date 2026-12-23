@@ -80,9 +80,9 @@ voices into `docs/spikes/demo.mp4` (git-ignored) plus a transcript `docs/spikes/
 What ran on 2026-12-22 (local-mode numbers):
 | Check | Result |
 | --- | --- |
-| Unit tests for the demo path (`test_demo`, `test_agent_bridge`, `test_stream_io`, `test_screencast`, `test_agent_loop`; fake LLM, fake voice) | 84 passed, 1 skipped (141 s) |
-| `ruff check`, `ruff format --check`, `mypy --strict` (worker) | pass |
-| Recorder against the fixture app (http://localhost:4000) with local Ollama `qwen3:4b-instruct` | **Not completed.** Run 1 failed at once (LiveKit plugin imported from a worker thread; fixed in `demo_record.py`). Run 2 spent 12 minutes in start-up (buyer-voice synthesis and model loading) on a CPU shared with about ten other builds, without reaching the browser, and was stopped to meet the deadline. No end-to-end latency was measured in this task. |
+| Unit tests for the demo path (`test_demo`, `test_agent_bridge`, `test_stream_io`, `test_screencast`, `test_agent_loop`; fake LLM, fake voice) | 84 passed, 1 skipped (141 s) *(session observation, not reproduced; no log file)*. Re-run of `test_agent_loop.py` alone on 2026-12-23: see `docs/spikes/demo/test-run-2026-12-23.txt` |
+| `ruff check`, `ruff format --check`, `mypy --strict` (worker) | pass *(session observation, not reproduced; no log file)*. `ruff check` and `ruff format --check` on the files changed on 2026-12-23: see `docs/spikes/demo/test-run-2026-12-23.txt`; `mypy --strict` not re-run |
+| Recorder against the fixture app (http://localhost:4000) with local Ollama `qwen3:4b-instruct` | **Not completed.** The run account below (both runs, the 12 minutes, "about ten other builds") is a session observation, not reproduced; no log file exists. Run 1 failed at once (LiveKit plugin imported from a worker thread; fixed in `demo_record.py`). Run 2 spent 12 minutes in start-up (buyer-voice synthesis and model loading) on a CPU shared with about ten other builds, without reaching the browser, and was stopped to meet the deadline. No end-to-end latency was measured in this task. |
 
 Expected speed when it does run, from the spikes above: first audio about 1.1 s (the filler), the answer 10-20 s
 later, 40-100 s per browser task, and the local model fails the real demo tasks (0/3 on a-e). The recording will
@@ -113,7 +113,7 @@ therefore show the plumbing (voice in, filler, captions, live screen, guardrail 
 | 0.10 runnable spike, buyer talks in the test page, agent demos the fixture app | Built and unit-tested (fakes); live run against the fixture app not completed here (section 0.10). |
 | 0.10 3-minute recording `docs/spikes/demo.mp4` | SKIPPED-NEEDS-HUMAN (steps in section 0.10). |
 | 5 ADRs written | Met: 0002, 0003, 0004, 0005, 0009 (+ 0010 for the demo transport). |
-| `make up` and `make test` green | `make up` needs Docker: SKIPPED-NEEDS-HUMAN on this laptop (no Docker). `make test`: the worker tests this task touches pass (84 passed, 1 skipped); the full suite was not run on this shared machine. |
+| `make up` and `make test` green | `make up` needs Docker: SKIPPED-NEEDS-HUMAN on this laptop (no Docker). `make test`: the worker tests this task touches pass (84 passed, 1 skipped, session observation, not reproduced; no log file); the full suite was not run on this shared machine. |
 
 ## Open questions
 1. **Production models and voice providers.** Every quality and latency target that involves the LLM is out of

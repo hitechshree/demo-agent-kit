@@ -546,7 +546,10 @@ class AgentLoop:
             t.first_speech_ms = (time.monotonic_ns() - t.started_ns) // 1_000_000
         t.speech.append(text)
         if t.on_speech is not None:
-            await t.on_speech(text)
+            try:
+                await t.on_speech(text)
+            except Exception as exc:  # a failing speech hook must not end the turn either
+                log.warning("agent.on_speech_failed", error=type(exc).__name__)
         if self._svc.speak is not None:
             try:
                 await self._svc.speak(text)

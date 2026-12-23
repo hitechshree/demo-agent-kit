@@ -245,3 +245,24 @@ async def test_on_speech_gets_the_step_limit_line() -> None:
     h = Harness([call("observe")] * 4, [result(True)] * 4)
     await h.loop.handle_turn("x", on_speech=spoken)
     assert lines == [TOO_MANY_STEPS_LINE]
+
+
+async def test_a_failing_on_speech_hook_does_not_end_the_turn() -> None:
+    tools: list[str] = []
+
+    async def broken(text: str) -> None:
+        raise RuntimeError("hook down")
+
+    h = Harness(
+        [call("click", "Opening customers.", element_id=1), say("Here are your customers.")], [result(True)]
+    )
+    original = h.execute
+
+    async def execute(tool: str, args: dict[str, Any]) -> c.ToolResult:
+        tools.append(tool)
+        return await original(tool, args)
+
+    h.loop._execute = execute
+    turn = await h.loop.handle_turn("show customers", on_speech=broken)
+    assert tools == ["click"]
+    assert turn.speech == ("Opening customers.", "Here are your customers.")
