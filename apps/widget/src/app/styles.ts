@@ -7,6 +7,8 @@ export const APP_CSS = `
 @media (prefers-color-scheme: dark) { :host([data-theme="auto"]) { --da-bg:#16191d; --da-fg:#f1f3f5;
   --da-muted:#b8c1ca; --da-line:#3a4249; --da-accent:#8fb0ff; --da-accent-fg:#0b1220; --da-panel:#20252a;
   --da-danger:#ff8a80; } }
+/* The hidden attribute must win over the display rules below (.rec, .lead, ...). */
+[hidden] { display:none !important; }
 .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center;
   justify-content:center; z-index:2147483646; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
 .modal { background:var(--da-bg); color:var(--da-fg); width:min(960px,96vw); height:min(640px,94vh);
