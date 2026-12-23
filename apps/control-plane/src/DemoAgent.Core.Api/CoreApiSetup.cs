@@ -221,6 +221,7 @@ public static class CoreApiSetup
     private static void AddEgressAllowlist(IServiceCollection services, IConfiguration configuration)
     {
         var url = configuration["REDIS_URL"];
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AppEgressSync>();
         if (string.IsNullOrWhiteSpace(url))
         {
@@ -236,6 +237,10 @@ public static class CoreApiSetup
         var options = RedisUrl.Parse(url);
         services.AddSingleton<IEgressAllowlistStore>(_ =>
             new RedisEgressAllowlistStore(StackExchange.Redis.ConnectionMultiplexer.Connect(options)));
+        // Repairs publishes that failed after the database commit (ADR 0044): every app's allowlist is republished
+        // from the database on a short interval.
+        services.AddSingleton<IAppAllowlistSource, OpsAppAllowlistSource>();
+        services.AddHostedService<AppEgressReconciler>();
     }
 
     /// <summary>
