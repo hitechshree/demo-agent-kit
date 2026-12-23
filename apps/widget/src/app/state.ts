@@ -1,8 +1,9 @@
 // Widget view state (06-frontend.md section 1.3). Immutable: the controller replaces it, the view renders it.
 import type { Persona } from './api.ts';
+import type { CaptchaChallenge } from './captcha.ts';
 import type { Caption } from './messages.ts';
 
-export type Phase = 'idle' | 'intro' | 'connecting' | 'live' | 'paused_no_mic' | 'ended' | 'error';
+export type Phase = 'idle' | 'intro' | 'connecting' | 'captcha' | 'live' | 'paused_no_mic' | 'ended' | 'error';
 export type StartMode = 'voice' | 'chat';
 
 export interface ViewState {
@@ -25,6 +26,10 @@ export interface ViewState {
   readonly confirmingEnd: boolean;
   readonly videoTrack: MediaStreamTrack | null;
   readonly audioTrack: MediaStreamTrack | null;
+  /** The CAPTCHA to show in phase `captcha` (ADR 0045). */
+  readonly captcha: CaptchaChallenge | null;
+  /** The previous token was rejected: the captcha step says so. */
+  readonly captchaRetry: boolean;
 }
 
 export function initialState(language: string, bookingUrl: string): ViewState {
@@ -48,6 +53,8 @@ export function initialState(language: string, bookingUrl: string): ViewState {
     confirmingEnd: false,
     videoTrack: null,
     audioTrack: null,
+    captcha: null,
+    captchaRetry: false,
   };
 }
 

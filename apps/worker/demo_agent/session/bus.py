@@ -15,7 +15,7 @@ import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Protocol, TypeVar
 from uuid import UUID
 
 import aio_pika
@@ -24,6 +24,7 @@ from aio_pika.abc import AbstractIncomingMessage, AbstractRobustConnection
 from pydantic import BaseModel, ValidationError
 
 from demo_agent.contracts.models import (
+    AssignExplore,
     AssignSession,
     MeetingCommand,
     RunTestJob,
@@ -45,6 +46,7 @@ MAX_COMMAND_BYTES = 4 * 1024
 
 # What a ready worker can be handed on its own queue: a session, or one short test job (ADR 0041).
 WorkerMessage = AssignSession | RunTestJob
+T = TypeVar("T", bound=BaseModel)
 
 
 class Bus(Protocol):
@@ -88,6 +90,16 @@ def parse_meeting_command(body: bytes) -> MeetingCommand | None:
         return None
     try:
         return MeetingCommand.model_validate_json(body)
+    except ValidationError:
+        return None
+
+
+def parse_explore_assignment(body: bytes) -> AssignExplore | None:
+    """A valid AssignExplore or None (ADR 0043); same limits as AssignSession."""
+    if len(body) > MAX_ASSIGN_BYTES:
+        return None
+    try:
+        return AssignExplore.model_validate_json(body)
     except ValidationError:
         return None
 
@@ -152,14 +164,21 @@ class RabbitBus:  # pragma: no cover - needs a broker; covered by the Docker int
         self._exchange = await self._channel.get_exchange(EXCHANGE, ensure=True)
 
     async def listen_for_assignment(self, worker_id: str) -> asyncio.Queue[WorkerMessage]:
+        return await self._listen(worker_id, parse_worker_message)
+
+    async def listen_for_explore(self, worker_id: str) -> asyncio.Queue[AssignExplore]:
+        """MODE=explore: the same own queue `worker.<id>`, carrying one AssignExplore (ADR 0043)."""
+        return await self._listen(worker_id, parse_explore_assignment)
+
+    async def _listen(self, worker_id: str, parse: Callable[[bytes], T | None]) -> asyncio.Queue[T]:
         assert self._channel is not None
-        inbox: asyncio.Queue[WorkerMessage] = asyncio.Queue()
+        inbox: asyncio.Queue[T] = asyncio.Queue()
         self._queue = await self._channel.declare_queue(
             f"worker.{worker_id}", exclusive=True, auto_delete=True
         )
 
         async def on_message(message: AbstractIncomingMessage) -> None:
-            assignment = parse_worker_message(message.body)
+            assignment = parse(message.body)
             if assignment is None or not inbox.empty():
                 log.warning(
                     "assignment.rejected", reason="invalid" if assignment is None else "already assigned"

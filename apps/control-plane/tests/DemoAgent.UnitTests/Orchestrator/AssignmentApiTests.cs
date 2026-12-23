@@ -25,6 +25,7 @@ public sealed class AssignmentApiTests : IAsyncLifetime
     private const string Token = "orchestrator-api-token-for-tests-000000000001";
     private readonly FakePool _pool = new();
     private readonly FakePublisher _publisher = new();
+    private readonly FakeEgressStore _egress = new();
     private WebApplicationFactory<OrchestratorProgram>? _factory;
 
     private WebApplicationFactory<OrchestratorProgram> Factory => _factory ?? throw new InvalidOperationException("Not initialised.");
@@ -52,6 +53,7 @@ public sealed class AssignmentApiTests : IAsyncLifetime
                 services.AddSingleton<IWorkerPool>(_pool);
                 services.AddSingleton<IMessagePublisher>(_publisher);
                 services.AddSingleton<ISessionStore>(new FakeSessionStore());
+                services.AddSingleton<DemoAgent.Shared.Egress.IEgressAllowlistStore>(_egress);
             });
         });
         return Task.CompletedTask;
@@ -88,6 +90,19 @@ public sealed class AssignmentApiTests : IAsyncLifetime
         Assert.Equal((request.SessionId, request.TenantId, SessionChannel.Link), (message.SessionId, message.TenantId, message.Channel));
         Assert.Equal((request.MapVersionId, request.PersonaId, 20), (message.MapVersionId, message.PersonaId, message.Limits.MaxMinutes));
         Assert.Equal(("Ana", "ana@buyer.test", "Buyer"), (message.Visitor.Name, message.Visitor.Email, message.Visitor.Company));
+    }
+
+    [Fact]
+    public async Task The_app_allowlist_travels_to_the_egress_grant()
+    {
+        _pool.Ready.Enqueue("w-8");
+        var request = Request() with { UrlAllowlist = ["https://app.acme.test/**", "https://*.cdn.acme.test/**"] };
+
+        Assert.NotNull(await Client().AssignAsync(request, default));
+
+        var message = Assert.IsType<AssignSession>(Assert.Single(_publisher.Sent).Message);
+        Assert.NotNull(message.EgressProxyToken);
+        Assert.Equal(request.UrlAllowlist, _egress.Sessions[request.SessionId].Allowlist);
     }
 
     [Fact]

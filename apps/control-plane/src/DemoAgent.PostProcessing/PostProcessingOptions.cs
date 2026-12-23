@@ -34,13 +34,13 @@ public sealed class PostProcessingOptions
     [ConfigurationKeyName("BRIEF_LLM_TIMEOUT_SECONDS")]
     public int LlmTimeoutSeconds { get; set; } = 60;
 
+    /// <summary>Mask emails and phone numbers (written and spoken) in the transcript sent to the brief model (ADR 0046).</summary>
+    [ConfigurationKeyName("BRIEF_MASK_TRANSCRIPT")]
+    public bool BriefMaskTranscript { get; set; } = true;
+
     /// <summary>Wait after SessionCompleted so the worker's last event batch is stored before the events are read.</summary>
     [ConfigurationKeyName("BRIEF_SETTLE_SECONDS")]
     public int SettleSeconds { get; set; } = 5;
-
-    /// <summary>Root of the file object store; worker artefacts are under its <c>sessions</c> bucket folder.</summary>
-    [ConfigurationKeyName("OBJECT_STORE_PATH")]
-    public string ObjectStorePath { get; set; } = "run/objects";
 
     [ConfigurationKeyName("SECRET_STORE_PATH")]
     public string SecretStorePath { get; set; } = "/run/secrets/dev-vault.json";

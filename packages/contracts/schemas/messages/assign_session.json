@@ -161,6 +161,13 @@
       "maxLength": 4096,
       "description": "Short-lived JWT for worker -> control plane calls, scoped to this session (03-api.md section 1: claims session_id, tenant_id, scope=worker). Optional until the worker uses it (task 1.5)."
     },
+    "egress_proxy_token": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Random per-session password for the egress proxy (ADR 0044): the worker's browser authenticates as <session_id>:<token>; Redis holds only its SHA-256. Absent when the Orchestrator did not grant egress."
+    },
     "model_routing": {
       "type": "object",
       "additionalProperties": false,

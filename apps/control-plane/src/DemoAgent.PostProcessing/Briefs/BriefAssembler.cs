@@ -11,7 +11,8 @@ namespace DemoAgent.PostProcessing.Briefs;
 /// <summary>
 /// Completes a draft into a contract brief: ids, timestamp and links from code; buyer facts from the visitor record
 /// (email always masked); qualification answers and open questions the worker recorded but the model left out; the
-/// final lead score (<see cref="LeadScorer.Combine"/>); and every free-text value masked for emails and phone numbers
+/// final lead score (<see cref="LeadScorer.Combine"/>: the formula band; the model can only lower it to disqualified);
+/// and every free-text value masked for emails and phone numbers, with links removed and domains defanged (ADR 0046)
 /// (hard rule 12).
 /// </summary>
 public static class BriefAssembler
@@ -89,12 +90,12 @@ public static class BriefAssembler
     private static JsonArray Participants(IReadOnlyList<ParticipantSummary> participants) =>
         new([.. participants.Select(p => (JsonNode)new JsonObject
         {
-            ["name"] = PiiMask.Text(p.Name),
+            ["name"] = UntrustedText.Safe(p.Name),
             ["email_masked"] = p.EmailMasked,
             ["is_host"] = p.IsHost,
             ["talk_time_s"] = p.TalkTimeSeconds,
             ["turns"] = p.Turns,
-            ["questions"] = new JsonArray([.. p.Questions.Select(q => (JsonNode)PiiMask.Text(q))]),
+            ["questions"] = new JsonArray([.. p.Questions.Select(q => (JsonNode)UntrustedText.Safe(q))]),
         })]);
 
     private static JsonObject Meeting(MeetingSummary meeting) => new()
@@ -109,7 +110,7 @@ public static class BriefAssembler
     {
         if (target[key]?.GetValue<string>() is not { Length: > 0 } && !string.IsNullOrWhiteSpace(value))
         {
-            target[key] = PiiMask.Text(value);
+            target[key] = UntrustedText.Safe(value);
         }
         else if (!target.ContainsKey(key))
         {
@@ -124,7 +125,7 @@ public static class BriefAssembler
         {
             if (result[key]?.GetValue<string>() is not { Length: > 0 } && !string.IsNullOrWhiteSpace(value))
             {
-                result[key] = PiiMask.Text(value);
+                result[key] = UntrustedText.Safe(value);
             }
         }
 
@@ -133,7 +134,7 @@ public static class BriefAssembler
 
     private static JsonArray OpenQuestions(JsonArray? fromModel, IReadOnlyList<string> known)
     {
-        var all = (fromModel ?? []).Select(q => q?.GetValue<string>()).Concat(known.Select(PiiMask.Text))
+        var all = (fromModel ?? []).Select(q => q?.GetValue<string>()).Concat(known.Select(UntrustedText.Safe))
             .Where(q => !string.IsNullOrWhiteSpace(q)).Select(q => q!.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxOpenQuestions);
         return new JsonArray([.. all.Select(q => (JsonNode)q)]);
@@ -145,12 +146,12 @@ public static class BriefAssembler
     private static string? Known(IReadOnlyDictionary<string, string?> qualification, string key) =>
         qualification.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : null;
 
-    /// <summary>A copy of <paramref name="node"/> with every string value passed through <see cref="PiiMask.Text"/>.</summary>
+    /// <summary>A copy of <paramref name="node"/> with every string value passed through <see cref="UntrustedText.Safe"/>.</summary>
     private static JsonNode MaskStrings(JsonNode node) => node switch
     {
         JsonObject obj => new JsonObject(obj.Select(p => KeyValuePair.Create(p.Key, p.Value is null ? null : MaskStrings(p.Value)))),
         JsonArray array => new JsonArray([.. array.Select(item => item is null ? null : MaskStrings(item))]),
-        JsonValue value when value.TryGetValue<string>(out var text) => JsonValue.Create(PiiMask.Text(text)),
+        JsonValue value when value.TryGetValue<string>(out var text) => JsonValue.Create(UntrustedText.Safe(text)),
         _ => node.DeepClone(),
     };
 }

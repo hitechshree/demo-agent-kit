@@ -10,6 +10,36 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from typing_extensions import TypeAliasType
 
 
+class ExploreJobKind(StrEnum):
+    explore = "explore"
+    playbook_replay = "playbook_replay"
+
+
+class AssignExplore(BaseModel):
+    """
+    Orchestrator -> one explore worker (MODE=explore): run one explore or playbook-replay job (ADR 0043). The job spec is read from Core.Api with the job token.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message_id: Annotated[UUID, Field(description="UUIDv7")]
+    correlation_id: Annotated[UUID | None, Field(description="job_id")] = None
+    sent_at: AwareDatetime
+    schema_version: Literal[1]
+    job_id: UUID
+    tenant_id: UUID
+    app_id: UUID
+    kind: Annotated[ExploreJobKind, Field(title="ExploreJobKind")]
+    worker_token: Annotated[
+        str,
+        Field(
+            description="Short-lived JWT for explore worker -> Core.Api calls, scoped to this job (claims job_id, tenant_id, scope=explore).",
+            max_length=4096,
+        ),
+    ]
+
+
 class LivekitAssignment(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -178,6 +208,59 @@ class ErrorCode(StrEnum):
     NOT_AVAILABLE_IN_CHANNEL = "NOT_AVAILABLE_IN_CHANNEL"
     RATE_LIMITED = "RATE_LIMITED"
     INTERNAL = "INTERNAL"
+
+
+class ExploreJobStatus(StrEnum):
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"
+
+
+class ExploreJobProgress(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    pages_visited: Annotated[int, Field(ge=0)]
+    patterns_found: Annotated[int, Field(ge=0)]
+    pages_queued: Annotated[int, Field(ge=0)]
+    eta_seconds: Annotated[int | None, Field(ge=0)] = None
+    pages_per_hour: Annotated[float | None, Field(ge=0.0)] = None
+    max_pages: Annotated[int, Field(ge=1)]
+
+
+class ExploreJobUpdate(BaseModel):
+    """
+    Explore worker -> Core.Api (POST /internal/v1/worker/explore-job/updates, job token): status, progress and, when final, the result of an explore or playbook-replay job (ADR 0043). Core.Api clamps every value.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message_id: Annotated[UUID, Field(description="UUIDv7")]
+    sent_at: AwareDatetime
+    schema_version: Literal[1]
+    job_id: UUID
+    status: Annotated[ExploreJobStatus, Field(title="ExploreJobStatus")]
+    progress: Annotated[ExploreJobProgress | None, Field(title="ExploreJobProgress")] = None
+    result: Annotated[
+        dict[str, Any] | None,
+        Field(
+            description="Final status only: explore {stats, diff, diff_summary}, replay {results, broken}."
+        ),
+    ] = None
+    error: Annotated[
+        str | None,
+        Field(
+            description="Failure code and short reason; never page text, credentials or URLs with secrets.",
+            max_length=500,
+        ),
+    ] = None
+    draft_map_id: Annotated[
+        UUID | None,
+        Field(
+            description="The draft map version Core.Api created from POST /internal/v1/worker/explore-job/draft."
+        ),
+    ] = None
 
 
 class IngestKnowledgeSource(BaseModel):
@@ -874,6 +957,15 @@ class AssignSession(BaseModel):
             max_length=4096,
         ),
     ] = None
+    egress_proxy_token: Annotated[
+        str | None,
+        Field(
+            description="Random per-session password for the egress proxy (ADR 0044): the worker's browser authenticates as <session_id>:<token>; Redis holds only its SHA-256. Absent when the Orchestrator did not grant egress.",
+            max_length=128,
+            min_length=32,
+            pattern="^[A-Za-z0-9_-]+$",
+        ),
+    ] = None
     model_routing: Annotated[ModelRouting, Field(title="ModelRouting")]
     feature_flags: dict[str, bool] | None = None
 
@@ -994,6 +1086,7 @@ class Contracts(BaseModel):
     Bundle of all contracts (generated).
     """
 
+    AssignExplore_1: Annotated[AssignExplore | None, Field(alias="AssignExplore")] = None
     AssignSession_1: Annotated[AssignSession | None, Field(alias="AssignSession")] = None
     BookMeetingArgs_1: Annotated[BookMeetingArgs | None, Field(alias="BookMeetingArgs")] = None
     Brief_1: Annotated[Brief | None, Field(alias="Brief")] = None
@@ -1002,6 +1095,7 @@ class Contracts(BaseModel):
     EndReason_1: Annotated[EndReason | None, Field(alias="EndReason")] = None
     EndSessionArgs_1: Annotated[EndSessionArgs | None, Field(alias="EndSessionArgs")] = None
     ErrorCode_1: Annotated[ErrorCode | None, Field(alias="ErrorCode")] = None
+    ExploreJobUpdate_1: Annotated[ExploreJobUpdate | None, Field(alias="ExploreJobUpdate")] = None
     HandoffToHumanArgs_1: Annotated[HandoffToHumanArgs | None, Field(alias="HandoffToHumanArgs")] = None
     HighlightArgs_1: Annotated[HighlightArgs | None, Field(alias="HighlightArgs")] = None
     HoverArgs_1: Annotated[HoverArgs | None, Field(alias="HoverArgs")] = None

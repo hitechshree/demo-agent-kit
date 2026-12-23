@@ -1,12 +1,17 @@
+using DemoAgent.Core.Api.Audit;
 using DemoAgent.Shared.Data;
 using DemoAgent.Shared.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace DemoAgent.Core.Api.Data;
 
-/// <summary>Wires <see cref="DemoAgentDb"/> for the app role with the tenant interceptor (02-database.md section 2).</summary>
+/// <summary>
+/// Wires <see cref="DemoAgentDb"/> for the app role with the tenant interceptor (02-database.md section 2) and the
+/// config-change audit interceptor (ADR 0045).
+/// </summary>
 public static class DatabaseRegistration
 {
     /// <summary>History table for EF migrations; outside the dropped schemas so Down can run cleanly.</summary>
@@ -19,10 +24,13 @@ public static class DatabaseRegistration
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<TenantConnectionInterceptor>();
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ConfigAuditInterceptor>();
         services.AddSingleton(sp => CreateDataSource(sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.AppConnection));
         services.AddDbContext<DemoAgentDb>((sp, builder) =>
             Configure(builder, sp.GetRequiredService<NpgsqlDataSource>())
-                .AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>()));
+                .AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>(), sp.GetRequiredService<ConfigAuditInterceptor>()));
         return services;
     }
 

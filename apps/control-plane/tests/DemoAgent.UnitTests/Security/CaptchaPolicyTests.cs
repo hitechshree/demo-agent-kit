@@ -8,6 +8,10 @@ public sealed class CaptchaPolicyTests
     {
         public int Calls { get; private set; }
 
+        public string Provider => "turnstile";
+
+        public string? SiteKey => "site-key";
+
         public Task<bool> VerifyAsync(string token, CancellationToken ct)
         {
             Calls++;
@@ -100,5 +104,15 @@ public sealed class CaptchaPolicyTests
     public async Task Unavailable_verifier_fails_closed()
     {
         Assert.False(await new UnavailableCaptchaVerifier().VerifyAsync(FakeCaptchaVerifier.PassToken, default));
+    }
+
+    [Fact]
+    public void Policy_exposes_the_verifier_challenge_for_the_widget()
+    {
+        var policy = new CaptchaPolicy(3, new CountingVerifier(true));
+        Assert.Equal("turnstile", policy.Provider);
+        Assert.Equal("site-key", policy.SiteKey);
+        Assert.Equal(("fake", FakeCaptchaVerifier.FakeSiteKey), (new FakeCaptchaVerifier().Provider, new FakeCaptchaVerifier().SiteKey));
+        Assert.Equal(("none", (string?)null), (new UnavailableCaptchaVerifier().Provider, new UnavailableCaptchaVerifier().SiteKey));
     }
 }

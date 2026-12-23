@@ -46,8 +46,9 @@ Exceeding returns `429` with `Retry-After`.
 | `quota_exceeded` | 402 | allowance reached with hard stop |
 | `no_capacity` | 503 | no warm worker within 3 s; `Retry-After: 5` |
 | `rate_limited` | 429 | |
-| `captcha_required` | 429 | widget: too many sessions from one client address in the last hour; retry with `X-Captcha-Token` (ADR 0028) |
+| `captcha_required` | 429 | widget: too many sessions from one client address in the last hour; retry with `X-Captcha-Token` (ADR 0028). Body extension `captcha: {provider: "turnstile"\|"hcaptcha"\|"fake"\|"none", site_key}` tells the widget which challenge to show (ADR 0045) |
 | `app_not_ready` | 409 | target app has no published map |
+| `storage_unavailable` | 503 | object store failed during `delete-visitor`; nothing was changed, retry (`Retry-After: 60`; ADR 0042) |
 | `internal` | 500 | |
 
 ## 4. Endpoints

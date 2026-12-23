@@ -1,11 +1,13 @@
 using System.Text.Json;
 using DemoAgent.Orchestrator.Api;
 using DemoAgent.Orchestrator.Assignment;
+using DemoAgent.Orchestrator.Explore;
 using DemoAgent.Orchestrator.Messaging;
 using DemoAgent.Orchestrator.Pool;
 using DemoAgent.Orchestrator.Sessions;
 using DemoAgent.Orchestrator.Tokens;
 using DemoAgent.Shared.Contracts;
+using DemoAgent.Shared.Egress;
 using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Messaging;
@@ -38,6 +40,7 @@ public static class OrchestratorSetup
         var redisOptions = RedisUrl.Parse(options.RedisUrl!);
         services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisOptions));
         services.AddSingleton<IWorkerPool, RedisWorkerPool>();
+        services.AddSingleton<IEgressAllowlistStore, RedisEgressAllowlistStore>();
         services.AddSingleton(sp => new RabbitMqConnection(options.RabbitMqUrl!, "orchestrator",
             sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
@@ -46,6 +49,8 @@ public static class OrchestratorSetup
         services.AddSingleton(sp => new TokenMinter(options.LiveKitApiKey!, options.LiveKitApiSecret!, options.WorkerTokenSigningKey!,
             sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<AssignmentService>();
+        services.AddSingleton<IExplorePool, RedisExplorePool>();
+        services.AddSingleton<ExploreAssignmentService>();
         services.AddSingleton<TestJobService>();
 
         services.AddScoped<IMessageHandler<WorkerHeartbeat>, HeartbeatHandler>();
@@ -69,6 +74,7 @@ public static class OrchestratorSetup
         app.UseInternalAuth();
         app.MapDemoAgentHealth();
         app.MapAssignmentEndpoints();
+        app.MapExploreAssignmentEndpoints();
         return app;
     }
 

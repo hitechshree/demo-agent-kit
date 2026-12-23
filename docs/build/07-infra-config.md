@@ -15,6 +15,7 @@
 | fixture-app | built from `apps/fixture-app` | 4000 | see 08-testing-evals.md |
 | gateway, core-api, orchestrator, meetings, integrations, postprocessing, ingestion | built from `apps/control-plane` | 8080 (gateway only exposed) | each with `/health/ready` healthcheck |
 | worker | built from `apps/worker` | none | `deploy.replicas: ${WARM_POOL_SIZE:-2}`; `shm_size: 1gb` |
+| explorer | built from `apps/worker` | none | `MODE=explore`; `deploy.replicas: ${EXPLORE_POOL_SIZE:-1}`; `shm_size: 1gb` (ADR 0043) |
 | admin-console | built, served by nginx | 4200 | |
 | widget-dev | Vite dev server + demo host page | 5173 | test page that embeds the widget |
 | stage | built, served by nginx behind gateway | via 8080 `/stage` | |
@@ -32,13 +33,18 @@
 | `POSTGRES_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_app;Password=...` | services only |
 | `POSTGRES_MIGRATOR_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_migrator;Password=...` | Core.Api `migrate` only (schema owner) |
 | `POSTGRES_OPS_CONNECTION` | `Host=postgres;Database=demoagent;Username=demoagent_ops;Password=...` | BYPASSRLS jobs only: session_events partitions (Core.Api), metering (PostProcessing), Orchestrator, Meetings (webhook tenant lookup, due-join/waiting-room sweeps, 24 h meeting URL deletion; ADR 0024) |
-| `REDIS_URL` | `redis://redis:6379/0` | required by the Gateway outside local/dev/test (shared rate limits); `rediss://` for TLS |
+| `REDIS_URL` | `redis://redis:6379/0` | required by the Gateway (shared rate limits) and Core.Api (egress allowlists, ADR 0044) outside local/dev/test; `rediss://` for TLS. Each service should use its own Redis ACL user (`redisAcl` in the Helm values) |
 | `RABBITMQ_URL` | `amqp://guest:guest@rabbitmq:5672/` | |
-| `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | |
+| `OBJECT_STORE_ENDPOINT` / `OBJECT_STORE_KEY` / `OBJECT_STORE_SECRET` | MinIO creds | S3-compatible endpoint (http(s) URL, `https` required outside local/dev/test) and access key. Empty endpoint with `OBJECT_STORE_PROVIDER=s3` = AWS S3 regional endpoint; empty key and secret = the AWS SDK default credential chain (workload identity). In Kubernetes the key/secret come from the secret store via the CSI-synced Secret (ADR 0028), never from values |
+| `OBJECT_STORE_PROVIDER` | (empty) | `file` or `s3` for the .NET services (ADR 0042); empty = `s3` when `OBJECT_STORE_ENDPOINT` is set, else `file` (the worker's rule). `file` is refused outside local/dev/test |
+| `OBJECT_STORE_REGION` | `us-east-1` | S3 signing region |
+| `OBJECT_STORE_FORCE_PATH_STYLE` | `true` | path-style addressing (`http://host/bucket/key`), required by MinIO; `false` for virtual-hosted AWS S3 |
+| `OBJECT_STORE_SESSIONS_BUCKET` | `sessions` | bucket of worker artefacts `tenants/<tenant>/sessions/<session>/...` (PostProcessing reads, retention and visitor deletion delete) |
+| `OBJECT_STORE_KNOWLEDGE_BUCKET` | `knowledge` | bucket of uploaded knowledge documents (Core.Api writes, Ingestion reads) |
 | `SECRET_STORE_KIND` | `file` | file, azure_kv, aws_sm |
 | `SECRET_STORE_PATH` | `/run/secrets/dev-vault.json` | for `file` kind (gitignored) |
 | `IP_HASH_KEY` | generated | HMAC-SHA256 key for `sessions.client_ip_hash`; without it no address hash is stored |
-| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root, local/dev/test only: Core.Api uploads (read by Ingestion; shared volume `objectdata` in compose), and worker artefacts when `OBJECT_STORE_ENDPOINT` is empty (PostProcessing reads `transcript.json` from `<path>/sessions/`) |
+| `OBJECT_STORE_PATH` | `/data/objects` | file-based object store root (`OBJECT_STORE_PROVIDER=file`), local/dev/test only: knowledge uploads at the root (Core.Api writes, Ingestion reads; shared volume `objectdata` in compose), session artefacts under `<path>/sessions/` (worker writes; PostProcessing reads, Core.Api retention and visitor deletion delete) |
 | `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | dev values | `LIVEKIT_URL` is the address workers use |
 | `LIVEKIT_PUBLIC_URL` | `LIVEKIT_URL` | LiveKit address returned to the visitor's browser |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | used for links and stage URLs |
@@ -48,7 +54,9 @@
 | `OIDC_AUTHORITY` / `OIDC_AUDIENCE` | fake-idp | |
 | `WIDGET_RATE_LIMIT_PER_HOUR` | 10 | anonymous `POST /v1/sessions` per client address; Core.Api enforces it per instance, the Gateway (task 1.3) across instances |
 | `ADMIN_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: authenticated `/v1` calls per tenant and user (sliding window in Redis) |
-| `WEBHOOK_RATE_LIMIT_PER_SECOND` | 100 | Gateway: inbound `/v1/hooks/<provider>` calls per provider |
+| `WEBHOOK_RATE_LIMIT_PER_SECOND` | 100 | Gateway: inbound `/v1/hooks/<provider>` calls per provider; charged only for calls carrying the provider's signature headers (or providers without a header scheme), ADR 0046 |
+| `WEBHOOK_CLIENT_RATE_LIMIT_PER_SECOND` | 50 | Gateway: webhook calls per client address (IPv6 grouped by /64) per provider, checked before the provider bucket |
+| `WEBHOOK_UNSIGNED_RATE_LIMIT_PER_SECOND` | 5 | Gateway: webhook calls per provider (all addresses together) that lack the provider's signature headers; they never use the provider bucket |
 | `WEBHOOK_PROVIDERS` | `meeting-provider,hubspot,salesforce,slack,google,microsoft` | providers with their own webhook bucket; any other name shares one `other` bucket |
 | `WIDGET_MEETING_RATE_LIMIT_PER_DAY` | 5 | Gateway: widget "Join my meeting instead" (`POST /v1/meetings/bots` with `X-Widget-Key`) per client address per day; Meetings also allows 1 per visitor per day (ADR 0034) |
 | `CLIENT_RATE_LIMIT_PER_MINUTE` | 600 | Gateway: any request per client address, before authentication (health probes excluded) |
@@ -56,7 +64,7 @@
 | `PLAN_CONCURRENT_SESSIONS` | empty | Core.Api: `plan=limit` overrides of the built-in plan limits (starter 2, growth 5, enterprise 20, internal 5); see ADR 0013 |
 | `PLAN_MINUTES_ALLOWANCE` | empty | Core.Api, PostProcessing and Meetings (set all the same): `plan=minutes` overrides of the monthly minutes per plan (starter 300, growth 1500, enterprise 10000, internal 1000); a tenant's own `monthly_minutes_allowance` wins; see ADR 0027 |
 | `CAPTCHA_SESSIONS_PER_HOUR` | 3 | Core.Api: widget sessions per client address hash and tenant in the last hour; from that count on, `POST /v1/sessions` needs a valid `X-Captcha-Token` or answers 429 `captcha_required`. 0 = off. Needs `IP_HASH_KEY`. Fake verifier in local/dev/test (token `fake-captcha-pass`); elsewhere every token is refused until a provider adapter exists (ADR 0028) |
-| `RETENTION_JOB_ENABLED` | `false` | Core.Api: run the retention job (sessions, briefs, events and session artefacts older than the tenant's `data_retention_days`; ADR 0028). The Helm chart sets `true` |
+| `RETENTION_JOB_ENABLED` | `false` | Core.Api: run the retention job (sessions, briefs, events and session artefacts older than the tenant's `data_retention_days`, whole session folders including screenshots, meeting rows, visitors without sessions, orphan artefact folders, meeting URLs 24 h after leaving, expired `session_events` partitions; ADR 0028, 0042). The Helm chart sets `true` |
 | `RETENTION_INTERVAL_HOURS` | 24 | Core.Api: hours between retention runs (1-168) |
 | `CORE_API_URL` / `MEETINGS_URL` / `INTEGRATIONS_URL` | `http://<service>:8080` | Gateway upstreams; workers read their session context from `CORE_API_URL` (internal, never through the Gateway) |
 | `STAGE_URL` | `http://stage:80` | Gateway upstream for `/stage` and, unless `WIDGET_ASSETS_URL` is set, `/widget` |
@@ -67,11 +75,12 @@
 | `INTERNAL_TRUSTED_NETWORKS` | private ranges (dev) | the Gateway's CIDRs, whose `X-Forwarded-For` Core.Api trusts; required outside local/dev/test |
 | `ASSIGN_TIMEOUT_MS` | 3000 | wait for a worker |
 | `SESSION_IDLE_SECONDS` | 180 | `AssignSession.limits.idle_seconds` |
-| `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API; required outside local/dev/test |
+| `ORCHESTRATOR_URL` | `http://orchestrator:8080` | Core.Api: the Orchestrator's internal assignment API (sessions and explore jobs, ADR 0043); required outside local/dev/test. Without it explore jobs stay `queued` (CLI path, ADR 0031) |
 | `EXPLORE_SCHEDULE_ENABLED` | `false` | Core.Api: hourly pass that queues the weekly explorer re-run and nightly playbook replay per app (ops role; ADR 0031) |
 | `ORCHESTRATOR_API_TOKEN` | generated | bearer token for that API (internal secret); `WORKER_TOKEN_SIGNING_KEY` signs worker JWTs |
 | `WORKER_TOKEN_SIGNING_KEY` / `RABBITMQ_URL` (Core.Api) | generated / see above | Core.Api validates worker JWTs on `/internal/v1/worker/*` and consumes `session.events`; both required outside local/dev/test (ADR 0015). Without RABBITMQ_URL, knowledge ingest answers 503 (ADR 0017) |
 | `WARM_POOL_SIZE` | 2 local / 5 dev | target ready workers per region |
+| `EXPLORE_POOL_SIZE` | 1 | compose replicas of the `explorer` service (`MODE=explore` workers in `workers:explore:<region>`, ADR 0043) |
 | `SESSION_MAX_MINUTES_DEFAULT` | 30 | |
 | `MEETING_MAX_MINUTES_DEFAULT` | 60 | |
 | `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | empty | HubSpot public app (OAuth install, ADR 0026). Client id read by Core.Api (authorize URL) and Integrations; secret by Integrations only |
@@ -95,6 +104,7 @@
 | `SMTP_URL` | `smtp://mailpit:1025` | PostProcessing brief and usage-alert emails and Core.Api user invitations (ADR 0041) (`smtp://host:port`, or `smtps://user:pass@host:port` for STARTTLS); empty disables email |
 | `SMTP_FROM` | `Demo Agent <briefs@demoagent.local>` | sender of brief, usage-alert and invitation emails |
 | `BRIEF_SETTLE_SECONDS` | 5 | PostProcessing waits this long (0-60) after `SessionCompleted` so the worker's last event batch is stored |
+| `BRIEF_MASK_TRANSCRIPT` | true | PostProcessing masks emails and phone numbers, written or spoken ("jane at acme dot com", "nine eight seven ..."), in the transcript sent to the brief model (ADR 0046) |
 | `BRIEF_LLM_TIMEOUT_SECONDS` | 60 | timeout (5-300) of one brief model call attempt; PostProcessing uses `LLM_STRONG_MODEL` (`ollama/` via `OLLAMA_BASE_URL`, `openai/` with `OPENAI_API_KEY`, or `sarvam/<model>` such as `sarvam/sarvam-105b` on Sarvam V2 chat with `SARVAM_API_KEY`, reasoning off, for briefs in Indian languages; ADR 0037) |
 | `BRIEF_LLM_MAX_RETRIES` | 2 | Polly retries (0-5) of a transient brief model failure (connection, timeout, 408/429/5xx); 402 (credits exhausted) and other 4xx are not retried and the facts-only fallback brief is stored |
 | `SARVAM_API_KEY` | empty | Sarvam AI key (ADR 0037, ADR 0036), used by the worker (`sarvam/<model>` LLM ids, `STT_PROVIDER`/`TTS_PROVIDER=sarvam`, `EMBEDDING_MODEL=sarvam/...`), Ingestion/Core.Api (`EMBEDDING_MODEL=sarvam/...`, `DOC_PARSER_PROVIDER=sarvam`) and PostProcessing (`LLM_STRONG_MODEL=sarvam/...`); read from the environment only, never logged |
@@ -108,6 +118,8 @@
 | `SARVAM_DOC_MAX_PAGES_PER_FILE` | 100 | files with more pages are not sent (the local text is kept when there is any); PDFs are sent in 20-page jobs |
 | `SARVAM_DOC_MONTHLY_PAGE_CAP` | 1000 | pages each tenant may send to Sarvam per calendar month (UTC), counted in `core.usage_monthly.doc_parse_pages`; 0 disables Sarvam parsing |
 | `ADMIN_CONSOLE_URL` | `http://localhost:4200` | base of the "open in console" link in briefs (`<url>/sessions/<id>`) and in user invitation emails (ADR 0041); https required outside local/dev/test. Meetings also uses it for the calendar OAuth redirect `<url>/meetings/calendar/callback` |
+| `OIDC_ORIGIN` | `http://localhost:8081` | admin-console container: IdP origin allowed in the CSP `connect-src`/`form-action` (must match the OIDC authority; ADR 0045) |
+| `CSP_MEDIA_ORIGINS` | (empty) | admin-console container: space-separated origins of signed recording URLs for the CSP `media-src` (ADR 0045) |
 | `SLACK_WEBHOOK_HOSTS` | `hooks.slack.com` | comma list of hosts a tenant's Slack incoming-webhook URL (secret `webhook_url`) may point to |
 | `IP_HASH_SALT_ROTATION` | `daily` | |
 | `SLIDE_URL_SIGNING_KEY` | generated | Core.Api: HMAC-SHA256 key (at least 32 bytes) for signed, expiring `/v1/slides/...` image URLs used by the stage page (ADR 0032); required outside local/dev/test, a random per-process key otherwise |
@@ -117,11 +129,13 @@
 | --- | --- | --- |
 | `WORKER_ID` | random per process (`w-<16 hex>`) | leave unset: a restarted container must not reuse an id (ADR 0014) |
 | `BUILD_SHA` | `dev` | reported in `WorkerHeartbeat` |
+| `EGRESS_PROXY_URL` | empty | Egress proxy for Chromium (ADR 0044), e.g. `http://egress-proxy.demoagent-system.svc.cluster.local:3128`. The browser authenticates as `<session_id>` with the `egress_proxy_token` from `AssignSession`. Required outside local/dev/test (session start fails with `EGRESS_PROXY_REQUIRED`); empty = direct (local dev) |
+| `BROWSER_BLOCK_PRIVATE_NETWORKS` | empty (= on outside local/dev/test) | Request-route guard refusing hosts that are or resolve to private, loopback, link-local, CGNAT or ULA addresses (`guardrail.blocked`, rule `private_address`); `false` for dev clusters whose fixture app is in-cluster |
 | `MODE` | `session` | session, explore |
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
 | `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
-| `EXPLORE_JOB_FILE` | `/run/explore/job.json` | `MODE=explore`: job spec (app, forbidden rules, published map, `credential_ref`; ADR 0031) |
-| `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json`, `report.json`, `progress.jsonl` and screenshots go |
+| `EXPLORE_JOB_FILE` | empty | `MODE=explore`: empty = join the explore pool and take one job from the Orchestrator (ADR 0043); a path = run that job file once instead (app, forbidden rules, published map, `credential_ref`; ADR 0031) |
+| `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json` and `report.json` go (the job file mode also writes `progress.jsonl` and `screens/`; pool jobs upload screenshots to the object store, ADR 0043) |
 | `EXPLORE_USE_LLM` | `true` | `MODE=explore`: page summaries and feature grouping with `LLM_FAST_MODEL` / `LLM_STRONG_MODEL`; `false` = heuristics only |
 | `OPENAI_API_KEY` / `GOOGLE_API_KEY` / `ANTHROPIC_API_KEY` / `AZURE_OPENAI_*` | | only those used |
 | `SARVAM_STT_MODE` | `rest` | `rest` (one Saaras request per VAD segment) or `realtime` (WebSocket streaming) |
@@ -158,7 +172,8 @@
   limits 3 CPU / 6 Gi; `/dev/shm` emptyDir medium Memory 1 Gi; runAsNonRoot; readOnlyRootFilesystem except `/tmp`.
 - NetworkPolicy for workers: egress only to DNS, LiveKit, Core.Api/Gateway, RabbitMQ, Redis, object store, model/voice
   provider domains (via egress gateway with FQDN allowlist), and tenant app domains (dynamic: worker uses an egress proxy
-  that enforces the session's allowlist; proxy gets allowlist from AssignSession).
+  that enforces the session's allowlist; the Orchestrator writes it to Redis at assignment and Core.Api on every app
+  allowlist change, ADR 0044). Workers' Redis user has no access to `egress:*` (Redis ACL, `redisAcl` in the values).
 - Control plane: HPA on CPU 70%; PodDisruptionBudgets; Postgres managed (Azure Flexible Server / RDS) with PITR.
 - Regions: separate clusters per region (`in`, `eu`, `us`); tenant `region` pins data and workers.
 - Secrets via CSI secrets store driver. No secrets in Helm values.

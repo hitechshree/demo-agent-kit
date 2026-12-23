@@ -1,0 +1,64 @@
+using DemoAgent.Core.Api.Data.Entities;
+using DemoAgent.Core.Api.Services;
+using DemoAgent.Shared.Egress;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace DemoAgent.UnitTests.Api;
+
+/// <summary>Core.Api publishes an app's allowlist to the egress proxy keys after create/update (ADR 0044).</summary>
+public sealed class AppEgressSyncTests
+{
+    private sealed class RecordingStore(Exception? failure = null) : IEgressAllowlistStore
+    {
+        public List<(Guid AppId, IReadOnlyList<string> Globs)> Published { get; } = [];
+
+        public Task GrantSessionAsync(Guid sessionId, Guid appId, IReadOnlyList<string> urlAllowlist, string proxyToken, int maxMinutes,
+            CancellationToken ct) => throw new NotSupportedException();
+
+        public Task RevokeSessionAsync(Guid sessionId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task PublishAppAsync(Guid appId, IReadOnlyList<string> urlAllowlist, CancellationToken ct)
+        {
+            if (failure is not null)
+            {
+                throw failure;
+            }
+
+            Published.Add((appId, urlAllowlist));
+            return Task.CompletedTask;
+        }
+    }
+
+    private static TargetApp App() => new()
+    {
+        Id = Guid.CreateVersion7(), TenantId = Guid.CreateVersion7(), Name = "Acme", BaseUrl = "https://app.acme.test",
+        UrlAllowlist = ["https://app.acme.test/**"], LoginMethod = "password", CredentialRef = "ref",
+    };
+
+    [Fact]
+    public async Task Publishes_the_current_allowlist()
+    {
+        var store = new RecordingStore();
+        var app = App();
+        await new AppEgressSync(store, NullLogger<AppEgressSync>.Instance).PublishAsync(app, default);
+        var published = Assert.Single(store.Published);
+        Assert.Equal(app.Id, published.AppId);
+        Assert.Equal(app.UrlAllowlist, published.Globs);
+    }
+
+    [Fact]
+    public async Task A_redis_failure_does_not_fail_the_saved_change()
+    {
+        var store = new RecordingStore(new TimeoutException("redis"));
+        await new AppEgressSync(store, NullLogger<AppEgressSync>.Instance).PublishAsync(App(), default);
+        Assert.Empty(store.Published);
+    }
+
+    [Fact]
+    public async Task Other_failures_surface()
+    {
+        var store = new RecordingStore(new InvalidOperationException("bug"));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => new AppEgressSync(store, NullLogger<AppEgressSync>.Instance).PublishAsync(App(), default));
+    }
+}

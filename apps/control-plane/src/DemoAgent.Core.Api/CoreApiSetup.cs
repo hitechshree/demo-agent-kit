@@ -20,7 +20,9 @@ using DemoAgent.Shared.Contracts;
 using DemoAgent.Shared.Messaging;
 using DemoAgent.Core.Api.Seed;
 using DemoAgent.Core.Api.Services;
+using DemoAgent.Shared.Egress;
 using DemoAgent.Shared.Hosting;
+using DemoAgent.Shared.Redis;
 using DemoAgent.Shared.Secrets;
 using DemoAgent.Shared.Storage;
 using DemoAgent.Shared.Telemetry;
@@ -53,12 +55,13 @@ public static class CoreApiSetup
         services.AddSingleton(_ => new IpHasher(configuration["IP_HASH_KEY"]));
         services.AddSingleton<UnavailableServices>();
         AddWorkerAssigner(services, configuration);
+        AddEgressAllowlist(services, configuration);
         AddTenantAdmin(services, configuration);
         AddExploreJobs(services, configuration);
         services.AddSingleton<ISessionControl>(sp => sp.GetRequiredService<UnavailableServices>());
         services.AddSingleton<IAgentJobs>(sp => sp.GetRequiredService<UnavailableServices>());
-        services.AddSingleton<IObjectStore>(_ => new FileObjectStore(
-            configuration["OBJECT_STORE_PATH"] is { Length: > 0 } root ? root : "run/objects"));
+        // Uploads (knowledge bucket) by default; the retention job and visitor deletion use the sessions bucket.
+        services.AddDemoAgentObjectStores(configuration, ObjectBuckets.Knowledge);
         services.AddDemoAgentProblems();
         services.AddDemoAgentAuth(configuration);
         services.AddWorkerAuth(configuration);
@@ -138,6 +141,7 @@ public static class CoreApiSetup
         v1.MapUsers();
         v1.MapOpsTenants();
         app.MapWorkerEndpoints();
+        app.MapExploreWorkerEndpoints();
         app.MapWorkerJobEndpoints();
         app.MapWorkerMeetingEndpoints();
         app.MapWorkerDeckEndpoints();
@@ -175,13 +179,14 @@ public static class CoreApiSetup
             ActivatorUtilities.CreateInstance<RabbitMqConsumer<SessionEventBatch>>(sp, SessionEventsQueue));
     }
 
-    /// <summary>Retention job (ADR 0028): registered always (tests run it directly), scheduled only when enabled.</summary>
+    /// <summary>Retention job (ADR 0028, 0042; sessions bucket): registered always (tests run it directly), scheduled only when enabled.</summary>
     private static void AddRetention(IServiceCollection services, IConfiguration configuration)
     {
         var options = RetentionOptions.FromConfiguration(configuration);
         services.AddSingleton(options);
         services.AddSingleton<IRetentionStore, PostgresRetentionStore>();
-        services.AddSingleton(sp => new RetentionJob(sp.GetRequiredService<IRetentionStore>(), sp.GetRequiredService<IObjectStore>(),
+        services.AddSingleton(sp => new RetentionJob(sp.GetRequiredService<IRetentionStore>(),
+            sp.GetRequiredKeyedService<IObjectStore>(ObjectBuckets.Sessions),
             sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<ILogger<RetentionJob>>()));
         if (options.Enabled)
         {
@@ -207,15 +212,66 @@ public static class CoreApiSetup
     }
 
     public const string SessionEventsQueue = "session.events";
+    private const string ExploreClientName = "orchestrator-explore";
 
     /// <summary>
-    /// Explorer jobs (ADR 0031): the dispatcher is a documented stub until the Orchestrator has an explore-worker pool;
-    /// the weekly explore / nightly replay scheduler runs only with EXPLORE_SCHEDULE_ENABLED=true (it uses the ops role).
+    /// Egress allowlist writer (ADR 0044): app allowlists go to Redis (REDIS_URL, required outside local/dev/test) so
+    /// the egress proxy applies edits to live sessions. Without REDIS_URL in local/dev/test nothing is written.
+    /// </summary>
+    private static void AddEgressAllowlist(IServiceCollection services, IConfiguration configuration)
+    {
+        var url = configuration["REDIS_URL"];
+        services.AddSingleton<AppEgressSync>();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            if (!DeploymentEnvironment.IsDevelopmentLike(configuration))
+            {
+                throw new InvalidOperationException("REDIS_URL is required outside local, dev and test (egress allowlists).");
+            }
+
+            services.AddSingleton<IEgressAllowlistStore, NoEgressAllowlistStore>();
+            return;
+        }
+
+        var options = RedisUrl.Parse(url);
+        services.AddSingleton<IEgressAllowlistStore>(_ =>
+            new RedisEgressAllowlistStore(StackExchange.Redis.ConnectionMultiplexer.Connect(options)));
+    }
+
+    /// <summary>
+    /// Explorer jobs (ADR 0031, 0043): with ORCHESTRATOR_URL, jobs go to an explore worker through the Orchestrator and the
+    /// dispatch sweep offers queued jobs again and fails silent ones; without it (local/dev/test only) the documented
+    /// stub leaves them queued for the CLI. In both modes the sweep fails jobs nobody took within an hour, so a stuck job
+    /// never blocks the app's next explore (one active job per app). Alerts go to <see cref="IJobNotifier"/> (logging until Integrations, task 3.3).
+    /// The weekly explore / nightly replay scheduler runs only with EXPLORE_SCHEDULE_ENABLED=true (ops role).
     /// </summary>
     private static void AddExploreJobs(IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<IExploreDispatcher, PendingExploreDispatcher>();
+        services.AddSingleton<JobDispatchStore>();
+        services.AddSingleton<IJobNotifier, LoggingJobNotifier>();
+        var url = configuration["ORCHESTRATOR_URL"];
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            services.AddSingleton<IExploreDispatcher, PendingExploreDispatcher>();
+        }
+        else
+        {
+            var token = configuration["ORCHESTRATOR_API_TOKEN"] is { Length: > 0 } t
+                ? t
+                : throw new InvalidOperationException("ORCHESTRATOR_API_TOKEN is required with ORCHESTRATOR_URL.");
+            services.AddHttpClient(ExploreClientName, http =>
+            {
+                http.BaseAddress = new Uri(url);
+                http.Timeout = TimeSpan.FromSeconds(10);
+            });
+            services.AddTransient(sp => new OrchestratorExploreClient(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(ExploreClientName), token));
+            services.AddTransient<IExploreDispatcher, OrchestratorExploreDispatcher>();
+        }
+
+        services.AddHostedService<ExploreDispatchSweeper>();
+
         services.AddScoped<JobProgressRecorder>();
         if (string.Equals(configuration["EXPLORE_SCHEDULE_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
         {

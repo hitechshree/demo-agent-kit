@@ -31,7 +31,8 @@ Origin checks, the rate limits of 03-api.md section 2 in Redis, and the `/stage`
    `IP_HASH_KEY` are required outside local/dev/test; dev without Redis uses the in-memory window, which keeps each
    key's own window length when it sweeps idle keys. Anonymous entry points get small body limits (sessions 64 KB,
    webhooks 1 MB). Webhook buckets count unsigned traffic too; verifying signatures before counting is left to the
-   receiving services (Meetings, Integrations).
+   receiving services (Meetings, Integrations). *Amended by ADR 0046:* a per-address webhook bucket comes first, and
+   the provider bucket is charged only for calls carrying the provider's signature headers.
 5. **Client address.** ASP.NET trusts every proxy when its known-proxy lists are empty, so the Gateway reads
    `X-Forwarded-For` only when `GATEWAY_TRUSTED_PROXIES` lists networks, and otherwise uses the socket address.
    Outside local/dev/test the setting is required (`none` when clients connect directly), so a forgotten value

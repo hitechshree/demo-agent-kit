@@ -12,6 +12,7 @@ x-cp-service: &cp-service
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
     rabbitmq: { condition: service_healthy }
+    minio-init: { condition: service_completed_successfully }   # buckets exist before any object store call (ADR 0042)
   volumes:
     - ../run/secrets:/run/secrets:ro
   healthcheck:
@@ -263,6 +264,7 @@ services:
       SMTP_FROM: ${SMTP_FROM:-Demo Agent <briefs@demoagent.local>}
       BRIEF_SETTLE_SECONDS: ${BRIEF_SETTLE_SECONDS:-5}
       BRIEF_LLM_TIMEOUT_SECONDS: ${BRIEF_LLM_TIMEOUT_SECONDS:-60}
+      BRIEF_MASK_TRANSCRIPT: ${BRIEF_MASK_TRANSCRIPT:-true}
       ADMIN_CONSOLE_URL: ${ADMIN_CONSOLE_URL:-http://localhost:4200}
       SLACK_WEBHOOK_HOSTS: ${SLACK_WEBHOOK_HOSTS:-hooks.slack.com}
     depends_on:
@@ -270,6 +272,7 @@ services:
       rabbitmq: { condition: service_healthy }
       mailpit: { condition: service_started }
       ollama: { condition: service_started }
+      minio-init: { condition: service_completed_successfully }
   ingestion:
     <<: *cp-service
     # LibreOffice headless converts PPTX decks to PDF (ADR 0032); the volume is writable for rendered slide PNGs.
@@ -293,12 +296,35 @@ services:
       timeout: 3s
       retries: 20
 
+  explorer:                    # MODE=explore: one explore/replay job per container from workers:explore:<region> (ADR 0043)
+    build: ../apps/worker
+    env_file: ../.env
+    environment:
+      MODE: explore
+      EXPLORE_JOB_FILE: ""
+    restart: always
+    shm_size: 1gb
+    deploy:
+      replicas: ${EXPLORE_POOL_SIZE:-1}
+    volumes: [../run/secrets:/run/secrets:ro]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-m", "demo_agent.health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   # Front-end apps join the stack once they exist (Phase 1/2): `docker compose --profile frontend up`.
   admin-console:
     profiles: [frontend]
     build: ../apps/admin-console
     ports: ["4200:8080"]   # unprivileged nginx; /v1 proxied to the gateway (apps/admin-console/nginx.conf)
     depends_on: [gateway]
+    environment:   # CSP origins (ADR 0045)
+      OIDC_ORIGIN: ${OIDC_ORIGIN:-http://localhost:8081}
+      CSP_MEDIA_ORIGINS: ${CSP_MEDIA_ORIGINS:-}
   widget-dev:
     profiles: [frontend]
     build: { context: ../apps/widget, target: dev }

@@ -37,6 +37,10 @@ static:
     admin-console: {image: admin-console, replicas: 1, ingressFrom: [ingress], egressTo: [gateway]}
 
 worker:
+  env:
+    # The dev fixture app is in-cluster (10.x): the private-address guard would refuse it. The egress proxy's
+    # session allowlist still limits each browser to the fixture app's host. Never copy to staging or prod.
+    BROWSER_BLOCK_PRIVATE_NETWORKS: "false"
   kind: Deployment
   deploymentReplicas: 2
   warmPoolSize: 2

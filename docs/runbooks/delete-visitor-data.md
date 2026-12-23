@@ -20,22 +20,29 @@ POST /v1/privacy/delete-visitor        (admin or owner of the tenant)
 The email is trimmed and lower-cased; matching is exact (`core.visitors.email` is stored lower-case). Ask for every
 address the person used: each one is a separate call.
 
-What the endpoint does now, in one transaction under the caller's tenant (RLS; `PrivacyEndpoints.DeleteAsync`):
+What the endpoint does (`PrivacyEndpoints.DeleteAsync`, ADR 0042). First, for every session of the visitor, it
+deletes the whole object-store folder `tenants/<tenant_id>/sessions/<session_id>/` in the `sessions` bucket
+(`OBJECT_STORE_SESSIONS_BUCKET`). If the object store fails, the call answers **503 `storage_unavailable`**
+(`Retry-After: 60`) and nothing in the database has changed: just call it again. Then, in one transaction under the
+caller's tenant (RLS):
 | Data | Action |
 | --- | --- |
+| Session artefacts: `transcript.json`, `actions.jsonl`, `recording.webm`, screenshots | deleted from the object store (whole session folder, before the transaction) |
 | `core.visitors` rows with that email | deleted |
 | `core.briefs` of their sessions | deleted |
 | `core.session_events` of their sessions (transcript turns, tool calls, qualification answers) | deleted |
-| `core.sessions` of the visitor | kept for usage counting, with `visitor_id`, `user_agent` and `client_ip_hash` set to null |
+| `core.sessions` of the visitor | kept for usage counting, with `visitor_id`, `user_agent`, `client_ip_hash`, `transcript_ref`, `action_log_ref` and `recording_ref` set to null |
+| `meetings.participants` with that email | deleted |
 | `core.link_tokens.prefill` naming the email | emptied to `{}` (the link keeps working, anonymously) |
-| `core.audit_log` | one `privacy.delete_visitor` entry with the counts only (no email) |
+| `core.audit_log` | one `privacy.delete_visitor` entry with the counts only (`visitors`, `sessions`, `artefacts`, `participants`; no email) |
 
-## 3. What the API does not delete yet (do these by hand, or track them)
+The call is idempotent: repeating it deletes nothing more and answers `{ "visitors": 0, "sessions": 0 }`.
+
+## 3. What the API does not delete (track these)
 | Data | Where | Status / manual step |
 | --- | --- | --- |
-| Session artefacts: `transcript.json`, `actions.jsonl`, `recording.webm` | object store bucket `sessions`, keys `tenants/<tenant_id>/sessions/<session_id>/...` (worker `session/artefacts.py`); refs in `core.sessions.transcript_ref` / `action_log_ref` / `recording_ref` | **Not deleted** (ADR 0012 assigned it to post-processing; not built yet: task 3.6 retention jobs). Before calling the API, list the session ids (step 4 query A), then remove each prefix: `mc rm --recursive --force local/sessions/tenants/<tenant_id>/sessions/<session_id>/` (MinIO; S3/Azure equivalents in the cloud) and null the three refs (query C) |
 | Data already delivered | brief emails and Slack posts (PostProcessing), the tenant's CRM (task 3.3, not built yet) | outside our systems: tell the tenant to delete there; we cannot recall sent messages |
-| Meeting participants | `meetings.participants.email` / `display_name` | table not built yet (task 2.1); once it exists, add it to the endpoint |
+| Meeting participants named only by display name | `meetings.participants.display_name` without an email | not matched by email: find them by the visitor's session ids (query A) and delete by hand if the request names them |
 | Logs and traces | Loki / Tempo | emails are masked in logs (hard rule 12) and the collector drops sensitive attributes; logs expire with the Loki retention. Nothing to do unless an unmasked email is found (that is a bug: file it) |
 | Backups / PITR | managed Postgres (Phase 3) | rows age out with the backup retention; record the request so a restore re-applies the deletion |
 | Embeddings / knowledge | `knowledge.*` | holds tenant documents, not visitor data: nothing to do |
@@ -50,7 +57,7 @@ that sets the tenant:
 BEGIN;
 SELECT set_config('app.tenant_id', '<tenant-uuid>', true);   -- true = this transaction only
 
--- A. Before deleting: the sessions whose artefacts you must remove (keep the ids, not the email, in the ticket)
+-- A. Before deleting: the visitor's sessions (keep the ids, not the email, in the ticket)
 SELECT s.id, s.transcript_ref, s.action_log_ref, s.recording_ref
 FROM core.sessions s JOIN core.visitors v ON v.id = s.visitor_id
 WHERE v.email = lower('priya@acme.com');
@@ -64,9 +71,10 @@ SELECT count(*) AS linked  FROM core.sessions
 WHERE id = ANY('{<id1>,<id2>}'::uuid[])
   AND (visitor_id IS NOT NULL OR user_agent IS NOT NULL OR client_ip_hash IS NOT NULL);
 
--- C. After removing the objects: clear the artefact refs
-UPDATE core.sessions SET transcript_ref = NULL, action_log_ref = NULL, recording_ref = NULL
-WHERE id = ANY('{<id1>,<id2>}'::uuid[]);
+-- C. The artefact refs are cleared (must be 0)
+SELECT count(*) AS refs FROM core.sessions
+WHERE id = ANY('{<id1>,<id2>}'::uuid[])
+  AND (transcript_ref IS NOT NULL OR action_log_ref IS NOT NULL OR recording_ref IS NOT NULL);
 
 -- D. The audit entry exists (counts only)
 SELECT at, action, after FROM core.audit_log
@@ -77,7 +85,7 @@ COMMIT;
 statements need no extra grant. If query A or B
 returns another tenant's data you have a cross-tenant bug: stop and escalate as a security incident.
 
-Then confirm in the object store that the prefixes are gone
+Optionally confirm in the object store that the prefixes are gone
 (`mc ls local/sessions/tenants/<tenant_id>/sessions/<session_id>/` prints nothing), and
 `POST /v1/privacy/export-visitor` for the email returns empty lists.
 

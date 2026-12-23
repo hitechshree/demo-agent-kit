@@ -115,7 +115,7 @@ public sealed class BriefTests
         var draft = await Generator(llm).GenerateAsync(Request(), default);
         Assert.True(draft.FromModel);
         Assert.Equal((1, "fake/brief-model"), (draft.Attempts, draft.Model));
-        Assert.Contains("Lead score rules:", Assert.Single(Assert.Single(llm.Calls)).Content, StringComparison.Ordinal);
+        Assert.Contains("Lead score rules:", Assert.Single(llm.Calls)[0].Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -126,8 +126,8 @@ public sealed class BriefTests
         Assert.Equal(2, draft.Attempts);
         Assert.True(draft.FromModel);
         var retry = llm.Calls[1];
-        Assert.Equal(["user", "assistant", "user"], retry.Select(m => m.Role));
-        Assert.StartsWith("Your reply did not match the schema", retry[2].Content, StringComparison.Ordinal);
+        Assert.Equal(["system", "user", "assistant", "user"], retry.Select(m => m.Role));
+        Assert.StartsWith("Your reply did not match the schema", retry[3].Content, StringComparison.Ordinal);
     }
 
     [Fact]

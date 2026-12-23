@@ -35,7 +35,7 @@ PROMPT_VERSIONS: dict[str, int] = {
     "meeting_addressed": 1,
     "recovery_step": 1,
     "explorer_page_summary": 1,
-    "explorer_feature_grouping": 1,
+    "explorer_feature_grouping": 2,
 }
 # Explorer mode prompts (task 3.1) are not part of a demo session's prompt set.
 NON_SESSION_PROMPTS = frozenset({"explorer_page_summary", "explorer_feature_grouping"})

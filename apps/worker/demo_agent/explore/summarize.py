@@ -362,11 +362,15 @@ async def _grouping_reply(llm: LlmProvider, model: str, pages: Sequence[PageInfo
         [
             {
                 "page_key": p.page_key,
-                "url_pattern": p.url_pattern,
+                "url_pattern": prompts.neutralize_untrusted(p.url_pattern),
                 "title": prompts.neutralize_untrusted(p.title),
                 "purpose": prompts.neutralize_untrusted(p.purpose),
                 "key_elements": [
-                    {"role": e.role, "name": prompts.neutralize_untrusted(e.name)} for e in p.key_elements
+                    {
+                        "role": prompts.neutralize_untrusted(e.role),
+                        "name": prompts.neutralize_untrusted(e.name),
+                    }
+                    for e in p.key_elements
                 ],
                 "feature_candidates": [prompts.neutralize_untrusted(f) for f in p.feature_candidates],
             }

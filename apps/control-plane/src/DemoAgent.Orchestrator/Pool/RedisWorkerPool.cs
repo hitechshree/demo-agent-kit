@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DemoAgent.Shared.Egress;
 using StackExchange.Redis;
 
 namespace DemoAgent.Orchestrator.Pool;
@@ -7,7 +8,8 @@ namespace DemoAgent.Orchestrator.Pool;
 /// Redis layout of 04-worker.md section 1: a ready worker sets <c>worker:&lt;id&gt;</c> (TTL 15 s) and adds itself to
 /// <c>workers:ready:&lt;region&gt;</c> on every ready heartbeat (ADR 0014). SPOP hands each worker to exactly one
 /// session even with several Orchestrator instances. Assignments live in the hash
-/// <c>orchestrator:assignments:&lt;region&gt;</c> (session id -> record).
+/// <c>orchestrator:assignments:&lt;region&gt;</c> (session id -> record). Removing an assignment also drops the
+/// session's egress grant <c>egress:session:&lt;id&gt;</c> (ADR 0044), in the same transaction.
 /// </summary>
 public sealed class RedisWorkerPool(IConnectionMultiplexer redis) : IWorkerPool
 {
@@ -19,13 +21,15 @@ public sealed class RedisWorkerPool(IConnectionMultiplexer redis) : IWorkerPool
 
     public static string AssignmentsKey(string region) => "orchestrator:assignments:" + region;
 
-    public async Task<string?> TakeReadyAsync(string region, CancellationToken ct)
+    public Task<string?> TakeReadyAsync(string region, CancellationToken ct) => PopLiveAsync(redis.GetDatabase(), ReadyKey(region), ct);
+
+    /// <summary>SPOPs members of <paramref name="setKey"/> until one has a live heartbeat key (or none is left).</summary>
+    internal static async Task<string?> PopLiveAsync(IDatabase db, string setKey, CancellationToken ct)
     {
-        var db = redis.GetDatabase();
         for (var i = 0; i < MaxSkips; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var member = await db.SetPopAsync(ReadyKey(region)).WaitAsync(ct).ConfigureAwait(false);
+            var member = await db.SetPopAsync(setKey).WaitAsync(ct).ConfigureAwait(false);
             if (member.IsNullOrEmpty)
             {
                 return null;
@@ -77,8 +81,13 @@ public sealed class RedisWorkerPool(IConnectionMultiplexer redis) : IWorkerPool
         return records;
     }
 
-    public Task RemoveAssignmentAsync(string region, Guid sessionId, CancellationToken ct) =>
-        redis.GetDatabase().HashDeleteAsync(AssignmentsKey(region), sessionId.ToString());
+    public async Task RemoveAssignmentAsync(string region, Guid sessionId, CancellationToken ct)
+    {
+        var tx = redis.GetDatabase().CreateTransaction();
+        _ = tx.HashDeleteAsync(AssignmentsKey(region), sessionId.ToString());
+        _ = tx.KeyDeleteAsync(EgressKeys.SessionKey(sessionId));
+        await tx.ExecuteAsync().WaitAsync(ct).ConfigureAwait(false);
+    }
 
     public async Task<int> RemoveStaleReadyAsync(string region, CancellationToken ct)
     {

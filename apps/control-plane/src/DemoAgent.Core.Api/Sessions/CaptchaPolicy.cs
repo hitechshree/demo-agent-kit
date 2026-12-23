@@ -20,6 +20,12 @@ public sealed class CaptchaPolicy(int sessionsPerHour, ICaptchaVerifier verifier
 
     public bool Enabled => SessionsPerHour > 0;
 
+    /// <summary>The challenge provider the widget must show (from the verifier).</summary>
+    public string Provider => verifier.Provider;
+
+    /// <summary>The provider's public site key, or null.</summary>
+    public string? SiteKey => verifier.SiteKey;
+
     /// <summary>Start of the counting window.</summary>
     public DateTimeOffset WindowStart() => _clock.GetUtcNow() - Window;
 

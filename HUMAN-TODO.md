@@ -264,3 +264,18 @@
     - Per platform run `cd apps/worker && LIVE_TESTS=1 uv run pytest -m live tests/live/test_meetings_live.py -s`
       (steps in `docs/runbooks/meetings-live-tests.md`).
     - Add `promtool check rules` and `amtool check-config` steps to CI (not installed locally).
+51. **Tenant and user admin API (follow-up, ADR 0041)**:
+    - Configure the login provider so only operators get the claim `ops_role=ops`, and admin console tokens carry the
+      `email` claim.
+    - With Docker and Mailpit, run one end-to-end test login, one test playbook job and one user invitation email.
+    - Decide whether removing a user should also revoke their sessions at the login provider.
+52. **Review fixes (follow-up, ADR 0046)**: with a real model key, rerun the brief prompt evals for prompt versions v3
+    and v4 (untrusted session text wrapped) and compare brief quality with v2.
+53. **Explorer hand-off (follow-up, ADR 0043)**: review ADR 0043; then run one real explore job end to end with Docker
+    (`docker compose up explorer` with `ORCHESTRATOR_URL` and `WORKER_TOKEN_SIGNING_KEY` set) and check progress,
+    screenshots in the object store and the draft map.
+54. **Object store and retention (follow-up, ADR 0042)**: with Docker running MinIO, run the live object-store test
+    (`LIVE_TESTS=1`, `Storage/LiveMinioTests.cs`) and check visitor deletion removes the session artefacts.
+55. **Config audit and CAPTCHA (follow-up, ADR 0045)**: choose a CAPTCHA provider and put its site and secret keys in
+    the secret store; until a real verifier is configured the CAPTCHA check fails closed (challenged visitors cannot
+    start a session).

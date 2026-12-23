@@ -83,7 +83,14 @@ public sealed class TokenMinter
     public static readonly TimeSpan JobTokenLifetime = TimeSpan.FromMinutes(10);
 
     /// <summary>A worker JWT for one test job: <c>job_id</c> instead of <c>session_id</c>, so no session route accepts it.</summary>
-    public string JobToken(Guid jobId, Guid tenantId, string workerId)
+    public string JobToken(Guid jobId, Guid tenantId, string workerId) =>
+        JobJwt(jobId, tenantId, workerId, WorkerTokens.Scope, JobTokenLifetime);
+
+    /// <summary>The job token of an explore worker (ADR 0043): <c>scope=explore</c>, one job of one tenant.</summary>
+    public string ExploreToken(Guid jobId, Guid tenantId, string workerId) =>
+        JobJwt(jobId, tenantId, workerId, WorkerTokens.ExploreScope, WorkerTokens.ExploreTokenLifetime);
+
+    private string JobJwt(Guid jobId, Guid tenantId, string workerId, string scope, TimeSpan lifetime)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
         return _handler.CreateToken(new SecurityTokenDescriptor
@@ -92,11 +99,11 @@ public sealed class TokenMinter
             Audience = WorkerTokens.Audience,
             IssuedAt = now,
             NotBefore = now,
-            Expires = now + JobTokenLifetime,
+            Expires = now + lifetime,
             Claims = new Dictionary<string, object>
             {
                 ["sub"] = workerId, [WorkerTokens.JobClaim] = jobId.ToString(), [WorkerTokens.TenantClaim] = tenantId.ToString(),
-                [WorkerTokens.ScopeClaim] = WorkerTokens.Scope,
+                [WorkerTokens.ScopeClaim] = scope,
             },
             SigningCredentials = new SigningCredentials(_workerKey, SecurityAlgorithms.HmacSha256),
         });

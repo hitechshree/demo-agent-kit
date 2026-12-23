@@ -43,6 +43,9 @@ public sealed class ApiException : Exception
     /// <summary>Seconds for a <c>Retry-After</c> header (set by the handler: the exception middleware clears headers).</summary>
     public int? RetryAfterSeconds { get; init; }
 
+    /// <summary>Extra problem members (RFC 9457 extensions), e.g. the CAPTCHA challenge for <c>captcha_required</c>.</summary>
+    public IReadOnlyDictionary<string, object?>? Extensions { get; init; }
+
     public static ApiException NotFound(string entity) =>
         new(ErrorCodes.NotFound, StatusCodes.Status404NotFound, "Not found", $"{entity} was not found.");
 

@@ -114,7 +114,7 @@ internal static partial class SessionCreateEndpoint
             var request = new WorkerRequest(session.TenantId, session.Id, app.Id, language, body.Channel)
             {
                 Region = session.Region, MapVersionId = map.Id, PersonaId = persona.Id, MaxMinutes = persona.MaxMinutes,
-                CredentialRef = app.CredentialRef, Visitor = visitor ?? new WorkerVisitor(null, null, null, null),
+                CredentialRef = app.CredentialRef, UrlAllowlist = app.UrlAllowlist, Visitor = visitor ?? new WorkerVisitor(null, null, null, null),
             };
             assignment = await AssignAsync(workers, request, loggers.CreateLogger(typeof(SessionCreateEndpoint)), ct).ConfigureAwait(false);
         }
@@ -284,7 +284,14 @@ internal static partial class SessionCreateEndpoint
         if (!await captcha.PassesAsync(recent, token, ct).ConfigureAwait(false))
         {
             throw new ApiException(ErrorCodes.CaptchaRequired, StatusCodes.Status429TooManyRequests, "CAPTCHA required",
-                "Several demos were started from this network in the last hour; complete the challenge to continue.");
+                "Several demos were started from this network in the last hour; complete the challenge to continue.")
+            {
+                // The widget renders this challenge and retries with X-Captcha-Token (ADR 0045). Site keys are public.
+                Extensions = new Dictionary<string, object?>
+                {
+                    ["captcha"] = new Dictionary<string, string?> { ["provider"] = captcha.Provider, ["site_key"] = captcha.SiteKey },
+                },
+            };
         }
     }
 

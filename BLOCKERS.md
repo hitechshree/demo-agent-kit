@@ -74,11 +74,11 @@
 
 ## B-010 Explorer follow-ups (open, code follow-up, not a human blocker)
 - Seen: 2026-12-16, task 3.1 merge.
-- Orchestrator hand-off of explore jobs is a stub (logs only); worker progress -> recorder not wired; explorer
-  screenshots not in the object store; explorer alerts not routed through Integrations.
-- Skipped test: `apps/worker/tests/unit/test_screencast.py::test_cdp_screencast_acks_keeps_newest_and_decodes` failed 3
-  times in the batch-3 merge run (also alone; test and screencast.py unchanged since task 0.7): `cast.undecodable`
-  stays 0 within the 2 s poll on this slow machine. Marked `pytest.mark.skip`; investigate the timing and re-enable.
+- Resolved 2026-12-22 (merge batch 16, ADR 0043): Orchestrator hand-off of explore jobs, worker progress -> recorder and
+  explorer screenshots in the object store are built. Still open: explorer alerts not routed through Integrations.
+- Resolved 2026-12-22: `apps/worker/tests/unit/test_screencast.py::test_cdp_screencast_acks_keeps_newest_and_decodes`
+  now waits on conditions instead of fixed short timeouts; the skip was removed and it passed in the full batch-16 run.
+  (Earlier: failed 3 times in the batch-3 run because `cast.undecodable` stayed 0 within a 2 s poll.)
 
 ## B-011 Pilot readiness gaps (open, code follow-up, not a human blocker)
 - Seen: 2026-12-16, task 3.7 merge.
@@ -107,6 +107,8 @@
   flake, look at what makes those flows slow under coverage.
   2026-12-18 (batch 9): `send-bot-form.spec.ts` ("needs an app choice ...") timed out once the same way and passed on
   rerun.
+  2026-12-22 (batch 15): Playwright `e2e/map-designer.spec.ts` showed "1 change(s) vs published" instead of 2 once
+  (blur not yet applied when checked) and passed on rerun.
 
 ## B-014 Ops role reachable only from the widget-key resolver (open, follow-up from the security review)
 - Seen: 2026-12-16, read-only security review of main c51f0c9 (MEDIUM 5).
@@ -155,3 +157,24 @@
 - The per-language Sarvam speaker is not wired into TTS voice selection.
 - Closing, idle and meeting fixed replies are still English in 24 languages.
 - Indic tokenising splits words at vowel signs (affects matching of phrases and claims).
+
+## B-020 Flaky worker voice integration test under load (open, test follow-up, not a human blocker)
+- Seen: 2026-12-22, merge batch 14 (tenant/user admin API).
+- `apps/worker/tests/integration/test_live_voice.py::test_voice_turn_runs_the_loop_with_a_tool_then_barge_in_cuts_it`
+  failed once in a full worker integration run that took 16 minutes (normally about 2): first audio came 3.000 s after
+  end of speech against a `< 3.0` s limit. It passed when run alone. The test (task 1.7) and the voice code were not
+  changed by the merge.
+- Next: if it flakes again, measure the latency from a monotonic baseline closer to the turn start or give the limit
+  headroom on slow machines; keep the 3 s target in the production metric.
+
+## B-021 Flaky C# unit tests seen in merge batches 15-21 (open, test follow-up, not a human blocker)
+- Seen: 2026-12-22.
+- `DemoAgent.UnitTests.Slides.DeckRenderJobTests.Missing_upload_and_timeout_fail_with_a_message` (task 2.4) failed in 2
+  of 4 full unit runs after batch 17 and passed every time alone: with `JobTimeout = TimeSpan.Zero`,
+  `CancelAfter(0)` may fire after the fake render has already finished, so no timeout error is recorded. Not caused
+  by a merge. Next: make the fake render wait on the token (or cancel the source before rendering) so the timeout
+  path is deterministic.
+- Batch 19 (2026-12-23): `HttpResourceFetcherTests.Refuses_what_breaks_the_rules(path: "/away")` failed once in a
+  full unit run on a loaded machine (passed in batches 15-18); admin console `meetings.page.spec.ts` and
+  `onboarding.page.spec.ts` timed out at 5 s under load and pass alone. Next: give them the 15 s SLOW_UI_TEST_MS
+  like a72ff9c, and check the '/away' case on a quiet machine.

@@ -59,15 +59,15 @@ public sealed class MeetingBriefTests
     }
 
     [Fact]
-    public async Task A_meeting_brief_uses_prompt_v2_and_carries_participants_and_the_outcome()
+    public async Task A_meeting_brief_uses_the_meeting_prompt_and_carries_participants_and_the_outcome()
     {
         var llm = new FakeLlm(MeetingModelBrief().ToJsonString());
         var session = MeetingSession(MeetingTalk(), Facts());
         var result = await Service(llm).BuildAsync(PpData.Completed(session), session, default);
 
         Assert.Empty(await Schema.ValidateBriefAsync(result.Stored.BodyJson));
-        Assert.Equal("brief@v2", result.Stored.PromptVersion);
-        var prompt = Assert.Single(Assert.Single(llm.Calls)).Content;
+        Assert.Equal("brief@v4", result.Stored.PromptVersion);
+        var prompt = Assert.Single(llm.Calls)[0].Content;
         Assert.Contains("given in a video meeting", prompt, StringComparison.Ordinal);
         Assert.Contains("\"outcome\":\"completed\"", prompt, StringComparison.Ordinal);
         Assert.Contains("\"name\":\"Priya Shah\",\"is_host\":false,\"talk_time_s\":6,\"turns\":2", prompt, StringComparison.Ordinal);
@@ -89,7 +89,7 @@ public sealed class MeetingBriefTests
     }
 
     [Fact]
-    public async Task Widget_briefs_keep_prompt_v1_and_get_no_meeting_fields()
+    public async Task Widget_briefs_use_the_widget_prompt_and_get_no_meeting_fields()
     {
         var llm = new FakeLlm(PpData.ModelBrief().ToJsonString());
         var session = PpData.Session(PpData.Conversation());
@@ -98,7 +98,7 @@ public sealed class MeetingBriefTests
         var body = JsonNode.Parse(result.Stored.BodyJson)!.AsObject();
         Assert.False(body.ContainsKey("meeting"));
         Assert.False(body["buyer"]!.AsObject().ContainsKey("participants"));
-        Assert.DoesNotContain("video meeting", Assert.Single(Assert.Single(llm.Calls)).Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("video meeting", Assert.Single(llm.Calls)[0].Content, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed class MeetingBriefTests
         await rig.Handler.HandleAsync(Ended(session, detail: "waiting_room_timeout"), default);
 
         var stored = Assert.Single(rig.Store.Briefs.Values);
-        Assert.Equal(("fallback", "brief@v2", LeadScore.Cold), (stored.Model, stored.PromptVersion, stored.LeadScore));
+        Assert.Equal(("fallback", "brief@v4", LeadScore.Cold), (stored.Model, stored.PromptVersion, stored.LeadScore));
         Assert.Contains("waiting_room_timeout", stored.BodyJson, StringComparison.Ordinal);
         Assert.Single(rig.Email.Sent);
         Assert.Contains("Waiting room timeout", rig.Email.Sent[0].Html, StringComparison.Ordinal);

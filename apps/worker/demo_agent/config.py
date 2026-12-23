@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,10 +32,16 @@ class WorkerSettings(BaseSettings):
     object_store_secret: SecretStr = SecretStr("")
     object_store_path: Path = Path("/data/objects")
     build_sha: str = "dev"
+    # Egress (ADR 0044): the browser's proxy (required outside local/dev/test) and the private-address guard
+    # (None = on outside local/dev/test).
+    egress_proxy_url: str = ""
+    browser_block_private_networks: bool | None = None
 
     worker_id: str = ""
     mode: Literal["session", "explore"] = "session"
-    explore_job_file: Path = Path("/run/explore/job.json")
+    explore_job_file: Path | None = (
+        None  # set: run that one job file (ADR 0031); unset: explore pool (ADR 0043)
+    )
     explore_out_dir: Path = Path("/data/explore")
     explore_use_llm: bool = True
     worker_state_key: SecretStr = SecretStr("")
@@ -81,6 +87,17 @@ class WorkerSettings(BaseSettings):
     addressed_confidence_min: float = 0.7
     live_tests: bool = False
     prices_file: Path = Path("/app/config/prices.yaml")
+
+    @field_validator("explore_job_file", mode="before")
+    @classmethod
+    def _empty_job_file_is_none(cls, value: object) -> object:
+        return None if value in ("", None) else value
+
+    @property
+    def block_private_networks(self) -> bool:
+        if self.browser_block_private_networks is not None:
+            return self.browser_block_private_networks
+        return self.environment not in ("local", "dev", "test")
 
     @property
     def voice_language_list(self) -> tuple[str, ...]:
