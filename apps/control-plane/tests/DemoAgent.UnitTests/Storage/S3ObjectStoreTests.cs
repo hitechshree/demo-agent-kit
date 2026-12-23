@@ -106,6 +106,41 @@ public sealed class S3ObjectStoreTests
     }
 
     [Fact]
+    public async Task List_with_start_after_resumes_after_that_key_across_pages()
+    {
+        var (store, http) = Create();
+        http.PageLimit = 2;
+        foreach (var name in new[] { "a", "b", "c", "d", "e" })
+        {
+            http.Objects[$"tenants/t/sessions/s1/{name}.jpg"] = [1];
+        }
+
+        var listed = new List<string>();
+        await foreach (var item in store.ListAsync("tenants/t/sessions/", "tenants/t/sessions/s1/b.jpg", default))
+        {
+            listed.Add(item.Key);
+        }
+
+        Assert.Equal(["tenants/t/sessions/s1/c.jpg", "tenants/t/sessions/s1/d.jpg", "tenants/t/sessions/s1/e.jpg"], listed);
+        Assert.Contains(http.Requests, r => r.RequestUri!.Query.Contains("start-after=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Timeouts_become_object_store_exceptions_but_caller_cancellation_does_not()
+    {
+        var (store, http) = Create();
+        http.ThrowTimeout = true;
+
+        var timeout = await Assert.ThrowsAsync<ObjectStoreException>(() => store.DeletePrefixAsync("tenants/t/sessions/s/", default));
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        var cancel = await Record.ExceptionAsync(() => store.DeleteAsync("tenants/t/x.json", cancelled.Token));
+
+        Assert.IsAssignableFrom<IOException>(timeout);
+        Assert.IsAssignableFrom<OperationCanceledException>(cancel);
+    }
+
+    [Fact]
     public async Task Service_and_network_errors_become_object_store_exceptions_without_secrets()
     {
         var (store, http) = Create();

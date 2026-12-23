@@ -47,11 +47,14 @@ public sealed class FileObjectStore(string root) : IObjectStore
             yield break;
         }
 
-        foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        // Sorted so the listing order matches S3 (IObjectStore.ListAsync); this store is for local development only.
+        var keyed = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(path => (Path: path, Key: Path.GetRelativePath(_root, path).Replace(Path.DirectorySeparatorChar, '/')))
+            .OrderBy(f => f.Key, StringComparer.Ordinal);
+        foreach (var (path, key) in keyed)
         {
             ct.ThrowIfCancellationRequested();
             var info = new FileInfo(path);
-            var key = Path.GetRelativePath(_root, path).Replace(Path.DirectorySeparatorChar, '/');
             yield return new StoredObject(key, info.Length, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero));
         }
 

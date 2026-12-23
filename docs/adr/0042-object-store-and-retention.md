@@ -46,7 +46,14 @@ purged at all: `meetings.meeting_bots` references `core.sessions` without a casc
      `retention.visitors_purged`;
    - orphan folders: folders under `tenants/<tenant>/sessions/` whose session row does not exist and whose newest
      object is older than 24 h (a session row always exists before its worker uploads). At most 10 000 objects are
-     listed per tenant and run; audited `retention.orphan_artefacts_purged`; failures are logged and retried next run;
+     listed per tenant and run (plus the rest of the folder it stopped in); the next run resumes after the last listed
+     key (S3 `StartAfter`) and starts over once the listing ends, so large tenants are covered over several runs. The
+     resume marker is in memory per process (no table, no migration): a restart or another replica starts from the
+     beginning, which only repeats work. Audited `retention.orphan_artefacts_purged`; failures are logged and retried
+     (listing: same window next run; a folder delete: next pass over the tenant);
+   - `S3ObjectStore` wraps every store-side failure (service and client SDK exceptions, transport errors, HTTP timeouts)
+     in `ObjectStoreException`, so privacy delete answers the retryable 503 and retention logs and retries; only the
+     caller's own cancellation passes through;
    - meeting URLs: `meeting_url_enc` nulled 24 h after `left_at`, audited per tenant (`retention.meeting_urls_purged`).
      The Meetings sweep already does this; the job is the backstop when Meetings is not running;
    - expired OAuth install states (`core.oauth_states.expires_at` passed) are deleted every run, all tenants at once;

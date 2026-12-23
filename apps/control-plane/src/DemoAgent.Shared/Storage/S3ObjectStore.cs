@@ -26,7 +26,7 @@ public sealed class S3ObjectStore(IAmazonS3 client, string bucket) : IObjectStor
             BucketName = Bucket, Key = ObjectKeys.RequireKey(key), InputStream = content, ContentType = contentType,
             AutoCloseStream = false,
         };
-        await CallAsync("put", () => client.PutObjectAsync(request, ct)).ConfigureAwait(false);
+        await CallAsync("put", () => client.PutObjectAsync(request, ct), ct).ConfigureAwait(false);
     }
 
     public async Task<Stream?> GetAsync(string key, CancellationToken ct)
@@ -34,7 +34,7 @@ public sealed class S3ObjectStore(IAmazonS3 client, string bucket) : IObjectStor
         ObjectKeys.RequireKey(key);
         try
         {
-            var response = await CallAsync("get", () => client.GetObjectAsync(Bucket, key, ct)).ConfigureAwait(false);
+            var response = await CallAsync("get", () => client.GetObjectAsync(Bucket, key, ct), ct).ConfigureAwait(false);
             return response.ResponseStream;
         }
         catch (ObjectStoreException ex) when (ex.InnerException is AmazonS3Exception { StatusCode: HttpStatusCode.NotFound })
@@ -47,15 +47,22 @@ public sealed class S3ObjectStore(IAmazonS3 client, string bucket) : IObjectStor
     {
         ObjectKeys.RequireKey(key);
         // S3 answers 204 for a missing key too, so this is idempotent.
-        await CallAsync("delete", () => client.DeleteObjectAsync(Bucket, key, ct)).ConfigureAwait(false);
+        await CallAsync("delete", () => client.DeleteObjectAsync(Bucket, key, ct), ct).ConfigureAwait(false);
     }
 
-    public async IAsyncEnumerable<StoredObject> ListAsync(string prefix, [EnumeratorCancellation] CancellationToken ct)
+    public IAsyncEnumerable<StoredObject> ListAsync(string prefix, CancellationToken ct) => ListAsync(prefix, null, ct);
+
+    public async IAsyncEnumerable<StoredObject> ListAsync(string prefix, string? startAfter, [EnumeratorCancellation] CancellationToken ct)
     {
         var request = new ListObjectsV2Request { BucketName = Bucket, Prefix = ObjectKeys.RequirePrefix(prefix), MaxKeys = PageSize };
+        if (startAfter is not null)
+        {
+            request.StartAfter = startAfter;
+        }
+
         while (true)
         {
-            var page = await CallAsync("list", () => client.ListObjectsV2Async(request, ct)).ConfigureAwait(false);
+            var page = await CallAsync("list", () => client.ListObjectsV2Async(request, ct), ct).ConfigureAwait(false);
             foreach (var item in page.S3Objects ?? [])
             {
                 var modified = item.LastModified is { } m ? new DateTimeOffset(m.ToUniversalTime(), TimeSpan.Zero) : DateTimeOffset.MinValue;
@@ -105,23 +112,38 @@ public sealed class S3ObjectStore(IAmazonS3 client, string bucket) : IObjectStor
                 throw new ObjectStoreException(
                     $"Object store delete-batch failed for {errors.Count} of {keys.Count} objects ({errors.FirstOrDefault()?.Code}).", ex);
             }
-        }).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
     }
 
-    private static async Task<T> CallAsync<T>(string operation, Func<Task<T>> call)
+    /// <summary>
+    /// Runs one SDK call and turns every store-side failure into <see cref="ObjectStoreException"/>, so callers' storage-unavailable
+    /// handling (503 with Retry-After, retention retry) sees one exception type: service errors (incl. <see cref="AmazonS3Exception"/>),
+    /// client errors (credential resolution, signing), transport errors and timeouts. Cancellation by <paramref name="ct"/> and
+    /// argument errors (programming errors) pass through unchanged.
+    /// </summary>
+    private static async Task<T> CallAsync<T>(string operation, Func<Task<T>> call, CancellationToken ct)
     {
         try
         {
             return await call().ConfigureAwait(false);
         }
-        catch (AmazonServiceException ex)
+        catch (Exception ex) when (IsStoreFailure(ex, ct))
         {
-            throw new ObjectStoreException($"Object store {operation} failed: HTTP {(int)ex.StatusCode} {ex.ErrorCode}.", ex);
-        }
-        catch (Exception ex) when (ex is AmazonClientException or HttpRequestException or IOException
-                                       && ex is not ObjectStoreException)
-        {
-            throw new ObjectStoreException($"Object store {operation} failed: {ex.GetType().Name}.", ex);
+            throw Wrap(operation, ex);
         }
     }
+
+    internal static bool IsStoreFailure(Exception ex, CancellationToken ct) => ex switch
+    {
+        ObjectStoreException => false,
+        AmazonServiceException or AmazonClientException or HttpRequestException or IOException or TimeoutException
+            or System.Net.Sockets.SocketException => true,
+        // An HTTP timeout surfaces as TaskCanceledException without the caller having cancelled.
+        OperationCanceledException => !ct.IsCancellationRequested,
+        _ => false,
+    };
+
+    private static ObjectStoreException Wrap(string operation, Exception ex) => ex is AmazonServiceException service
+        ? new ObjectStoreException($"Object store {operation} failed: HTTP {(int)service.StatusCode} {service.ErrorCode}.", ex)
+        : new ObjectStoreException($"Object store {operation} failed: {ex.GetType().Name}.", ex);
 }
