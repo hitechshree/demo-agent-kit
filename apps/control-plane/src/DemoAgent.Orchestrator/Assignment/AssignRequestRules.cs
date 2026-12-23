@@ -38,6 +38,8 @@ public static class AssignRequestRules
             _ when request.UrlAllowlist is { } globs
                 && (globs.Count > MaxAllowlist || globs.Any(g => string.IsNullOrWhiteSpace(g) || g.Length > MaxAllowlistEntry)) =>
                 "url_allowlist has too many or invalid entries.",
+            _ when request.UrlAllowlist is { } hostGlobs && !hostGlobs.All(AllowlistHostRule.IsAllowed) =>
+                "url_allowlist has a host wildcard broader than one label under a registrable domain.",
             _ => null,
         };
     }

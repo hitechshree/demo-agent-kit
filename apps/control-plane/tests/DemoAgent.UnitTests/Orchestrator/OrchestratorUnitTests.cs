@@ -168,6 +168,9 @@ public sealed class OrchestratorUnitTests : IDisposable
         Assert.NotNull(AssignRequestRules.Problem(Request() with { UrlAllowlist = [new string('a', 501)] }, "in"));
         Assert.NotNull(AssignRequestRules.Problem(
             Request() with { UrlAllowlist = Enumerable.Repeat("https://a.test/**", 51).ToArray() }, "in"));
+        Assert.Null(AssignRequestRules.Problem(Request() with { UrlAllowlist = ["https://*.acme.test/**"] }, "in"));
+        Assert.Contains("wildcard", AssignRequestRules.Problem(
+            Request() with { UrlAllowlist = ["https://app.acme.test/**", "https://*.com/**"] }, "in"), StringComparison.Ordinal);
     }
 
     [Fact]

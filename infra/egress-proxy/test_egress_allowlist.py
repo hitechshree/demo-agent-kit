@@ -49,6 +49,34 @@ class AllowlistTests(unittest.TestCase):
         for glob in ["**", "*", "https://*/**", "*.*"]:
             self.assertFalse(h.host_allowed([glob], "anything.example", 443), glob)
 
+    def test_wildcards_broader_than_one_label_under_a_domain_are_refused(self) -> None:
+        for glob in [
+            "https://*.com/**",
+            "https://*.io/**",
+            "https://*.co.uk/**",
+            "https://*.com.au/**",
+            "https://a*/**",
+            "https://*-x.acme.com/**",
+            "https://a*.acme.com/**",
+            "https://a.*.acme.com/**",
+            "https://**.acme.com/**",
+            "https://*.acme.*/**",
+            "https://*..acme.com/**",
+            "*.com",
+        ]:
+            self.assertFalse(h.host_allowed([glob], "x-x.acme.com", 443), glob)
+            self.assertFalse(h.host_allowed([glob], "evil.com", 443), glob)
+            self.assertFalse(h.host_allowed([glob], "a.b.acme.com", 443), glob)
+
+    def test_wildcard_one_label_under_registrable_domain(self) -> None:
+        self.assertTrue(h.host_allowed(["https://*.acme.co.uk/**"], "app.acme.co.uk", 443))
+        self.assertTrue(h.host_allowed(["https://*.acme.de/**"], "app.acme.de", 443))
+        # Conservative: any "co."/"com."/... under a two-letter TLD counts as a public suffix.
+        self.assertFalse(h.host_allowed(["https://*.co.de/**"], "app.co.de", 443))
+        self.assertTrue(h.host_allowed(["https://acme.com/**", "fixture-app:4000"], "fixture-app", 4000))
+        self.assertTrue(h.wildcard_host_ok("app.acme.com") and h.wildcard_host_ok("*.acme.com"))
+        self.assertFalse(h.wildcard_host_ok("*.org.in"))
+
     def test_host_case_and_trailing_dot(self) -> None:
         self.assertTrue(h.host_allowed(["https://App.Acme.com/**"], "APP.acme.com.", 443))
 

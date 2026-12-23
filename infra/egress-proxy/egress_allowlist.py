@@ -20,9 +20,11 @@ access to the `egress:` prefix (Redis ACL in the Helm values, `redisAcl`).
 
 The app's current list wins over the session's snapshot, so an allowlist edit reaches live sessions at once.
 The url_allowlist globs are the target app's `url_allowlist` (hard rule 3), e.g. "https://*.acme.com/**".
-Only the host[:port] part is used here; path rules stay with the worker's guardrails. Globs whose host is a
-bare wildcard are ignored (fail closed); IP literals and IDN hosts (compared in punycode) must match exactly or
-by their non-wildcard labels. Any error answers ERR.
+Only the host[:port] part is used here; path rules stay with the worker's guardrails. A wildcard is allowed
+only as the whole leftmost label above a registrable domain ("*.acme.com", "*.acme.co.uk"); broader host globs
+("*", "*.com", "*.co.uk", "a*.acme.com", "*-x.acme.com", "a.*.acme.com") are ignored (fail closed, review M1).
+The Orchestrator rejects the same globs at assignment (AllowlistHostRule.cs). IP literals and IDN hosts
+(compared in punycode) must match exactly or by their non-wildcard labels. Any error answers ERR.
 """
 
 from __future__ import annotations
@@ -46,6 +48,11 @@ HOST_PART = re.compile(r"^(?:(?P<scheme>\*|https?)://)?(?P<host>\[[0-9a-fA-F:.]+
 HOST_CHARS = re.compile(r"^[a-z0-9*.\-_:]+$")
 DEFAULT_PORTS = {"http": 80, "https": 443}
 TIMEOUT_S = 2.0
+# Second-level labels that are public suffixes under a two-letter country code ("co.uk", "com.au", ...): a
+# wildcard there needs one more fixed label. Mirror of AllowlistHostRule.SecondLevelSuffixes (C#).
+SECOND_LEVEL_SUFFIXES = frozenset(
+    {"ac", "co", "com", "edu", "gov", "govt", "ltd", "ne", "net", "nic", "or", "org", "plc", "sch"}
+)
 
 
 def ip_literal(host: str) -> str | None:
@@ -77,6 +84,19 @@ def ascii_host(host: str) -> str | None:
     return out if out and HOST_CHARS.match(out) else None
 
 
+def wildcard_host_ok(host: str) -> bool:
+    """True when a (punycode, lower-case) host glob has no wildcard, or exactly one "*" as its whole leftmost
+    label above a registrable domain: "*.acme.com" yes; "*", "*.com", "*.co.uk", "a*.acme.com" no."""
+    if "*" not in host:
+        return True
+    labels = host.split(".")
+    fixed = labels[1:]
+    if labels[0] != "*" or any("*" in label or not label for label in fixed):
+        return False
+    country_suffix = len(fixed) >= 2 and len(fixed[-1]) == 2 and fixed[-2] in SECOND_LEVEL_SUFFIXES
+    return len(fixed) >= (3 if country_suffix else 2)
+
+
 def allowed_hosts(globs: list[str]) -> list[tuple[str, int | None]]:
     """(host glob, port or None for the scheme's default ports) for every usable allowlist entry."""
     out: list[tuple[str, int | None]] = []
@@ -85,8 +105,8 @@ def allowed_hosts(globs: list[str]) -> list[tuple[str, int | None]]:
         if not m:
             continue
         host = ascii_host(m.group("host"))
-        if not host or set(host) <= {"*", "."}:
-            continue  # "**", "*", "*.*": far too broad, refuse
+        if not host or not wildcard_host_ok(host):
+            continue  # "**", "*", "*.com", "a*": far too broad, refuse
         port = m.group("port") or ""
         scheme = m.group("scheme")
         if port.isdigit():
