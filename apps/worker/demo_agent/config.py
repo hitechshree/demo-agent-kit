@@ -45,6 +45,8 @@ class WorkerSettings(BaseSettings):
     llm_strong_model: str = "ollama/qwen3:4b-instruct"
     llm_classifier_model: str = "ollama/qwen3:1.7b"
     llm_fallback_models: str = "ollama/qwen3:1.7b"
+    # Longest gap between streamed LLM events after the first one; a stalled stream fails over (retryable).
+    llm_stream_idle_timeout_s: float = Field(default=15.0, gt=0)
     ollama_base_url: str = "http://127.0.0.1:11434"
     openai_api_key: SecretStr = SecretStr("")
     google_api_key: SecretStr = SecretStr("")

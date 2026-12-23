@@ -132,6 +132,7 @@
 | `MODE` | `session` | session, explore |
 | `LLM_FAST_MODEL` / `LLM_STRONG_MODEL` / `LLM_CLASSIFIER_MODEL` | `ollama/qwen3:4b-instruct` / `ollama/qwen3:4b-instruct` / `ollama/qwen3:1.7b` | format `provider/model-id`; local-mode defaults from ADR 0005 (production choice pending real keys) |
 | `LLM_FALLBACK_MODELS` | `ollama/qwen3:1.7b` | comma list; used by circuit breaker (ADR 0005) |
+| `LLM_STREAM_IDLE_TIMEOUT_S` | `15` | worker: max gap between streamed LLM events after the first; a stalled or truncated stream is a retryable LLM error |
 | `EXPLORE_JOB_FILE` | empty | `MODE=explore`: empty = join the explore pool and take one job from the Orchestrator (ADR 0043); a path = run that job file once instead (app, forbidden rules, published map, `credential_ref`; ADR 0031) |
 | `EXPLORE_OUT_DIR` | `/data/explore` | `MODE=explore`: where `draft_map.json` and `report.json` go (the job file mode also writes `progress.jsonl` and `screens/`; pool jobs upload screenshots to the object store, ADR 0043) |
 | `EXPLORE_USE_LLM` | `true` | `MODE=explore`: page summaries and feature grouping with `LLM_FAST_MODEL` / `LLM_STRONG_MODEL`; `false` = heuristics only |

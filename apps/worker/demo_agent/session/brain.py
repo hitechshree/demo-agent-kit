@@ -37,12 +37,14 @@ from demo_agent.knowledge.map_client import ProductMap
 from demo_agent.knowledge.rag_client import MAX_TOP_K, MIN_TOP_K, RagClient
 from demo_agent.providers.embeddings import EmbeddingProvider
 from demo_agent.providers.llm import (
+    DEFAULT_STREAM_IDLE_TIMEOUT_S,
     ChatMessage,
     LlmProvider,
     LlmResponse,
     StreamEvent,
     ToolCall,
     ToolSpec,
+    guard_stream,
     stream_events,
 )
 from demo_agent.session.context import SessionContext
@@ -72,6 +74,7 @@ class BrainSettings:
     max_steps: int = 8
     action_nudge: bool = True
     playbook_threshold: float = 0.82
+    stream_idle_timeout_s: float = DEFAULT_STREAM_IDLE_TIMEOUT_S
 
 
 class RagKnowledge:
@@ -100,13 +103,21 @@ class FirstTokenTimeout:
 
     The loop treats that as a provider failure: the router's circuit breaker counts it and the next candidate
     (`LLM_FALLBACK_MODELS`) is tried (section 14 "retry once on fallback model"). Later events stream at
-    model speed. `recovery.LlmGuard` does the same for `stream_text` with its own fallbacks; the loop routes
+    model speed, but a gap longer than `idle_timeout_s` raises LlmStreamStalledError and a stream that ends
+    without a final response with text or a tool call raises LlmStreamTruncatedError (both retryable
+    LlmError). `recovery.LlmGuard` does the same for `stream_text` with its own fallbacks; the loop routes
     through `ModelRouter` instead, so only the timeout is applied here.
     """
 
-    def __init__(self, inner: LlmProvider, timeout_s: float = FIRST_TOKEN_TIMEOUT_S) -> None:
+    def __init__(
+        self,
+        inner: LlmProvider,
+        timeout_s: float = FIRST_TOKEN_TIMEOUT_S,
+        idle_timeout_s: float = DEFAULT_STREAM_IDLE_TIMEOUT_S,
+    ) -> None:
         self._inner = inner
         self._timeout_s = timeout_s
+        self._idle_timeout_s = idle_timeout_s
 
     async def complete(
         self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
@@ -119,7 +130,9 @@ class FirstTokenTimeout:
     async def stream(
         self, model: str, messages: Sequence[ChatMessage], tools: Sequence[ToolSpec] = ()
     ) -> AsyncIterator[StreamEvent]:
-        events = stream_events(self._inner, model, messages, tools).__aiter__()
+        events = guard_stream(
+            stream_events(self._inner, model, messages, tools), model, self._idle_timeout_s
+        ).__aiter__()
         try:
             first = await asyncio.wait_for(anext(events), self._timeout_s)
         except StopAsyncIteration:
@@ -343,7 +356,7 @@ class Brain:
             max_minutes=max_minutes,
         )
         self.loop = AgentLoop(
-            FirstTokenTimeout(llm),
+            FirstTokenTimeout(llm, idle_timeout_s=settings.stream_idle_timeout_s),
             tools,
             self.execute,
             self.observe,

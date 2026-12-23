@@ -22,7 +22,16 @@ from enum import StrEnum
 
 import structlog
 
-from demo_agent.providers.llm import ChatMessage, LlmError, LlmProvider, LlmResponse, ToolSpec, split_model_id
+from demo_agent.providers.llm import (
+    DEFAULT_STREAM_IDLE_TIMEOUT_S,
+    ChatMessage,
+    LlmError,
+    LlmProvider,
+    LlmResponse,
+    ToolSpec,
+    guard_text_stream,
+    split_model_id,
+)
 from demo_agent.telemetry.metrics import WorkerMetrics, worker_metrics
 
 log = structlog.get_logger(__name__)
@@ -90,6 +99,7 @@ class LlmGuard:
     provider: LlmProvider
     breaker: CircuitBreaker = field(default_factory=CircuitBreaker)
     first_token_timeout_s: float = 4.0
+    stream_idle_timeout_s: float = DEFAULT_STREAM_IDLE_TIMEOUT_S
     fallbacks: Sequence[str] = ()
     metrics: WorkerMetrics = field(default_factory=worker_metrics)
 
@@ -118,9 +128,12 @@ class LlmGuard:
         raise LlmUnavailableError("no model answered in time")
 
     async def stream(self, model: str, messages: Sequence[ChatMessage]) -> AsyncIterator[str]:
-        """Text deltas; the timeout applies to the first delta only (later ones stream at model speed)."""
+        """Text deltas; the first-token timeout applies to the first delta (failing over to a fallback), later
+        gaps longer than `stream_idle_timeout_s` raise LlmStreamStalledError; an empty stream fails over."""
         for candidate in self._candidates(model):
-            stream = self.provider.stream_text(candidate, messages).__aiter__()
+            stream = guard_text_stream(
+                self.provider.stream_text(candidate, messages), candidate, self.stream_idle_timeout_s
+            ).__aiter__()
             asked = time.monotonic_ns()
             try:
                 first = await asyncio.wait_for(anext(stream), self.first_token_timeout_s)

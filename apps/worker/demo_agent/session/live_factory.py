@@ -62,6 +62,7 @@ def brain_settings(settings: WorkerSettings) -> BrainSettings:
         max_steps=settings.max_tool_steps,
         action_nudge=settings.action_nudge,
         playbook_threshold=settings.playbook_match_threshold,
+        stream_idle_timeout_s=settings.llm_stream_idle_timeout_s,
     )
 
 

@@ -13,6 +13,8 @@ Model ids look like `<provider>/<model>`, e.g. `ollama/qwen3:4b` or `openai/gpt-
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import re
 import time
@@ -27,6 +29,9 @@ from pydantic import SecretStr
 log = structlog.get_logger(__name__)
 
 DEFAULT_TIMEOUT_S = 600.0  # CPU-only local models can take minutes on long prompts
+# Longest gap between two streamed events once the stream has started (LLM_STREAM_IDLE_TIMEOUT_S). The first
+# event has its own budget (FirstTokenTimeout / LlmGuard); without this a stalled stream hangs up to 600 s.
+DEFAULT_STREAM_IDLE_TIMEOUT_S = 15.0
 Role = Literal["system", "user", "assistant", "tool"]
 # Spoken replies are at most 3 short sentences plus one tool call; the cap also stops runaway repetition.
 MAX_OUTPUT_TOKENS = 400
@@ -55,6 +60,23 @@ class LlmQuotaError(LlmError):
             retryable=False,
             status=402,
         )
+
+
+class LlmStreamStalledError(LlmError):
+    """No streamed event arrived within the idle timeout after the stream started. Retryable."""
+
+    def __init__(self, model: str, idle_timeout_s: float) -> None:
+        super().__init__(f"{model}: stream stalled for {idle_timeout_s:g}s", retryable=True)
+
+
+class LlmStreamTruncatedError(LlmError):
+    """The stream ended without a proper finish (no final response, or no text and no tool call).
+
+    Retryable.
+    """
+
+    def __init__(self, model: str, reason: str) -> None:
+        super().__init__(f"{model}: stream truncated ({reason})", retryable=True)
 
 
 RETRYABLE_STATUS = frozenset({408, 409, 425, 429})
@@ -269,6 +291,66 @@ async def stream_events(
     yield response
 
 
+async def _next_within(events: AsyncIterator[Any], timeout_s: float | None, model: str) -> Any:
+    """Next item of `events`, or LlmStreamStalledError when none arrives within `timeout_s` (None: no limit;
+    the first event has its own budget, applied by the caller)."""
+    if timeout_s is None:
+        return await anext(events)
+    try:
+        return await asyncio.wait_for(anext(events), timeout_s)
+    except TimeoutError:
+        log.warning("llm.stream_stalled", model=model, idle_timeout_s=timeout_s)
+        with contextlib.suppress(Exception):
+            await events.aclose()  # type: ignore[attr-defined]
+        raise LlmStreamStalledError(model, timeout_s) from None
+
+
+async def guard_stream(
+    events: AsyncIterator[StreamEvent], model: str, idle_timeout_s: float = DEFAULT_STREAM_IDLE_TIMEOUT_S
+) -> AsyncIterator[StreamEvent]:
+    """Re-yields `events` with an idle timeout between events and a finish check.
+
+    Raises LlmStreamStalledError when the gap between two events exceeds `idle_timeout_s`, and
+    LlmStreamTruncatedError when the stream ends without its final LlmResponse or that response has neither
+    text nor tool calls (an empty or cut-off stream must not count as a successful turn). The first event is
+    not limited here: callers apply their first-token budget.
+    """
+    events = events.__aiter__()
+    final: LlmResponse | None = None
+    started = False
+    while True:
+        try:
+            event = await _next_within(events, idle_timeout_s if started else None, model)
+        except StopAsyncIteration:
+            break
+        started = True
+        if isinstance(event, LlmResponse):
+            final = event
+        yield event
+    if final is None:
+        raise LlmStreamTruncatedError(model, "no final response")
+    if not final.text.strip() and not final.tool_calls:
+        raise LlmStreamTruncatedError(model, "empty response")
+
+
+async def guard_text_stream(
+    deltas: AsyncIterator[str], model: str, idle_timeout_s: float = DEFAULT_STREAM_IDLE_TIMEOUT_S
+) -> AsyncIterator[str]:
+    """`guard_stream` for `stream_text`: idle timeout between deltas; a stream with no text is truncated."""
+    deltas = deltas.__aiter__()
+    spoke = started = False
+    while True:
+        try:
+            delta = await _next_within(deltas, idle_timeout_s if started else None, model)
+        except StopAsyncIteration:
+            break
+        started = True
+        spoke = spoke or bool(delta.strip())
+        yield delta
+    if not spoke:
+        raise LlmStreamTruncatedError(model, "empty response")
+
+
 class OllamaProvider:
     def __init__(
         self,
@@ -358,6 +440,8 @@ class OllamaProvider:
                         break
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
             raise LlmError(f"ollama stream failed: {type(exc).__name__}") from None
+        if not final:
+            raise LlmStreamTruncatedError(model, "stream ended without done")
         if rest := think.flush():
             text.append(rest)
             yield TextDelta(rest)
@@ -488,6 +572,7 @@ class OpenAICompatProvider:
         text: list[str] = []
         calls: dict[int, dict[str, str]] = {}
         usage: dict[str, Any] = {}
+        finished = False
         started = time.monotonic_ns()
         try:
             async with self._client.stream(
@@ -499,11 +584,14 @@ class OpenAICompatProvider:
                     if not payload or not line.startswith("data:"):
                         continue
                     if payload == "[DONE]":
+                        finished = True
                         break
                     chunk = json.loads(payload)
                     usage = chunk.get("usage") or usage
                     choices = chunk.get("choices") or [{}]
-                    delta = (choices[0] if choices else {}).get("delta") or {}
+                    choice = choices[0] if choices else {}
+                    finished = finished or bool(choice.get("finish_reason"))
+                    delta = choice.get("delta") or {}
                     for part in delta.get("tool_calls") or []:
                         slot = calls.setdefault(
                             int(part.get("index") or 0), {"id": "", "name": "", "args": ""}
@@ -517,6 +605,8 @@ class OpenAICompatProvider:
                         yield TextDelta(piece)
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
             raise http_error(self._name, "stream", exc) from None
+        if not finished:
+            raise LlmStreamTruncatedError(model, "no finish reason")
         if rest := think.flush():
             text.append(rest)
             yield TextDelta(rest)
