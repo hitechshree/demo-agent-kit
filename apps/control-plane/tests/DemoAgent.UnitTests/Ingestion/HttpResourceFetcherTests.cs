@@ -54,9 +54,14 @@ public sealed class HttpResourceFetcherTests : IAsyncLifetime
         }
     }
 
-    private static HttpResourceFetcher Fetcher(bool allowPrivate = true) => new(new FetchLimits
+    // The timeout covers the whole fetch (connect, server warm-up, redirects), so on a loaded machine a short budget
+    // makes unrelated rule checks fail with "too long". Only the /slow case relies on the timeout firing.
+    private static readonly TimeSpan GenerousTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ShortTimeout = TimeSpan.FromSeconds(1);
+
+    private static HttpResourceFetcher Fetcher(bool allowPrivate = true, TimeSpan? timeout = null) => new(new FetchLimits
     {
-        AllowPrivateAddresses = allowPrivate, MaxBytes = 4096, Timeout = TimeSpan.FromSeconds(1), MaxRedirects = 2,
+        AllowPrivateAddresses = allowPrivate, MaxBytes = 4096, Timeout = timeout ?? GenerousTimeout, MaxRedirects = 2,
     });
 
     private Uri At(string path) => new(_base, path);
@@ -81,7 +86,6 @@ public sealed class HttpResourceFetcherTests : IAsyncLifetime
     [InlineData("/missing", "HTTP 404")]
     [InlineData("/big", "too large")]
     [InlineData("/stream", "too large")]
-    [InlineData("/slow", "too long")]
     public async Task Refuses_what_breaks_the_rules(string path, string message)
     {
         using var fetcher = Fetcher();
@@ -89,6 +93,17 @@ public sealed class HttpResourceFetcherTests : IAsyncLifetime
         var error = await Assert.ThrowsAsync<IngestionException>(() => fetcher.FetchAsync(At(path), SameServer, default));
 
         Assert.Contains(message, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_page_slower_than_the_timeout_is_refused()
+    {
+        // /slow waits 5 s, far longer than the 1 s budget, so this stays deterministic under load.
+        using var fetcher = Fetcher(timeout: ShortTimeout);
+
+        var error = await Assert.ThrowsAsync<IngestionException>(() => fetcher.FetchAsync(At("/slow"), SameServer, default));
+
+        Assert.Contains("too long", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
