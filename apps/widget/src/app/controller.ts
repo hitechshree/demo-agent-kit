@@ -127,7 +127,11 @@ export class WidgetController {
         },
         this.abort.signal,
       );
-      if (attempt !== this.attempt) return;
+      if (attempt !== this.attempt) {
+        // Closed (or timed out) while the session request was in flight: release the microphone.
+        (await micRequest)?.stop();
+        return;
+      }
       this.update({ sessionId: session.sessionId, persona: session.persona, maxMinutes: session.maxMinutes });
       const transport = await this.deps.createTransport();
       if (attempt !== this.attempt) throw new Error('stale attempt');

@@ -118,6 +118,44 @@ describe('start', () => {
     expect(track.stop).toHaveBeenCalled();
   });
 
+  it('closing while the session request is in flight stops the microphone once start resolves', async () => {
+    const track = fakeTrack();
+    let resolveMic: (t: MediaStreamTrack) => void = () => undefined;
+    let resolveApi: () => void = () => undefined;
+    const h = harness({
+      // The API ignores the abort signal, so start continues past the request after close.
+      api: () => new Promise((resolve) => { resolveApi = () => resolve(SESSION); }),
+      getMic: () => new Promise((resolve) => { resolveMic = resolve; }),
+    });
+    h.controller.open();
+    const started = h.controller.start('voice');
+    await flush();
+    h.controller.close();
+    resolveApi();
+    await flush();
+    expect(track.stop).not.toHaveBeenCalled();
+    resolveMic(track);
+    await started;
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(h.controller.current.phase).toBe('idle');
+    expect(h.transport.published).toEqual([]);
+  });
+
+  it('closing while the session request is in flight stops the microphone when start fails', async () => {
+    const track = fakeTrack();
+    const h = harness({
+      api: (_r, signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+      getMic: async () => track,
+    });
+    h.controller.open();
+    const started = h.controller.start('voice');
+    await flush();
+    h.controller.close();
+    await started;
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(h.controller.current.phase).toBe('idle');
+  });
+
   it('a room that connects after the timeout is left again', async () => {
     const transport = new FakeTransport();
     let release: () => void = () => undefined;
