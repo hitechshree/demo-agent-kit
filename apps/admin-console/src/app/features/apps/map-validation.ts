@@ -1,6 +1,7 @@
-import Ajv2020, { ErrorObject, ValidateFunction } from 'ajv/dist/2020';
+import type { ErrorObject } from 'ajv';
 import { MapRequest, ProductMap } from '../../core/api/api.models';
 import schema from '../../core/api/map-request.schema.generated.json';
+import { validate as precompiledValidator } from '../../core/api/map-request.validator.generated';
 
 /** One problem in the editor, located by JSON path (`pages[0].page_key`) and, for syntax errors, by line. */
 export interface MapIssue {
@@ -20,13 +21,18 @@ export interface MapValidation {
 export const PAGE_KEY_PATTERN = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/;
 const MAX_ITEMS = 500;
 
-let compiled: ValidateFunction | null = null;
-function contractValidator(): ValidateFunction {
-  if (compiled === null) {
-    const ajv = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
-    compiled = ajv.compile(schema);
-  }
-  return compiled;
+/** The part of an Ajv validate function the editor uses: a type guard that leaves its errors on `errors`. */
+interface ContractValidator {
+  (data: unknown): boolean;
+  errors?: ErrorObject[] | null;
+}
+
+/**
+ * The contract validator, precompiled by `npm run contracts` (Ajv standalone code): compiling at runtime needs
+ * `new Function`, which the console's CSP blocks (ADR 0045).
+ */
+function contractValidator(): ContractValidator {
+  return precompiledValidator as ContractValidator;
 }
 
 /** Property names each object kind accepts, read from the generated contract schema. */
