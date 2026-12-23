@@ -78,13 +78,13 @@ public sealed class OnboardingAuditApiTests(ApiFixture api)
         await ApiAssert.Ok(await admin.PutJson($"/v1/apps/{app}/credentials", new { username = "u", password = "secret-1" }), HttpStatusCode.NoContent);
         await ApiAssert.Ok(await admin.PutJson($"/v1/apps/{app}/credentials", new { username = "u", password = "secret-2" }), HttpStatusCode.NoContent);
 
-        var page = await ApiAssert.Ok(await admin.GetAsync(new Uri($"/v1/audit-log?entity_id={app}&limit=1", UriKind.Relative)));
+        var page = await ApiAssert.Ok(await admin.GetAsync(new Uri($"/v1/audit-log?entity_id={app}&action=app.credentials.set&limit=1", UriKind.Relative)));
         var items = page.GetProperty("items");
         Assert.Equal(1, items.GetArrayLength());
         Assert.Equal("app.credentials.set", items[0].GetProperty("action").GetString());
         Assert.Equal(DevSeeder.OwnerUserId, items[0].GetProperty("actor").GetProperty("id").GetGuid());
         var cursor = page.GetProperty("next_cursor").GetString()!;
-        var second = await ApiAssert.Ok(await admin.GetAsync(new Uri($"/v1/audit-log?entity_id={app}&limit=1&cursor={Uri.EscapeDataString(cursor)}", UriKind.Relative)));
+        var second = await ApiAssert.Ok(await admin.GetAsync(new Uri($"/v1/audit-log?entity_id={app}&action=app.credentials.set&limit=1&cursor={Uri.EscapeDataString(cursor)}", UriKind.Relative)));
         Assert.Equal(1, second.GetProperty("items").GetArrayLength());
         Assert.NotEqual(items[0].GetProperty("id").GetGuid(), second.GetProperty("items")[0].GetProperty("id").GetGuid());
         Assert.True(items[0].GetProperty("at").GetDateTimeOffset() >= second.GetProperty("items")[0].GetProperty("at").GetDateTimeOffset());
