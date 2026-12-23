@@ -6,7 +6,9 @@ Every budget in `Timings` is enforced with a timeout. One worker serves exactly 
 rule 6); the container is restarted by compose (`restart: always`) or replaced by the Orchestrator.
 Failures before `live` report an `error` event and SessionCompleted(`worker_error`) and exit 1; after `live`
 starts,
-the session always goes through `ending` so artefacts and usage are reported.
+the session always goes through `ending` so artefacts and usage are reported. If SessionCompleted cannot be
+published after its retries, the worker exits 1 so the Orchestrator/K8s sees the failure; PoolSweeper then
+fails the session as `worker_error` once the heartbeat expires.
 """
 
 from __future__ import annotations
@@ -198,6 +200,7 @@ class Worker:
         self._stats = ProcessStats()
         self.completed: SessionCompleted | None = None
         self._crashed = False
+        self._completion_lost = False
 
     def request_stop(self) -> None:
         """SIGTERM: in `ready` leave the pool and exit; in `live` end the session after the grace period."""
@@ -220,7 +223,11 @@ class Worker:
             self._mark_failed()
         finally:
             await self._shutdown()
-        return 1 if self._crashed else self.state.exit_code
+        return self._exit_code()
+
+    def _exit_code(self) -> int:
+        """1 after a crash or a lost SessionCompleted, so the Orchestrator/K8s sees the failure."""
+        return 1 if self._crashed or self._completion_lost else self.state.exit_code
 
     def _mark_failed(self) -> None:
         if Phase.FAILED in ALLOWED[self.state.phase]:
@@ -571,7 +578,9 @@ class Worker:
             except Exception as exc:
                 log.warning("session.complete_publish_failed", attempt=attempt + 1, reason=type(exc).__name__)
                 await asyncio.sleep(0.5 * (attempt + 1))
-        log.error("session.complete_lost", session_id=str(a.session_id))
+        # Exit non-zero so the orchestrator/K8s sees the lost completion (worker review HIGH).
+        self._completion_lost = True
+        log.error("session.complete_lost", session_id=str(a.session_id), end_reason=reason.value)
 
     # ----- heartbeat, events, shutdown -----
 
@@ -631,5 +640,5 @@ class Worker:
                     step=getattr(step, "__name__", "?"),
                     reason=type(exc).__name__,
                 )
-        log.info("worker.exit", code=self.state.exit_code, phases=[p.value for p in self.state.history])
+        log.info("worker.exit", code=self._exit_code(), phases=[p.value for p in self.state.history])
         sys.stdout.flush()

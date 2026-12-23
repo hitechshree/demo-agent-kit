@@ -496,19 +496,42 @@ async def test_ending_timeout_still_reports_completion(
 
 
 @respx.mock
-async def test_completion_that_cannot_be_published_is_logged_not_raised(
+async def test_completion_that_cannot_be_published_exits_1(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, assignment: AssignSession
 ) -> None:
     mock_context()
     monkeypatch.setattr("demo_agent.session.lifecycle.asyncio.sleep", _instant_sleep)
     h = make(tmp_path, monkeypatch)
+    attempts: list[Any] = []
 
     async def broken(message: Any) -> None:
+        attempts.append(message)
         raise ConnectionError("down")
 
     h.bus.publish_completed = broken  # type: ignore[method-assign]
+    assert await run_with(h, assignment) == 1
+    assert h.worker.completed is None and len(attempts) == 3
+
+
+@respx.mock
+async def test_completion_published_on_retry_exits_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, assignment: AssignSession
+) -> None:
+    mock_context()
+    monkeypatch.setattr("demo_agent.session.lifecycle.asyncio.sleep", _instant_sleep)
+    h = make(tmp_path, monkeypatch)
+    real = h.bus.publish_completed
+    attempts: list[Any] = []
+
+    async def flaky(message: Any) -> None:
+        attempts.append(message)
+        if len(attempts) < 3:
+            raise ConnectionError("down")
+        await real(message)
+
+    h.bus.publish_completed = flaky  # type: ignore[method-assign]
     assert await run_with(h, assignment) == 0
-    assert h.worker.completed is None
+    assert h.worker.completed is not None and len(h.bus.completed) == 1
 
 
 _real_sleep = asyncio.sleep
@@ -611,7 +634,7 @@ async def test_a_hanging_completion_publish_is_bounded(
     monkeypatch.setattr(lifecycle_module, "STEP_TIMEOUT_S", 0.05)
     monkeypatch.setattr(h.bus, "publish_completed", hang)
     monkeypatch.setattr("demo_agent.session.lifecycle.asyncio.sleep", _instant_sleep)
-    assert await run_with(h, assignment) == 0
+    assert await run_with(h, assignment) == 1
     assert h.worker.completed is None
 
 
