@@ -40,8 +40,12 @@ Redis, RabbitMQ, LiveKit secrets); (3) workers must not be able to write another
    `session/lifecycle.py` is limited to two `WorkerDeps` fields and the `proxy=` argument (another agent edits it).
 6. **Private-address guard (second layer).** `PrivateAddressGuard` in the request route refuses (403, or 204 for a
    main-frame navigation; `guardrail.blocked` rule `private_address`) any http(s)/ws(s) URL whose host is, or
-   resolves to, 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16, ::, ::1, fc00::/7 or fe80::/10
-   (IPv4-mapped IPv6 unwrapped). Resolution failure or no address = refused. Results are cached 60 s per host.
+   resolves to, an address in `BLOCKED_CIDRS` (`browser/egress.py`): 0/8, 10/8, 100.64/10, 127/8, 169.254/16,
+   172.16/12, 192.0.0/24, 192.168/16, 198.18/15, 224/4 (multicast), 240/4, ::, ::1, 64:ff9b::/96 and 64:ff9b:1::/48
+   (NAT64), 2002::/16 (6to4), fc00::/7, fe80::/10 or ff00::/8 (IPv4-mapped IPv6 unwrapped and its IPv4 checked).
+   The Helm `egressProxy.blockedCidrs` (Squid `blocked_dst`) is the same list (dev drops only 10/8); the worker unit
+   test `test_blocked_cidrs.py` fails if they drift. Resolution failure or no address = refused. Results are cached
+   60 s per host.
    `BROWSER_BLOCK_PRIVATE_NETWORKS` (default: on outside local/dev/test). The dev Helm values turn it off because the
    fixture app is in-cluster; the proxy's session allowlist still applies there. The proxy keeps its own
    `blocked_dst` (it resolves again, so DNS rebinding between the two checks is still stopped by Squid).

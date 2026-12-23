@@ -222,16 +222,30 @@ egressProxy:
   # Extra domains only the ingestion service may crawl (tenant documentation sites are added per tenant by ops;
   # ingestion's public crawling is otherwise refused until a per-source allowlist exists, see threat model).
   ingestionDomains: []
+  # Squid `blocked_dst` and the proxy NetworkPolicy `except` (IPv4 entries). Keep identical to BLOCKED_CIDRS in
+  # apps/worker/demo_agent/browser/egress.py (worker test_blocked_cidrs.py checks it). IPv4-mapped ::ffff:0:0/96 is
+  # deliberately absent: those addresses are covered by the IPv4 ranges. Add the cluster's pod/service CIDRs if they
+  # are outside these ranges.
   blockedCidrs:
+    - 0.0.0.0/8
     - 10.0.0.0/8
-    - 172.16.0.0/12
-    - 192.168.0.0/16
     - 100.64.0.0/10
     - 127.0.0.0/8
     - 169.254.0.0/16
-    - fc00::/7
-    - fe80::/10
-    - ::1/128
+    - 172.16.0.0/12
+    - 192.0.0.0/24
+    - 192.168.0.0/16
+    - 198.18.0.0/15
+    - 224.0.0.0/4
+    - 240.0.0.0/4
+    - "::/128"
+    - "::1/128"
+    - "64:ff9b::/96"
+    - "64:ff9b:1::/48"
+    - "2002::/16"
+    - "fc00::/7"
+    - "fe80::/10"
+    - "ff00::/8"
 
 # Redis ACL users (ADR 0044). Rendered as the ConfigMap `redis-acl` (rules only, NO passwords) for the platform team
 # to apply on the managed Redis (ACL SETUSER / users.acl); each service's REDIS_URL then carries its own user, e.g.

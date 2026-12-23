@@ -6,7 +6,8 @@
 - `browser_env`: Chromium is started with an allowlisted environment, never the worker's own (which holds
   LLM/STT/TTS, Redis, RabbitMQ and LiveKit secrets).
 - `PrivateAddressGuard`: second layer behind the proxy; requests to hosts resolving to private, loopback,
-  link-local or ULA addresses are refused in the request route.
+  link-local, ULA, multicast, reserved or IPv4-embedding (NAT64, 6to4)
+  addresses (BLOCKED_CIDRS) are refused in the request route.
 """
 
 from __future__ import annotations
@@ -57,22 +58,32 @@ BROWSER_ENV_ALLOWLIST = frozenset(
     }
 )
 
-BLOCKED_NETWORKS = tuple(
-    ipaddress.ip_network(cidr)
-    for cidr in (
-        "0.0.0.0/8",
-        "10.0.0.0/8",
-        "100.64.0.0/10",
-        "127.0.0.0/8",
-        "169.254.0.0/16",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "::/128",
-        "::1/128",
-        "fc00::/7",
-        "fe80::/10",
-    )
+# Keep in step with `egressProxy.blockedCidrs` in infra/helm/demo-agent/values.yaml (Squid `blocked_dst`);
+# tests/unit/test_blocked_cidrs.py fails when they drift. IPv4-mapped IPv6 (::ffff:0:0/96) is not listed: the
+# embedded IPv4 address is decoded and checked against the IPv4 ranges instead (listing it in Squid would risk
+# matching every IPv4 destination, which Squid may hold internally in mapped form).
+BLOCKED_CIDRS = (
+    "0.0.0.0/8",  # "this network"
+    "10.0.0.0/8",
+    "100.64.0.0/10",  # carrier-grade NAT
+    "127.0.0.0/8",
+    "169.254.0.0/16",  # link-local, cloud metadata
+    "172.16.0.0/12",
+    "192.0.0.0/24",  # IETF protocol assignments
+    "192.168.0.0/16",
+    "198.18.0.0/15",  # benchmarking
+    "224.0.0.0/4",  # multicast
+    "240.0.0.0/4",  # reserved, broadcast
+    "::/128",
+    "::1/128",
+    "64:ff9b::/96",  # NAT64 (embeds IPv4)
+    "64:ff9b:1::/48",  # local-use NAT64
+    "2002::/16",  # 6to4 (embeds IPv4)
+    "fc00::/7",
+    "fe80::/10",
+    "ff00::/8",  # multicast
 )
+BLOCKED_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in BLOCKED_CIDRS)
 _GUARDED_SCHEMES = frozenset({"http", "https", "ws", "wss"})
 RESOLVE_CACHE_S = 60.0
 
