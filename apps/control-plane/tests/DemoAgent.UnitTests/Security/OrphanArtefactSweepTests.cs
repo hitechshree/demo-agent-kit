@@ -76,6 +76,55 @@ public sealed class OrphanArtefactSweepTests
     }
 
     [Fact]
+    public async Task Later_runs_resume_after_the_limit_and_then_start_over()
+    {
+        var tenant = Guid.CreateVersion7();
+        var objects = new InMemoryObjectStore();
+        // Five one-object folders in listing order: three recent ones first, so a scan that always restarts never reaches the orphans.
+        var folders = Enumerable.Range(0, 5).Select(_ => ObjectKeys.SessionFolder(tenant, Guid.NewGuid())).Order(StringComparer.Ordinal).ToList();
+        for (var i = 0; i < folders.Count; i++)
+        {
+            objects.Seed($"{folders[i]}a.jpg", i < 3 ? Now.AddHours(-1) : Now.AddDays(-5));
+        }
+
+        var store = new FakeStore(new TenantRetention(tenant, 30));
+        var sweep = new OrphanArtefactSweep(store, objects, new FixedClock(), new FakeLogger(), maxObjectsScanned: 2);
+
+        var runs = new List<int>();
+        for (var run = 0; run < 3; run++)
+        {
+            runs.Add((await sweep.RunAsync(tenant, default)).OrphanSessions);
+        }
+
+        objects.Seed($"{folders[4]}late.jpg", Now.AddDays(-5));
+        var restarted = await sweep.RunAsync(tenant, default);
+        var reachedEnd = await sweep.RunAsync(tenant, default);
+
+        Assert.Equal([0, 1, 1], runs);
+        Assert.Equal(0, restarted.OrphanSessions);     // first window again: the recent folders only
+        Assert.Equal(1, reachedEnd.OrphanSessions);
+        Assert.Equal(3, objects.Keys.Count);
+    }
+
+    [Fact]
+    public async Task A_folder_straddling_the_limit_is_listed_completely_before_judging_it()
+    {
+        var tenant = Guid.CreateVersion7();
+        var orphan = Guid.CreateVersion7();
+        var objects = new InMemoryObjectStore();
+        objects.Seed($"{ObjectKeys.SessionFolder(tenant, orphan)}a.jpg", Now.AddDays(-5));
+        objects.Seed($"{ObjectKeys.SessionFolder(tenant, orphan)}b.jpg", Now.AddDays(-5));
+        objects.Seed($"{ObjectKeys.SessionFolder(tenant, orphan)}c.jpg", Now.AddHours(-1));
+        var store = new FakeStore(new TenantRetention(tenant, 30));
+        var sweep = new OrphanArtefactSweep(store, objects, new FixedClock(), new FakeLogger(), maxObjectsScanned: 2);
+
+        var result = await sweep.RunAsync(tenant, default);
+
+        Assert.Equal(0, result.OrphanSessions);
+        Assert.Equal(3, objects.Keys.Count);
+    }
+
+    [Fact]
     public async Task Stops_scanning_after_the_per_run_limit()
     {
         var tenant = Guid.CreateVersion7();

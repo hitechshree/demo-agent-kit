@@ -25,6 +25,9 @@ internal sealed class FakeS3Handler : HttpMessageHandler
 
     public bool ThrowNetworkError { get; set; }
 
+    /// <summary>Simulates an HTTP client timeout (TaskCanceledException not caused by the caller's token).</summary>
+    public bool ThrowTimeout { get; set; }
+
     public HashSet<string> DenyDelete { get; } = new(StringComparer.Ordinal);
 
     public sealed class Factory(FakeS3Handler handler) : HttpClientFactory
@@ -42,6 +45,11 @@ internal sealed class FakeS3Handler : HttpMessageHandler
         if (ThrowNetworkError)
         {
             throw new HttpRequestException("connection refused");
+        }
+
+        if (ThrowTimeout)
+        {
+            throw new TaskCanceledException("timed out", new TimeoutException());
         }
 
         if (FailWith is { } status)
@@ -103,7 +111,10 @@ internal sealed class FakeS3Handler : HttpMessageHandler
     {
         var prefix = query["prefix"] ?? "";
         var start = int.TryParse(query["continuation-token"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) ? s : 0;
-        var keys = Objects.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
+        var startAfter = query["start-after"];
+        var keys = Objects.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)
+                && (startAfter is null || string.CompareOrdinal(k, startAfter) > 0))
+            .Order(StringComparer.Ordinal).ToList();
         var page = keys.Skip(start).Take(PageLimit).ToList();
         var truncated = start + page.Count < keys.Count;
         var root = new XElement(Ns + "ListBucketResult",
