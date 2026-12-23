@@ -65,7 +65,12 @@ def test_proxy_needs_the_assignment_token() -> None:
 def test_proxy_credentials_are_the_session_and_token_and_never_print() -> None:
     creds = session_proxy(PROXY, required=True, session_id=str(SESSION_ID), token=TOKEN)
     assert creds is not None
-    assert creds.playwright() == {"server": PROXY, "username": str(SESSION_ID), "password": TOKEN}
+    assert creds.playwright() == {
+        "server": PROXY,
+        "username": str(SESSION_ID),
+        "password": TOKEN,
+        "bypass": "<-loopback>",
+    }
     assert TOKEN not in repr(creds)
 
 
@@ -254,6 +259,13 @@ def runtime(pm: ProductMap, guard: PrivateAddressGuard | None = None) -> Browser
     return BrowserRuntime(pm, rules, lambda kind, payload: None, private_guard=guard)
 
 
+def assert_proxy_hardened(args: list[str]) -> None:
+    """Loopback goes through the proxy; WebRTC and QUIC cannot leave outside it (review H1)."""
+    assert "--proxy-bypass-list=<-loopback>" in args
+    assert "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" in args
+    assert "--disable-quic" in args
+
+
 def assert_no_secrets(env: dict[str, str]) -> None:
     assert not set(SECRET_VARS) & {k.upper() for k in env}
 
@@ -262,7 +274,8 @@ async def test_warm_host_launches_with_proxy_and_minimal_env(fake_pw: FakePlaywr
     host = ChromiumHost(proxy_server=PROXY)
     await host.start()
     launch = fake_pw.chromium.launches[0]
-    assert launch["proxy"] == {"server": PROXY}
+    assert launch["proxy"] == {"server": PROXY, "bypass": "<-loopback>"}
+    assert_proxy_hardened(launch["args"])
     assert_no_secrets(launch["env"])
     await host.close()
 
@@ -270,6 +283,8 @@ async def test_warm_host_launches_with_proxy_and_minimal_env(fake_pw: FakePlaywr
 async def test_host_without_proxy_in_local_dev(fake_pw: FakePlaywright) -> None:
     await ChromiumHost().start()
     assert fake_pw.chromium.launches[0]["proxy"] is None
+    args = fake_pw.chromium.launches[0]["args"]
+    assert "--disable-quic" in args and not any(a.startswith("--proxy-bypass-list") for a in args)
     assert_no_secrets(fake_pw.chromium.launches[0]["env"])
 
 
@@ -295,7 +310,8 @@ async def test_own_and_xvfb_launches_use_proxy_and_minimal_env(fake_pw: FakePlay
     await rt.start(display=":99")
     await rt.close()
     own, xvfb = fake_pw.chromium.launches
-    assert own["proxy"] == {"server": PROXY}
+    assert own["proxy"] == {"server": PROXY, "bypass": "<-loopback>"}
+    assert_proxy_hardened(own["args"])
     assert xvfb["proxy"] is None and xvfb["env"]["DISPLAY"] == ":99"
     for launch in (own, xvfb):
         assert_no_secrets(launch["env"])

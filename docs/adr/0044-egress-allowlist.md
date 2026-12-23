@@ -54,6 +54,26 @@ Redis, RabbitMQ, LiveKit secrets); (3) workers must not be able to write another
    read-only (`HMGET`, `HGET`) on `egress:*`. The vault object names for the worker, Core.Api and proxy `REDIS_URL`s
    are now per user. Redis ACLs cannot scope keys to one worker id; the per-session boundary is the grant itself.
 
+## Follow-up: security review 2026-12-23 (H1, M1)
+
+- H1, browser bypass: with a proxy, Chromium launches with `--proxy-bypass-list=<-loopback>` and every proxy
+  setting (launch and session context) carries `bypass: "<-loopback>"`, so localhost/127.0.0.1/[::1] also go
+  through the proxy (Chromium's implicit loopback bypass is removed). All launches add
+  `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`, `--webrtc-ip-handling-policy=disable_non_proxied_udp`
+  and `--disable-quic`, so WebRTC cannot use non-proxied UDP and HTTP/3 falls back to TCP through the proxy
+  (the browser itself uses no WebRTC; media goes through the worker's LiveKit SDK). The worker NetworkPolicy was
+  checked and left as is: default deny, egress only to the proxy, Core.Api, DNS/telemetry and the fixed private
+  CIDRs of the worker's own services (RabbitMQ, Redis, object store, LiveKit); no internet egress. A
+  NetworkPolicy cannot tell Chromium from the worker process in the same pod, so those private service CIDRs stay
+  reachable at the network layer; the proxy flags above plus Squid's `blocked_dst` are what keep Chromium off them.
+- M1, allowlist breadth: a host wildcard is allowed only as the whole leftmost label above a registrable domain
+  (`*.acme.com`, `*.acme.co.uk`). `*`, `*.com`, `*.co.uk`, `a*`, `*-x.acme.com`, `a.*.acme.com` are rejected by the
+  Orchestrator at assignment (`AllowlistHostRule`, before a worker is taken) and ignored by the proxy helper
+  (`wildcard_host_ok`), same rule on both sides. No public suffix list is shipped (stdlib only in the helper):
+  "registrable" means at least two fixed labels, three when the last two are `<co|com|net|org|gov|ac|...>.<cc>`
+  (conservative: `*.co.de` is also refused). IP literals never take a wildcard; IDN hosts are checked in punycode.
+  Core.Api does not yet validate the same rule when an admin saves an allowlist (open).
+
 ## Not done / open
 - Squid end to end (Needs a human, Docker or a cluster): see the steps in the task report.
 - The worker's own httpx provider calls get `HTTP(S)_PROXY` = the workers port, which requires proxy auth; they do

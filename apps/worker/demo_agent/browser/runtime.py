@@ -30,7 +30,7 @@ from playwright.async_api import (
 )
 from playwright.async_api import Error as PlaywrightError
 
-from demo_agent.browser.egress import PrivateAddressGuard, ProxyCredentials, browser_env
+from demo_agent.browser.egress import PrivateAddressGuard, ProxyCredentials, browser_env, browser_proxy
 from demo_agent.browser.guardrails import Guardrails, never_press_matches
 from demo_agent.browser.waits import NetworkTracker
 from demo_agent.knowledge.map_client import ProductMap
@@ -44,7 +44,22 @@ LAUNCH_ARGS = (
     "--disable-renderer-backgrounding",
     "--autoplay-policy=no-user-gesture-required",
     "--force-device-scale-factor=1",
+    # Egress hardening (ADR 0044, review H1): nothing may leave outside the HTTP proxy. WebRTC may not use
+    # non-proxied UDP and QUIC/HTTP3 (UDP) is off, so every request is TCP through the proxy (if configured).
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--disable-quic",
 )
+# Chromium bypasses a proxy for localhost/127.0.0.1/[::1] by default; "<-loopback>" removes that implicit
+# rule so a target page cannot reach the worker pod's own loopback services. Only with a proxy.
+PROXY_BYPASS_ARGS = ("--proxy-bypass-list=<-loopback>",)
+
+
+def launch_args(proxied: bool, *extra: str) -> list[str]:
+    """Chromium flags; with a proxy, loopback goes through it too."""
+    return [*LAUNCH_ARGS, *(PROXY_BYPASS_ARGS if proxied else ()), *extra]
+
+
 OVERLAY_JS = (Path(__file__).parent / "overlay.js").read_text(encoding="utf-8")
 # Navigations and link downloads; sub-resources (xhr, script, image, ...) pass straight through.
 _DOWNLOAD_CAPABLE_TYPES = frozenset({"document", "other"})
@@ -85,9 +100,9 @@ class ChromiumHost:
             self._pw = await async_playwright().start()
             self.browser = await self._pw.chromium.launch(
                 headless=headless,
-                args=list(LAUNCH_ARGS),
+                args=launch_args(bool(self._proxy_server)),
                 env=browser_env(),
-                proxy={"server": self._proxy_server} if self._proxy_server else None,
+                proxy=browser_proxy(self._proxy_server) if self._proxy_server else None,
             )
             # Warm the browser process with a throwaway context, as the spec's "create empty context".
             warm = await self.browser.new_context()
@@ -159,14 +174,17 @@ class BrowserRuntime:
         """
         self._record_dir = record_dir
         self._proxy = proxy
-        launch_proxy: ProxySettings | None = {"server": proxy.server} if proxy is not None else None
+        launch_proxy: ProxySettings | None = browser_proxy(proxy.server) if proxy is not None else None
         if host is not None and host.browser is not None:
             self._browser = host.browser
             self._owns_browser = False
         elif display is None:
             self._pw = await async_playwright().start()
             self._browser = await self._pw.chromium.launch(
-                headless=headless, args=list(LAUNCH_ARGS), env=browser_env(), proxy=launch_proxy
+                headless=headless,
+                args=launch_args(launch_proxy is not None),
+                env=browser_env(),
+                proxy=launch_proxy,
             )
         else:
             from demo_agent.browser.screencast import xvfb_launch_args
@@ -175,7 +193,7 @@ class BrowserRuntime:
             size = (self._map.viewport_width, self._map.viewport_height)
             self._browser = await self._pw.chromium.launch(
                 headless=False,
-                args=[*LAUNCH_ARGS, *xvfb_launch_args(*size)],
+                args=launch_args(launch_proxy is not None, *xvfb_launch_args(*size)),
                 env=browser_env({"DISPLAY": display}),
                 proxy=launch_proxy,
             )

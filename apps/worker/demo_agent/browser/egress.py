@@ -87,6 +87,16 @@ class EgressProxyError(RuntimeError):
         self.code = code
 
 
+# Chromium's implicit proxy bypass for localhost/127.0.0.1/[::1] is removed: loopback goes through the
+# proxy too (review H1), so a target page cannot reach the worker pod's own loopback services.
+PROXY_BYPASS = "<-loopback>"
+
+
+def browser_proxy(server: str) -> ProxySettings:
+    """Browser-level proxy settings (no credentials), loopback included."""
+    return {"server": server, "bypass": PROXY_BYPASS}
+
+
 @dataclass(frozen=True)
 class ProxyCredentials:
     server: str
@@ -97,7 +107,12 @@ class ProxyCredentials:
         return f"ProxyCredentials(server={self.server!r}, username={self.username!r}, password='***')"
 
     def playwright(self) -> ProxySettings:
-        return {"server": self.server, "username": self.username, "password": self.password}
+        return {
+            "server": self.server,
+            "username": self.username,
+            "password": self.password,
+            "bypass": PROXY_BYPASS,
+        }
 
 
 def proxy_required(environment: str) -> bool:
