@@ -174,3 +174,7 @@
   `CancelAfter(0)` may fire after the fake render has already finished, so no timeout error is recorded. Not caused
   by a merge. Next: make the fake render wait on the token (or cancel the source before rendering) so the timeout
   path is deterministic.
+- Batch 19 (2026-12-23): `HttpResourceFetcherTests.Refuses_what_breaks_the_rules(path: "/away")` failed once in a
+  full unit run on a loaded machine (passed in batches 15-18); admin console `meetings.page.spec.ts` and
+  `onboarding.page.spec.ts` timed out at 5 s under load and pass alone. Next: give them the 15 s SLOW_UI_TEST_MS
+  like a72ff9c, and check the '/away' case on a quiet machine.

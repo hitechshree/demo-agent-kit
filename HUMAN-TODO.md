@@ -276,3 +276,6 @@
     screenshots in the object store and the draft map.
 54. **Object store and retention (follow-up, ADR 0042)**: with Docker running MinIO, run the live object-store test
     (`LIVE_TESTS=1`, `Storage/LiveMinioTests.cs`) and check visitor deletion removes the session artefacts.
+55. **Config audit and CAPTCHA (follow-up, ADR 0045)**: choose a CAPTCHA provider and put its site and secret keys in
+    the secret store; until a real verifier is configured the CAPTCHA check fails closed (challenged visitors cannot
+    start a session).
