@@ -1,0 +1,20 @@
+{{- /*
+Redis ACL reference (ADR 0044): one user per component, key patterns and command categories only. No passwords are
+rendered; the platform team applies these rules to the managed Redis with a password per user from the vault, e.g.
+  ACL SETUSER worker on >{password} resetkeys ~worker:* ~workers:ready:* ~storage:* resetchannels -@all +@read ...
+The control plane owns `egress:*`; the worker user has no pattern that matches it.
+*/ -}}
+{{- if .Values.redisAcl.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-acl
+  namespace: {{ .Values.namespaces.system }}
+  labels:
+    {{- include "demo-agent.labels" . | nindent 4 }}
+data:
+  users.acl: |
+    {{- range $name, $u := .Values.redisAcl.users }}
+    user {{ $name }} on #<sha256-of-password-from-vault> resetkeys {{ range $u.keys }}~{{ . }} {{ end }}resetchannels {{ $u.commands }}
+    {{- end }}
+{{- end }}

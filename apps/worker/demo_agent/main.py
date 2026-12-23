@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import signal
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from pathlib import Path
 import httpx
 import structlog
 
+from demo_agent.browser.egress import PrivateAddressGuard, proxy_required
 from demo_agent.browser.runtime import BrowserRuntime, ChromiumHost
 from demo_agent.config import WorkerSettings
 from demo_agent.contracts.models import AssignSession, SessionChannel
@@ -154,8 +156,11 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
         WorkerDeps(
             bus=bus,
             registry=WorkerRegistry(redis, worker_id, settings.region),
-            host=ChromiumHost(),
-            runtime_factory=BrowserRuntime,
+            host=ChromiumHost(proxy_server=settings.egress_proxy_url),
+            runtime_factory=functools.partial(
+                BrowserRuntime,
+                private_guard=PrivateAddressGuard() if settings.block_private_networks else None,
+            ),
             runner_factory=runner,
             secrets=secrets,
             http=http,
@@ -169,6 +174,8 @@ def build_worker(settings: WorkerSettings) -> Worker:  # pragma: no cover - wiri
             record_dir=Path(tempfile.mkdtemp(prefix="demo-recording-")),
             build_sha=settings.build_sha,
             allow_private_hooks=settings.environment in DEV_ENVIRONMENTS,
+            egress_proxy_url=settings.egress_proxy_url,
+            egress_proxy_required=proxy_required(settings.environment),
             closers=(http.aclose, redis.aclose, flush_metrics),
         )
     )

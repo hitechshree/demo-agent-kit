@@ -32,6 +32,10 @@ class WorkerSettings(BaseSettings):
     object_store_secret: SecretStr = SecretStr("")
     object_store_path: Path = Path("/data/objects")
     build_sha: str = "dev"
+    # Egress (ADR 0044): the browser's proxy (required outside local/dev/test) and the private-address guard
+    # (None = on outside local/dev/test).
+    egress_proxy_url: str = ""
+    browser_block_private_networks: bool | None = None
 
     worker_id: str = ""
     mode: Literal["session", "explore"] = "session"
@@ -88,6 +92,12 @@ class WorkerSettings(BaseSettings):
     @classmethod
     def _empty_job_file_is_none(cls, value: object) -> object:
         return None if value in ("", None) else value
+
+    @property
+    def block_private_networks(self) -> bool:
+        if self.browser_block_private_networks is not None:
+            return self.browser_block_private_networks
+        return self.environment not in ("local", "dev", "test")
 
     @property
     def voice_language_list(self) -> tuple[str, ...]:

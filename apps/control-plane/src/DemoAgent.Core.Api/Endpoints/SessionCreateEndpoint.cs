@@ -114,7 +114,7 @@ internal static partial class SessionCreateEndpoint
             var request = new WorkerRequest(session.TenantId, session.Id, app.Id, language, body.Channel)
             {
                 Region = session.Region, MapVersionId = map.Id, PersonaId = persona.Id, MaxMinutes = persona.MaxMinutes,
-                CredentialRef = app.CredentialRef, Visitor = visitor ?? new WorkerVisitor(null, null, null, null),
+                CredentialRef = app.CredentialRef, UrlAllowlist = app.UrlAllowlist, Visitor = visitor ?? new WorkerVisitor(null, null, null, null),
             };
             assignment = await AssignAsync(workers, request, loggers.CreateLogger(typeof(SessionCreateEndpoint)), ct).ConfigureAwait(false);
         }

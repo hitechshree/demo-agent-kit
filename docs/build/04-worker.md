@@ -32,6 +32,10 @@ Signals: SIGTERM in `ready` -> remove from set, exit; in `live` -> enter `ending
   agent to it and close the old one, else close it and return `NAVIGATION_BLOCKED`; `page.on('download')` -> cancel.
 - Route interception (`context.route('**/*')`): block requests matching forbidden `request` rules (return 403 locally,
   emit `guardrail.blocked`); block third-party analytics domains from a deny list to reduce noise (configurable).
+- Egress (ADR 0044): Chromium is launched with a minimal allowlisted `env` (never the worker's secrets). With
+  `EGRESS_PROXY_URL` set the context uses `proxy={server, username=session_id, password=AssignSession.egress_proxy_token}`
+  (required outside local/dev/test); the route also refuses hosts resolving to private/loopback/link-local/ULA
+  addresses (`BROWSER_BLOCK_PRIVATE_NETWORKS`, rule `private_address`).
 
 ## 3. Login (`browser/login.py`)
 1. If Redis has `storage:<app_id>:<credential_version>` (encrypted, TTL 6 h), load it into the context and open base_url.

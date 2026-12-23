@@ -63,7 +63,7 @@ internal sealed class OrchestratorClient(HttpClient http, string apiToken) : IWo
         var body = new AssignBody(request.SessionId, request.TenantId, request.Region, request.AppId, request.MapVersionId,
             request.PersonaId, request.Channel, request.Language,
             new AssignVisitorBody(request.Visitor.VisitorId, request.Visitor.Name, request.Visitor.Email, request.Visitor.Company),
-            request.MaxMinutes, request.CredentialRef);
+            request.MaxMinutes, request.CredentialRef, request.UrlAllowlist);
         using var message = new HttpRequestMessage(HttpMethod.Post, AssignPath) { Content = JsonContent.Create(body, options: Json) };
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
         HttpResponseMessage response;
@@ -89,7 +89,8 @@ internal sealed class OrchestratorClient(HttpClient http, string apiToken) : IWo
     }
 
     private sealed record AssignBody(Guid SessionId, Guid TenantId, string Region, Guid AppId, Guid MapVersionId, Guid PersonaId,
-        string Channel, string Language, AssignVisitorBody Visitor, int MaxMinutes, string CredentialRef);
+        string Channel, string Language, AssignVisitorBody Visitor, int MaxMinutes, string CredentialRef,
+        IReadOnlyList<string> UrlAllowlist);
 
     private sealed record AssignVisitorBody(Guid? VisitorId, string? Name, string? Email, string? Company);
 

@@ -7,6 +7,7 @@ using DemoAgent.Orchestrator.Pool;
 using DemoAgent.Orchestrator.Sessions;
 using DemoAgent.Orchestrator.Tokens;
 using DemoAgent.Shared.Contracts;
+using DemoAgent.Shared.Egress;
 using DemoAgent.Shared.Hosting;
 using DemoAgent.Shared.Http;
 using DemoAgent.Shared.Messaging;
@@ -39,6 +40,7 @@ public static class OrchestratorSetup
         var redisOptions = RedisUrl.Parse(options.RedisUrl!);
         services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisOptions));
         services.AddSingleton<IWorkerPool, RedisWorkerPool>();
+        services.AddSingleton<IEgressAllowlistStore, RedisEgressAllowlistStore>();
         services.AddSingleton(sp => new RabbitMqConnection(options.RabbitMqUrl!, "orchestrator",
             sp.GetRequiredService<ILogger<RabbitMqConnection>>()));
         services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();

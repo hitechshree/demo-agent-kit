@@ -34,8 +34,8 @@ data:
   LOG_LEVEL: {{ .Values.global.logLevel | quote }}
   WARM_POOL_SIZE: {{ .Values.worker.warmPoolSize | quote }}
   CORE_API_URL: {{ include "demo-agent.svcUrl" (dict "name" "core-api" "port" .Values.controlPlane.port "ctx" .) | quote }}
-  # Egress proxy for the browser (target app) and providers. The worker passes proxy credentials
-  # <session_id>:<proxy token> so the proxy applies the session's allowlist (ADR 0028; worker side not built yet).
+  # Egress proxy for the browser (target app). Chromium authenticates as <session_id>:<egress_proxy_token from
+  # AssignSession> so the proxy applies the session's allowlist (ADR 0044). Required outside local/dev/test.
   EGRESS_PROXY_URL: {{ printf "http://egress-proxy.%s.svc.cluster.local:%v" .Values.namespaces.system .Values.egressProxy.workersPort | quote }}
   {{- with .Values.sharedEnv.OTEL_EXPORTER_OTLP_ENDPOINT }}
   OTEL_EXPORTER_OTLP_ENDPOINT: {{ . | quote }}

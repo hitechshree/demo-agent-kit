@@ -8,6 +8,8 @@ public static class AssignRequestRules
     public const int MaxText = 200;
     public const int MaxCredentialRef = 500;
     public const int MaxFeatureFlags = 50;
+    public const int MaxAllowlist = 50;
+    public const int MaxAllowlistEntry = 500;
 
     /// <summary>The problem with the request, or null when it is valid for <paramref name="region"/>.</summary>
     public static string? Problem(AssignRequest? request, string region)
@@ -33,6 +35,9 @@ public static class AssignRequestRules
                 "Visitor fields are too long.",
             _ when request.FeatureFlags is { Count: > MaxFeatureFlags } flags || request.FeatureFlags?.Keys.Any(TooLong) == true =>
                 "Too many feature flags.",
+            _ when request.UrlAllowlist is { } globs
+                && (globs.Count > MaxAllowlist || globs.Any(g => string.IsNullOrWhiteSpace(g) || g.Length > MaxAllowlistEntry)) =>
+                "url_allowlist has too many or invalid entries.",
             _ => null,
         };
     }

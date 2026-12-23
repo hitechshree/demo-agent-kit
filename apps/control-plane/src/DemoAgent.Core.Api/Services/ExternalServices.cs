@@ -16,6 +16,9 @@ internal sealed record WorkerRequest(Guid TenantId, Guid SessionId, Guid AppId, 
     public string CredentialRef { get; init; } = string.Empty;
 
     public WorkerVisitor Visitor { get; init; } = new(null, null, null, null);
+
+    /// <summary>The target app's url_allowlist, granted to the session on the egress proxy (ADR 0044).</summary>
+    public IReadOnlyList<string> UrlAllowlist { get; init; } = [];
 }
 
 /// <summary>The visitor as recorded for the session (prefill already applied). Sent to the worker, never logged.</summary>

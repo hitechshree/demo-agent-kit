@@ -1,6 +1,7 @@
 extern alias orchestrator;
 
 using DemoAgent.Shared.Contracts;
+using DemoAgent.Shared.Egress;
 using DemoAgent.Shared.Messaging;
 using orchestrator::DemoAgent.Orchestrator.Pool;
 using orchestrator::DemoAgent.Orchestrator.Sessions;
@@ -53,6 +54,43 @@ internal sealed class FakePool : IWorkerPool
     public Task<int> RemoveStaleReadyAsync(string region, CancellationToken ct) => Task.FromResult(StaleToRemove);
 
     public Task<bool> IsAliveAsync(string workerId, CancellationToken ct) => Task.FromResult(Alive.Contains(workerId));
+}
+
+internal sealed class FakeEgressStore : IEgressAllowlistStore
+{
+    public Dictionary<Guid, (Guid AppId, IReadOnlyList<string> Allowlist, string TokenSha256, int MaxMinutes)> Sessions { get; } = [];
+
+    public List<Guid> Revoked { get; } = [];
+
+    public bool Fail { get; set; }
+
+    public bool FailRevoke { get; set; }
+
+    public Task GrantSessionAsync(Guid sessionId, Guid appId, IReadOnlyList<string> urlAllowlist, string proxyToken, int maxMinutes,
+        CancellationToken ct)
+    {
+        if (Fail)
+        {
+            throw new StackExchange.Redis.RedisException("down");
+        }
+
+        Sessions[sessionId] = (appId, urlAllowlist, EgressKeys.TokenSha256(proxyToken), maxMinutes);
+        return Task.CompletedTask;
+    }
+
+    public Task RevokeSessionAsync(Guid sessionId, CancellationToken ct)
+    {
+        if (FailRevoke)
+        {
+            throw new TimeoutException("redis");
+        }
+
+        Revoked.Add(sessionId);
+        Sessions.Remove(sessionId);
+        return Task.CompletedTask;
+    }
+
+    public Task PublishAppAsync(Guid appId, IReadOnlyList<string> urlAllowlist, CancellationToken ct) => Task.CompletedTask;
 }
 
 internal sealed class FakePublisher : IMessagePublisher

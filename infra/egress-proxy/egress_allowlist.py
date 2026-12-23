@@ -6,15 +6,23 @@ Two modes, one per Squid helper line protocol:
   auth  basic auth helper.   stdin "<session_id> <token>"  -> "OK" / "ERR"
   acl   external ACL helper. stdin "<session_id> <host> <port>" -> "OK" / "ERR"
 
-State lives in Redis, written when a session is assigned (writer side NOT built yet, see ADR 0028):
+State lives in Redis (format and writers: ADR 0044). Only the control plane writes these keys; workers have no
+access to the `egress:` prefix (Redis ACL in the Helm values, `redisAcl`).
 
-  HSET egress:session:<session_id> token_sha256 <hex sha256 of the proxy token>
-       url_allowlist '<JSON list of globs>'
-  EXPIRE egress:session:<session_id> <session max seconds + margin>
+  egress:session:<session_id>  HASH, written by the Orchestrator at assignment, deleted when the session ends;
+                                TTL = the session's max minutes + 10 minutes
+      token_sha256   hex SHA-256 of the per-session proxy token (the token itself travels only in AssignSession)
+      app_id         the session's target app
+      url_allowlist  JSON list of globs: the app's `url_allowlist` when the session was assigned
+  egress:app:<app_id>          HASH, written by Core.Api whenever a target app is created or its allowlist changes;
+                                TTL 24 hours
+      url_allowlist  JSON list of globs (current value)
 
+The app's current list wins over the session's snapshot, so an allowlist edit reaches live sessions at once.
 The url_allowlist globs are the target app's `url_allowlist` (hard rule 3), e.g. "https://*.acme.com/**".
 Only the host[:port] part is used here; path rules stay with the worker's guardrails. Globs whose host is a
-bare wildcard are ignored (fail closed). Any error answers ERR.
+bare wildcard are ignored (fail closed); IP literals and IDN hosts (compared in punycode) must match exactly or
+by their non-wildcard labels. Any error answers ERR.
 """
 
 from __future__ import annotations
@@ -22,6 +30,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -31,10 +40,41 @@ import sys
 import urllib.parse
 
 KEY_PREFIX = "egress:session:"
+APP_KEY_PREFIX = "egress:app:"
 SESSION_ID = re.compile(r"^[0-9a-fA-F-]{36}$")
-HOST_PART = re.compile(r"^(?:(?P<scheme>\*|https?)://)?(?P<host>[^/?#]+)")
+HOST_PART = re.compile(r"^(?:(?P<scheme>\*|https?)://)?(?P<host>\[[0-9a-fA-F:.]+\]|[^/?#:]+)(?::(?P<port>[^/?#]*))?")
+HOST_CHARS = re.compile(r"^[a-z0-9*.\-_:]+$")
 DEFAULT_PORTS = {"http": 80, "https": 443}
 TIMEOUT_S = 2.0
+
+
+def ip_literal(host: str) -> str | None:
+    """The canonical text of an IPv4/IPv6 literal (brackets optional), else None."""
+    try:
+        return str(ipaddress.ip_address(host.strip("[]")))
+    except ValueError:
+        return None
+
+
+def ascii_host(host: str) -> str | None:
+    """Lower-case punycode form of a host glob or a destination host; None when it cannot be encoded."""
+    host = host.strip().lower().rstrip(".")
+    literal = ip_literal(host)
+    if literal is not None:
+        return literal
+    labels = []
+    for label in host.split("."):
+        if label.isascii():
+            labels.append(label)
+            continue
+        if "*" in label:
+            return None  # a wildcard inside an IDN label cannot be compared in punycode
+        try:
+            labels.append(label.encode("idna").decode("ascii"))
+        except UnicodeError:
+            return None
+    out = ".".join(labels)
+    return out if out and HOST_CHARS.match(out) else None
 
 
 def allowed_hosts(globs: list[str]) -> list[tuple[str, int | None]]:
@@ -44,12 +84,15 @@ def allowed_hosts(globs: list[str]) -> list[tuple[str, int | None]]:
         m = HOST_PART.match(g.strip())
         if not m:
             continue
-        host, _, port = m.group("host").lower().partition(":")
+        host = ascii_host(m.group("host"))
         if not host or set(host) <= {"*", "."}:
             continue  # "**", "*", "*.*": far too broad, refuse
+        port = m.group("port") or ""
         scheme = m.group("scheme")
         if port.isdigit():
             out.append((host, int(port)))
+        elif port:
+            continue  # "host:*" or garbage: refuse
         elif scheme in DEFAULT_PORTS:
             out.append((host, DEFAULT_PORTS[scheme]))
         else:
@@ -57,11 +100,19 @@ def allowed_hosts(globs: list[str]) -> list[tuple[str, int | None]]:
     return out
 
 
+def host_matches(pattern: str, host: str) -> bool:
+    if ip_literal(host) is not None or ip_literal(pattern) is not None:
+        return pattern == host  # never a wildcard match against an address
+    return fnmatch.fnmatchcase(host, pattern)
+
+
 def host_allowed(globs: list[str], host: str, port: int) -> bool:
-    host = host.lower().rstrip(".")
+    target = ascii_host(host)
+    if target is None:
+        return False
     for pattern, allowed_port in allowed_hosts(globs):
         port_ok = port in (80, 443) if allowed_port is None else port == allowed_port
-        if port_ok and fnmatch.fnmatchcase(host, pattern):
+        if port_ok and host_matches(pattern, target):
             return True
     return False
 
@@ -74,13 +125,14 @@ def token_matches(expected_sha256: str | None, token: str) -> bool:
 
 
 class Redis:
-    """Minimal RESP client: AUTH, SELECT and HMGET are all the helper needs."""
+    """Minimal RESP client: AUTH, SELECT, HMGET and HGET are all the helper needs."""
 
     def __init__(self, url: str) -> None:
         parts = urllib.parse.urlsplit(url)
         raw = socket.create_connection((parts.hostname or "localhost", parts.port or 6379), timeout=TIMEOUT_S)
         if parts.scheme == "rediss":
             raw = ssl.create_default_context().wrap_socket(raw, server_hostname=parts.hostname)
+        self._sock = raw
         self._file = raw.makefile("rwb")
         if parts.password:
             user = urllib.parse.unquote(parts.username) if parts.username else None
@@ -92,6 +144,10 @@ class Redis:
         db = parts.path.lstrip("/")
         if db.isdigit() and db != "0":
             self.call("SELECT", db)
+
+    def close(self) -> None:
+        self._file.close()
+        self._sock.close()
 
     def call(self, *args: str) -> object:
         payload = [f"*{len(args)}\r\n".encode()]
@@ -122,13 +178,27 @@ class Redis:
         raise RuntimeError("bad redis reply")
 
 
+def parse_globs(raw: object) -> list[str] | None:
+    if not isinstance(raw, str):
+        return None
+    value = json.loads(raw)
+    return [g for g in value if isinstance(g, str)] if isinstance(value, list) else []
+
+
 def session_state(redis: Redis, session_id: str) -> tuple[str | None, list[str]]:
-    reply = redis.call("HMGET", KEY_PREFIX + session_id, "token_sha256", "url_allowlist")
-    if not isinstance(reply, list) or len(reply) != 2:
+    """(token hash, effective globs): the app's current allowlist when present, else the session's snapshot."""
+    reply = redis.call("HMGET", KEY_PREFIX + session_id, "token_sha256", "url_allowlist", "app_id")
+    if not isinstance(reply, list) or len(reply) != 3:
         return None, []
-    token, allow = reply
-    globs = json.loads(allow) if isinstance(allow, str) else []
-    return (token if isinstance(token, str) else None), [g for g in globs if isinstance(g, str)]
+    token, allow, app_id = reply
+    if not isinstance(token, str):
+        return None, []
+    globs = parse_globs(allow) or []
+    if isinstance(app_id, str) and SESSION_ID.match(app_id):
+        current = parse_globs(redis.call("HGET", APP_KEY_PREFIX + app_id, "url_allowlist"))
+        if current is not None:
+            globs = current
+    return token, globs
 
 
 def answer(mode: str, line: str, redis: Redis) -> str:
