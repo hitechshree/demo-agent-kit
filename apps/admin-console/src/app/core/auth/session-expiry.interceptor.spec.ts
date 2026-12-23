@@ -60,7 +60,7 @@ describe('sessionExpiryInterceptor', () => {
     const error = vi.fn();
     http.get('/v1/apps').subscribe({ error });
     ctrl.expectOne('/v1/apps').flush(null, unauthorized);
-    expect((error.mock.calls[0][0] as HttpErrorResponse).status).toBe(401);
+    expect((error.mock.calls[0]?.[0] as HttpErrorResponse).status).toBe(401);
     expect(oidc.logoffLocal).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith(['/login']);
     ctrl.verify();
@@ -94,8 +94,8 @@ describe('sessionExpiryInterceptor', () => {
     http.get('http://localhost:8081/connect/token').subscribe({ error: idpError });
     ctrl.expectOne('/v1/apps').flush(null, { status: 500, statusText: 'Server Error' });
     ctrl.expectOne('http://localhost:8081/connect/token').flush(null, unauthorized);
-    expect((apiError.mock.calls[0][0] as HttpErrorResponse).status).toBe(500);
-    expect((idpError.mock.calls[0][0] as HttpErrorResponse).status).toBe(401);
+    expect((apiError.mock.calls[0]?.[0] as HttpErrorResponse).status).toBe(500);
+    expect((idpError.mock.calls[0]?.[0] as HttpErrorResponse).status).toBe(401);
     expect(oidc.forceRefreshSession).not.toHaveBeenCalled();
     expect(oidc.logoffLocal).not.toHaveBeenCalled();
     ctrl.verify();
