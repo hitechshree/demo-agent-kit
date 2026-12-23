@@ -178,3 +178,11 @@
   full unit run on a loaded machine (passed in batches 15-18); admin console `meetings.page.spec.ts` and
   `onboarding.page.spec.ts` timed out at 5 s under load and pass alone. Next: give them the 15 s SLOW_UI_TEST_MS
   like a72ff9c, and check the '/away' case on a quiet machine.
+
+## B-022 Egress proxy security review findings (open, code follow-up, not a human blocker)
+- Seen: 2026-12-23, after the batch 20 merge (security review of ADR 0044 code).
+- HIGH: Chromium can bypass the proxy for loopback, WebRTC and QUIC traffic (proxy settings do not cover them).
+- HIGH: narrowing an app allowlist is not guaranteed to reach live sessions (the narrower list may not replace the
+  wider one).
+- Next: fixes are on their own branches (task-fix-egress-bypass, task-fix-egress-revocation, task-fix-blocked-cidrs);
+  close this entry when they are merged and verified.

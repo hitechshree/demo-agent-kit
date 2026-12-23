@@ -66,6 +66,7 @@ Last updated: 2026-12-16T12:00:00Z
 | 3 | Follow-up: tenant access cache bound | DONE | a10eb90 | TenantAccess cache capped at 10,000 entries (drops expired, then closest-to-expiry entries; evicted entries re-read so suspension is still enforced); fix 1b53b85 makes its eviction test deterministic; ADR 0041 amendment |
 | 3 | Follow-up: object store and retention | DONE (live MinIO test SKIPPED-NEEDS-HUMAN, HUMAN-TODO 54) | 105ca47 | S3-compatible IObjectStore (list, prefix delete); visitor artefact deletion; retention for event partitions, orphan screenshots, meeting URLs, orphan visitors and OAuth states; migration 0013_retention_partitions (EF 20261220000000_RetentionPartitions, no model change); ADR 0042 |
 | 3 | Follow-up: config audit log and CAPTCHA UI | DONE (real CAPTCHA verifier SKIPPED-NEEDS-HUMAN, HUMAN-TODO 55) | b169fe0 | Config-change audit interceptor with redaction, RBAC matrix tests, CAPTCHA challenge in the 429 body and widget CAPTCHA UI, admin console CSP; fixes db61f5c (RBAC test knows the explore-worker scheme), 797496b (audit paging test filters by action), 0756215 (map contract validator precompiled, the CSP blocks Ajv runtime compile); ADR 0045 |
+| 3 | Follow-up: egress proxy | DONE (Squid end to end SKIPPED-NEEDS-HUMAN, HUMAN-TODO 56; 2 HIGH review findings open, B-022) | 273b946 | Per-session and per-app egress allowlists written to Redis, Chromium through the egress proxy with per-session credentials and a minimal browser environment, grant revoked on cancel; ADR 0044 |
 | 3 | Exit: 3 pilot tenants, pen test | TODO | | human |
 
 ## Current task working notes
@@ -159,8 +160,13 @@ fixes (only the audit paging test failed), then the Onboarding/ConfigAudit/Rbac 
 console 150 unit (meetings and onboarding page specs timed out under machine load and pass alone, B-021) + 9 e2e;
 widget 113, stage ok, fixture 31; worker unit 1286, worker integration 46, evals 135, smoke + meetings 11/11 ok
 (worker and evals untouched by the fixes). The full C# integration suite was not rerun after the fixes.
-Still paused: worktrees in .worktrees/ (fu-hardening,
-fu-egress; several have uncommitted work). Then 2.7,
+Merge batch 20 (2026-12-23): egress proxy (273b946, phase3/task-fu-egress-proxy). One conflict in CoreApiSetup.cs:
+kept the branch's AddEgressAllowlist and main's ADR 0043 explore-jobs doc comment. After it: lint ok (rerun after a
+timeout under machine load); worker unit 1318 (test_egress.py and test_lifecycle.py included), worker integration 46,
+evals 135, smoke + meetings 11/11 ok, C# unit 1185, C# integration 359, admin console 150 + 9 e2e, widget 113, stage
+26, fixture 31.
+Still paused: worktrees in .worktrees/ (fu-hardening;
+several have uncommitted work). Then 2.7,
 0.10 and FINAL-REPORT.md.
 
 ## Assumptions

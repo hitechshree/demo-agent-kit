@@ -279,3 +279,7 @@
 55. **Config audit and CAPTCHA (follow-up, ADR 0045)**: choose a CAPTCHA provider and put its site and secret keys in
     the secret store; until a real verifier is configured the CAPTCHA check fails closed (challenged visitors cannot
     start a session).
+56. **Egress proxy (follow-up, ADR 0044)**: run Squid end to end in Docker or a cluster (allowlisted host OK, other host
+    403, bad or revoked token 407); check worker-pod provider calls and test-job httpx calls (they get 407 today, ADR
+    0044 open items); give explore workers an egress grant; decide whether the per-session proxy token should come
+    from ISecretStore (today the Orchestrator generates it and sends it in AssignSession).
