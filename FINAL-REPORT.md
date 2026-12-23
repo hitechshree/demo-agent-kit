@@ -1,7 +1,7 @@
 # FINAL REPORT: AI Demo Agent build (DRAFT)
 
-> **Status: DRAFT.** Written on 2026-12-22 from `main` at `f992fa8`. Several branches are still being
-> finished, so some sections will change. Everything still open is listed in
+> **Status: DRAFT.** First written on 2026-12-22 from `main` at `f992fa8`; refreshed on 2026-12-23 from `main` at
+> `273b946` (after the egress proxy merge). Several branches are still being finished, so some sections will change. Everything still open is listed in
 > [Pending at time of writing](#pending-at-time-of-writing). Update that section first, then the sections it
 > points to.
 >
@@ -22,22 +22,30 @@
 10. [Costs](#10-costs)
 11. [Risks and recommended next steps](#11-risks-and-recommended-next-steps)
 12. [How to run it locally](#12-how-to-run-it-locally)
-13. [Pending at time of writing](#pending-at-time-of-writing)
+13. [Review findings still open](#review-findings-still-open)
+14. [Pending at time of writing](#pending-at-time-of-writing)
 
 ---
 
 ## 1. Summary
 
-- **37 of 38 build tasks are merged** into `main`, plus two Sarvam adapter tasks and one follow-up (tenant and
-  user admin API). Only task **0.10** (Phase 0 demo recording and report) is left.
+- **37 of 38 build tasks are merged** into `main`, plus two Sarvam adapter tasks and seven follow-ups (tenant and
+  user admin API, review fixes, explorer hand-off, tenant access cache, object store and retention, config audit
+  log and CAPTCHA UI, egress proxy). Only task **0.10** (Phase 0 demo recording and report) is left of the plan;
+  the hardening follow-up and the review-fix branches (`phase3/task-fix-*`) are still open (see Pending).
+- Four read-only reviews of `main` (2026-12-22) and three branch reviews (2026-12-23) found **0 CRITICAL** and
+  **18 HIGH** findings in total; fix branches exist for most HIGH items. See
+  [Review findings still open](#review-findings-still-open).
 - The build ran in **keyless mode**. No external provider key was in `.env` or the environment, except a Sarvam
   key the user supplied for the Sarvam smoke tests. LLM, embeddings, speech, meetings, CRM, Slack and email all
   run on local substitutes or fakes.
 - The build machine was a **Windows work laptop without Docker or admin rights**, not the Linux VM that
   `README-AUTONOMOUS.md` asks for. So `make up`, the compose stack and the Testcontainers tests never ran here.
   A local PostgreSQL 16 + pgvector (no Docker) was used for database tests.
-- `make lint` and `make test` pass on `main` after every merge batch. C# integration tests (incl. migration
-  up/down) pass against the local PostgreSQL.
+- `make lint` and `make test` pass on `main` after every merge batch, apart from known load-related flakes
+  (B-020, B-021) that pass when run alone. C# integration tests (incl. migration up/down) pass against the local
+  PostgreSQL; after batch 19 the full integration suite was not rerun (only the affected classes), and counts for
+  the egress proxy merge (`273b946`) are not yet recorded in `PROGRESS.md`.
 - **No exit criterion that needs real people, real meetings or real provider keys is met yet.** Those are marked
   SKIPPED-NEEDS-HUMAN, with steps in `HUMAN-TODO.md`.
 - Local-mode numbers (CPU models on a laptop) are **not** production numbers. Treat them as a floor.
@@ -98,14 +106,20 @@ Commit = the merge commit on `main` (first-parent). "Human part" points to `HUMA
 
 | Task | What | Merge | Status | Human part |
 | --- | --- | --- | --- | --- |
-| 3.1 | Explorer (BFS crawl, draft map, diff, playbook replay) | `c51f0c9` | Done; hand-off is a stub | 38 |
+| 3.1 | Explorer (BFS crawl, draft map, diff, playbook replay) | `c51f0c9` | Done; hand-off built in follow-up `3f7c4e8` | 38, 53 |
 | 3.2 | Admin onboarding wizard, editors, leads, audit log view | `87897c2` | Done; tested on stubbed API only | 47 |
 | 3.3 | Integrations (HubSpot, Salesforce, Zoho, Freshsales, webhooks) | `1102fa0` | Done; fake by default | 46 |
 | 3.4 | Languages (26-language catalog) | `66c5542` | Done; native review SKIPPED-NEEDS-HUMAN | 48 |
 | 3.5 | Usage metering, plans, alerts, hard stop, billing CSV | `3f76c69` | Done | 49 |
 | 3.6 | Security hardening (Helm, egress proxy, CAPTCHA, retention, threat model) | `02fcec2` | Done; cluster install SKIPPED-NEEDS-HUMAN | 37 |
 | 3.7 | Pilot readiness (Alertmanager routing, runbooks) | `72f8bc7` | Done; pager choice SKIPPED-NEEDS-HUMAN | 36 |
-| follow-up | Tenant and user admin API, login hints, TOTP, test jobs (ADR 0041) | `f992fa8` | Merged | |
+| follow-up | Tenant and user admin API, login hints, TOTP, test jobs (ADR 0041) | `f992fa8` | Merged | 51 |
+| follow-up | Review fixes: per-address webhook rate-limit buckets, brief prompts v3/v4 wrap untrusted text, PII masking of spoken emails/phones (ADR 0046) | `67b8cd6` | Merged; real-model brief evals open | 52 |
+| follow-up | Explorer hand-off: explore/replay jobs via the Orchestrator, progress, screenshots in the object store; screencast test re-enabled (ADR 0043) | `3f7c4e8` | Merged; Docker explore run open | 53 |
+| follow-up | Tenant access cache capped at 10,000 entries, suspension still enforced after eviction (ADR 0041 amendment) | `a10eb90` | Merged | |
+| follow-up | Object store and retention: S3-compatible `IObjectStore`, visitor artefact deletion, retention for partitions, orphan screenshots, meeting URLs, orphan visitors, OAuth states (ADR 0042, migration 0013) | `105ca47` | Merged; live MinIO test open | 54 |
+| follow-up | Config-change audit log with redaction, RBAC matrix tests, CAPTCHA challenge + widget CAPTCHA UI, admin console CSP (ADR 0045) | `b169fe0` | Merged; real CAPTCHA verifier open | 55 |
+| follow-up | Egress proxy: Redis allowlist writer, per-session proxy credentials, Chromium via the proxy, scrubbed browser environment, Redis ACLs (ADR 0044) | `273b946` | Merged; Squid not run (needs Docker/cluster) | 37 |
 
 ## 3. Architecture overview
 
@@ -138,7 +152,11 @@ Cross-cutting decisions:
   [0027](docs/adr/0027-usage-metering-and-plans.md); security: [0028](docs/adr/0028-security-hardening.md),
   `docs/security-overview.md`.
 - Sarvam providers: [0036](docs/adr/0036-sarvam-worker-providers.md), [0037](docs/adr/0037-sarvam-control-plane.md).
-- ADR 0010 is reserved for task 0.10. ADRs 0042-0044 live on follow-up branches (not on `main` yet).
+- Follow-ups: object store and retention [0042](docs/adr/0042-object-store-and-retention.md), explorer hand-off
+  [0043](docs/adr/0043-explorer-handoff.md), egress allowlist [0044](docs/adr/0044-egress-allowlist.md), config
+  audit and CAPTCHA UI [0045](docs/adr/0045-config-audit-and-captcha-ui.md), review fixes
+  [0046](docs/adr/0046-review-fixes-webhooks-and-briefs.md).
+- ADR 0010 is reserved for task 0.10 (on its branch, not on `main` yet).
 
 Key hard rules the design enforces: the LLM acts only through typed tools; every action passes a guardrail
 check; navigation only inside the app's URL allowlist; credentials never reach prompts or logs; one worker per
@@ -146,20 +164,21 @@ session; `tenant_id` only from a validated token, with RLS on every tenant table
 
 ## 4. Test and eval results
 
-Latest counts, from `PROGRESS.md` after merge batch 13 (2026-12-21, `main` at `d97c664`). The tenant-admin
-follow-up (`f992fa8`) was merged after that; its counts are **not yet recorded** in `PROGRESS.md`.
+Latest counts, from `PROGRESS.md` after merge batch 19 (config audit log and CAPTCHA, `b169fe0`, plus merge fixes
+`db61f5c`, `797496b`, `0756215`; 2026-12-23). The egress proxy merge (`273b946`) came after that; its counts are
+**not yet recorded** in `PROGRESS.md`.
 
 | Suite | Result |
 | --- | --- |
 | `make lint` | pass |
-| Worker unit | 1227 pass, 1 skipped (B-010 screencast timing) |
-| Worker integration | 46/46 |
-| C# unit | 981 |
-| C# integration (incl. migration up/down) | 238/238, on local PostgreSQL 16 (not Testcontainers) |
-| Evals runner tests | 135 (+1 deselected) |
-| Admin console | 150 unit + 8 Playwright e2e (API stubbed) |
-| Widget | 97 |
-| Stage | 26 |
+| Worker unit | 1286 pass, 0 skipped (screencast test re-enabled in batch 16) |
+| Worker integration | 46/46 (barge-in latency test flaked once under load, B-020) |
+| C# unit | 1172 (one known flake, `HttpResourceFetcherTests` '/away', B-021) |
+| C# integration (incl. migration up/down) | 355 in the full run before the batch-19 fixes (only the audit paging test failed; fixed in `797496b`), then the Onboarding/ConfigAudit/Rbac classes 96/96; full suite not rerun. Local PostgreSQL 16, not Testcontainers |
+| Evals runner tests | 135 |
+| Admin console | 150 unit (two page specs time out under load, pass alone, B-021) + 9 Playwright e2e (API stubbed) |
+| Widget | 113 |
+| Stage | pass (26 at batch 18) |
 | Fixture app | 31 |
 | Eval smoke suite | all gates pass (guardrails 100%, smoke 100%) **in fake-provider mode** |
 | Eval meetings suite | 11/11, gate `meetings_100` **in fake mode** |
@@ -226,7 +245,8 @@ Legend: **Met**, **Partly met**, **SKIPPED-NEEDS-HUMAN** (steps in `HUMAN-TODO.m
 
 ## 7. Open blockers
 
-From `BLOCKERS.md`. Several code follow-ups are being worked on now (see Pending).
+From `BLOCKERS.md` on `main` at `273b946`. All 21 entries are still headed "open" there; where a merge has
+closed part of one, this table says so. Several code follow-ups are being worked on now (see Pending).
 
 | ID | Blocker | Type | Being addressed by |
 | --- | --- | --- | --- |
@@ -238,9 +258,9 @@ From `BLOCKERS.md`. Several code follow-ups are being worked on now (see Pending
 | B-006 | Knowledge sources stuck in `ingesting` never retried | Code | hardening branch |
 | B-007 | Guardrail `name_regex` has no ReDoS protection | Code | hardening branch |
 | B-008 | Workers as KEDA ScaledJob, spec says Deployment | Decision | HUMAN-TODO 37 |
-| B-009 | Security follow-ups (egress allowlist, retention, audit, CAPTCHA UI, red team) | Code | egress, object store/retention, audit/CAPTCHA branches |
-| B-010 | Explorer hand-off stub; skipped screencast test | Code | explorer hand-off branch |
-| B-011 | Pilot gaps (tenant API, test endpoints, unused keys, status relay) | Code | partly closed by `f992fa8` (ADR 0041); rest open |
+| B-009 | Security follow-ups (egress allowlist, retention, audit, CAPTCHA UI, red team) | Code | Mostly built: retention `105ca47`, audit + CAPTCHA UI `b169fe0`, egress `273b946`. Still open: admin SSO, PII redaction toggle, `red_team.yaml` unrun; entry not yet updated in `BLOCKERS.md` |
+| B-010 | Explorer hand-off stub; skipped screencast test | Code | Resolved by `3f7c4e8` (ADR 0043); explorer alerts not routed through Integrations still open |
+| B-011 | Pilot gaps (tenant API, test endpoints, unused keys, status relay) | Code | Partly closed by `f992fa8` (ADR 0041) and `105ca47` (visitor artefacts); unused keys and status relay open |
 | B-012 | Meeting brief follow-ups (participants, retry, unmasked transcript) | Code | open |
 | B-013 | Slides/voice follow-ups; slow flaky specs | Code | open |
 | B-014 | Ops role must be isolated to the widget-key resolver | Config | HUMAN-TODO 41 |
@@ -249,6 +269,8 @@ From `BLOCKERS.md`. Several code follow-ups are being worked on now (see Pending
 | B-017 | No integrations/webhooks/delivery-log UI | Decision + code | HUMAN-TODO 46 |
 | B-018 | Admin console pieces not built in 3.2 | Code | open |
 | B-019 | Voice speaks only en/hi locally; other gaps | Code + provider | HUMAN-TODO 48 |
+| B-020 | Worker voice integration test flaky under load (3.0 s limit) | Test | open |
+| B-021 | Flaky C# unit and admin console specs under load | Test | `phase3/task-fix-fetcher-test-flake` (no commits yet) |
 
 _Update this table when the follow-up branches merge: mark closed blockers and link the merge commit._
 
@@ -276,6 +298,9 @@ Grouped and ordered by priority. Numbers are `HUMAN-TODO.md` items; follow the s
 - **15, 33, 35, 44, 45, 50** Recall.ai key; live meetings on Zoom, Teams, Meet; OAuth apps for calendars; Slack
   app; 30 real meetings for the Phase 2 exit.
 - **46** CRM OAuth apps and live sandbox syncs.
+- **51-55** Follow-up checks: login-provider claims and a Mailpit end-to-end login/invite (51); real-model brief
+  evals for prompt v3/v4 (52); one Docker explore job end to end (53); live MinIO test and visitor deletion (54);
+  choose a CAPTCHA provider and store its keys (55; until then challenged visitors cannot start a session).
 - Phase 1 exit: 20 internal testers. Phase 3 exit: 3 pilot tenants and a pen test.
 
 ### Decisions only the owner can make
@@ -340,7 +365,8 @@ Internal secrets (JWT keys, database and queue passwords, LiveKit keys, webhook 
 
 | Item | Status |
 | --- | --- |
-| Paid services used during the build | **Sarvam AI only**, with the user's own key, for the control-plane live smoke tests. Exact credits used were not recorded in the repo. Worker Sarvam live tests were not run in the merge. |
+| Paid services used during the build | **Sarvam AI only**, with the user's own key, for the control-plane live smoke tests. Worker Sarvam live tests were not run in the merge. |
+| Sarvam credits used | _TO FILL IN by the owner from the Sarvam dashboard (not recorded in the repo)._ |
 | Sarvam price assumptions | Document AI about ₹0.50 per page; caps `SARVAM_DOC_MAX_PAGES_PER_FILE`=100 and `SARVAM_DOC_MONTHLY_PAGE_CAP`=1000 pages per tenant per month (ADR 0037). LLM prices in `prices.yaml` converted at an assumed 1 USD = 85 INR (ADR 0036). |
 | Paid services needed for production | An LLM vendor, streaming STT and TTS (or Sarvam), Recall.ai, CRM developer apps (free sandboxes), a pager and status page, a CAPTCHA provider, cloud hosting (Kubernetes with KEDA, PostgreSQL, Redis, RabbitMQ or Service Bus, object storage, LiveKit). |
 | Cost per demo session | Not measured. Needs real providers (HUMAN-TODO 6, 13, 23). |
@@ -360,15 +386,19 @@ _To fill in: actual Sarvam usage from the Sarvam dashboard, and the session cost
 | Sarvam API shapes assumed | Worker STT/TTS adapters may break on first live call (HUMAN-TODO 43) |
 | Pages tested on stubbed API | Admin console may not match the real Core.Api (B-018) |
 | No pen test; red-team set unrun | Security claims are unproven (B-009) |
-| Several follow-up branches unmerged | Retention, egress, audit and CAPTCHA are not on `main` yet |
+| Open review HIGH findings | Worker hangs/lost completions, egress proxy bypass and revocation gaps, retention and erasure gaps, vector recall across tenants (see Review findings still open) |
+| Egress proxy never run | Squid config and Redis ACLs are only statically reviewed (ADR 0044) |
+| Hardening and fix branches unmerged | Ingest sweeper, ReDoS limits and most review fixes are not on `main` yet |
 
 ### Recommended next steps
-1. Merge the pending follow-up branches and task 0.10; refresh sections 2, 4 and 7.
-2. Stand up the Linux VM with Docker (HUMAN-TODO 1); run `make up`, `make test-integration` and the in-room checks.
-3. Add one real LLM key and one speech provider; re-run bake-off, voice spike and `make eval SUITE=nightly`.
-4. Make the owner decisions in section 8.
-5. Build the meeting relay, then run the live meeting tests.
-6. Onboard one internal tenant end to end, then the three pilots; book a pen test.
+1. Merge the hardening branch, the `phase3/task-fix-*` branches and task 0.10; re-review the egress fixes; record
+   counts for batch 20 onward in `PROGRESS.md`; refresh sections 2, 4, 7 and the review section.
+2. Decide the vector-search fix (HNSW proposal: pgvector iterative scan plus an exact fallback for small tenants).
+3. Stand up the Linux VM with Docker (HUMAN-TODO 1); run `make up`, `make test-integration` and the in-room checks.
+4. Add one real LLM key and one speech provider; re-run bake-off, voice spike and `make eval SUITE=nightly`.
+5. Make the owner decisions in section 8 and the owner checklist.
+6. Build the meeting relay, then run the live meeting tests.
+7. Onboard one internal tenant end to end, then the three pilots; book a pen test.
 
 ## 12. How to run it locally
 
@@ -404,23 +434,65 @@ Notes:
 
 ---
 
+## Review findings still open
+
+Read-only reviews run by the build lead on 2026-12-22 and 2026-12-23. The review notes are working files outside
+the repo; only severities and themes are summarised here. Reviews of `main` were made at `f992fa8`, **before**
+merge batches 15-20, so some findings may already be fixed by later merges; re-check each one before closing it.
+
+| Review | Scope | CRITICAL | HIGH | MEDIUM | LOW | HIGH themes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Security (2026-12-22) | `main` at `f992fa8` | 0 | 1 | 2 | 7 (+1 dev note) | Meetings service ignores tenant suspension, removed users and role caps |
+| Database (2026-12-22) | `main` at `f992fa8` | 0 | 5 | 12 | 9 | Retention job fails on meeting sessions; retention and visitor erasure leave personal data; explore/replay jobs stuck `queued`; one global HNSW index with tenant post-filter (recall) |
+| Worker (2026-12-22) | `apps/worker` at `f992fa8` | 0 | 6 | 9 | 8 | No LLM stream deadline; truncated streams count as success; screencast not rebound after recovery; meeting `leave` can be lost; no tool/page timeouts; `SessionCompleted` can be lost with exit 0 |
+| Front end (2026-12-22) | widget, stage, admin console at `f992fa8` | 0 | 4 | 9 | 11 | `[hidden]` overridden (recording dot, lead form); mic track leak; no 401 handling in admin; captions re-announced every second |
+| Merged follow-ups (2026-12-23) | `0f5dbee..b169fe0` | 0 | 0 | 4 | 3 | (MEDIUM: duplicate explore dispatch across replicas; draft-once not enforced; privacy delete 500s on some S3 errors; orphan sweep stops at 10,000 objects) |
+| Egress proxy (2026-12-23) | `phase3/task-fu-egress-proxy` (merged as `273b946`) | 0 | 2 | 6 | 5 | Chromium loopback proxy bypass, WebRTC/QUIC not closed; allowlist narrowing/revocation not guaranteed on open tunnels or Redis failure |
+| Task 0.10 (2026-12-23) | `phase0/task-0.10-demo` | 0 | 0 | 2 | 3 | Verdict: approve with notes (unguarded `on_speech` hook; report numbers without a backing file) |
+| **Total** | | **0** | **18** | **44** | **46** | |
+
+Fix branches cut for these findings (state at `273b946`):
+- **With commits, not merged:** `phase3/task-fix-llm-stream-stall` (worker HIGH 1-2), `phase3/task-fix-widget-hidden-mic`
+  (front-end HIGH 1-2), `phase3/task-fix-admin-401` (front-end HIGH 3).
+- **Created, no commits yet** (work may be uncommitted in their worktrees): `addressed-untrusted`, `blocked-cidrs`,
+  `bot-flush-reconnect`, `captions-aria-live`, `egress-bypass`, `egress-revocation`, `explore-claim`,
+  `fetcher-test-flake`, `frontend-mediums`, `invite-cap-removal`, `invite-email-verified`, `meetings-suspension`,
+  `orphan-sweep`, `quota-race`, `screencast-rebind`, `session-completed-exit`, `tool-dispatch-timeout`,
+  `worker-retryable` (all `phase3/task-fix-*`).
+- **No fix branch yet:** database HIGH 1-5 (partly covered by the retention merge `105ca47` and the explore-claim
+  branch; recheck), and the vector recall HIGH (below).
+
+**HNSW proposal (2026-12-23)**, answering the database HIGH on vector recall: do not rely on raising `ef_search`
+alone; now, use pgvector iterative scan (`relaxed_order` with a `max_scan_tuples` cap) plus an exact-scan fallback
+for tenants under a size threshold; later, only if recall or p95 fails for large tenants, add per-tenant partial
+HNSW indexes for a few named tenants; revisit partitioning by tenant if tenants become numerous. Needs an owner
+decision and a recall test before it is built.
+
+**Owner checklist (2026-12-23)**, 64 items in five groups: needed before a pilot **14**; keys and accounts to get
+**8**; decisions and ADR reviews **17**; manual tests with Docker **19**; later, after keys and the meeting relay
+**6**. A further 6 items look possibly done in code and need only a live check (object-store adapter, widget CAPTCHA
+UI without a provider adapter, explore hand-off, `amtool` in CI, queue definition, visitor artefact deletion).
+
 ## Pending at time of writing
 
 > **Update this section as branches merge.** When an item merges, move it into section 2 with its merge commit,
 > refresh section 4 counts from `PROGRESS.md`, and close the matching blockers in section 7.
 
-| Item | Branch | Addresses | State on 2026-12-22 |
+Merged since the first draft (moved to section 2): review fixes `67b8cd6`, explorer hand-off `3f7c4e8`, tenant
+access cache `a10eb90`, object store and retention `105ca47`, audit and CAPTCHA `b169fe0`, egress proxy `273b946`.
+
+| Item | Branch | Addresses | State on 2026-12-23 (`main` at `273b946`) |
 | --- | --- | --- | --- |
-| Hardening: ingest sweeper and regex limits | `phase3/task-fu-ingest-sweeper-regex` | B-006, B-007 | Not merged |
-| Object store and retention | `phase3/task-fu-objectstore-retention` | B-009 (retention), B-011 (visitor artefacts), HUMAN-TODO 26/32 object-store gap | Not merged |
-| Audit and CAPTCHA | `phase3/task-fu-audit-captcha` | B-009 (audit log, CAPTCHA UI) | Not merged |
-| Egress proxy | `phase3/task-fu-egress-proxy` | B-009 (egress allowlist), security review MEDIUM 1-4 (ADR 0044) | Not merged |
-| Explorer hand-off | `phase3/task-fu-explorer-handoff` | B-010 (ADR 0043) | Not merged |
-| Review fixes | `phase3/task-fu-review-fixes` | Review findings | Not merged |
-| TenantAccess cache fix | `phase3/task-fu-tenant-access-cache` | Tenant status read per request (ADR 0041) | Not merged |
-| Task 0.10: Phase 0 demo recording and report | `phase0/task-0.10-demo` | `docs/spikes/demo.mp4`, `docs/spikes/phase-0-report.md`, ADR 0010 | Not merged |
+| Hardening: ingest sweeper and regex limits | `phase3/task-fu-ingest-sweeper-regex` | B-006, B-007 | Not merged (6 commits ahead) |
+| Task 0.10: Phase 0 demo recording and report | `phase0/task-0.10-demo` | `docs/spikes/demo.mp4`, `docs/spikes/phase-0-report.md`, ADR 0010 | Not merged (6 commits ahead); review: approve with notes |
+| LLM stream stall | `phase3/task-fix-llm-stream-stall` | Worker review HIGH 1-2 | Not merged (1 commit) |
+| Widget hidden attribute and mic release | `phase3/task-fix-widget-hidden-mic` | Front-end review HIGH 1-2 | Not merged (1 commit) |
+| Admin console 401 handling | `phase3/task-fix-admin-401` | Front-end review HIGH 3 | Not merged (2 commits) |
+| Other review fixes (18 branches) | `phase3/task-fix-*` listed in the review section | Security, worker, front-end, egress, merged-review findings; B-021 | Created; no commits on the branch yet |
 
 Also still to do after those merge:
-- Record test counts after the tenant-admin merge (`f992fa8`) and each later merge in `PROGRESS.md`, then copy
-  them into section 4.
+- Record test counts for the egress proxy merge (`273b946`) and each later merge in `PROGRESS.md` (and rerun the
+  full C# integration suite once), then copy them into section 4.
+- Update `BLOCKERS.md` B-009 and B-011 for the merged follow-ups.
+- Fill in the Sarvam credits line in section 10.
 - Set `STATUS` in `PROGRESS.md` and remove the DRAFT banner at the top of this file.
