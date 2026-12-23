@@ -204,7 +204,7 @@ public sealed class RbacMatrixTests
         var worker = Endpoints(factory).Where(e => e.Key.Contains("/internal/", StringComparison.Ordinal)
             || e.Key.Contains("worker", StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.NotEmpty(worker);
-        Assert.All(worker, e => Assert.Contains(PolicyOf(e.Endpoint), new[] { WorkerAuth.Policy, WorkerAuth.JobPolicy }));
+        Assert.All(worker, e => Assert.Contains(PolicyOf(e.Endpoint), new[] { WorkerAuth.Policy, WorkerAuth.JobPolicy, WorkerAuth.ExplorePolicy }));
     }
 
     [Fact]
