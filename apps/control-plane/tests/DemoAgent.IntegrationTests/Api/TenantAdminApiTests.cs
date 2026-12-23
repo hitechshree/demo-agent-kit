@@ -44,7 +44,7 @@ public sealed class TenantAdminApiTests(ApiFixture api)
     }
 
     private HttpClient TenantUser(Guid tenant, string subject, string email, string role = R.Owner) =>
-        api.ClientWith(role, tenant, subject, new Claim("email", email));
+        api.ClientWith(role, tenant, subject, new Claim("email", email), new Claim("email_verified", "true"));
 
     [Fact]
     public async Task Ops_creates_a_tenant_with_an_invited_owner_who_binds_at_first_sign_in()
@@ -66,6 +66,22 @@ public sealed class TenantAdminApiTests(ApiFixture api)
         Assert.Contains("tenant.created", actions);
         Assert.Contains("user.invited", actions);
         Assert.Contains("user.activated", actions);
+    }
+
+    [Fact]
+    public async Task Me_refuses_to_bind_an_invitation_when_the_email_is_not_verified()
+    {
+        var (tenant, email) = await NewTenantAsync();
+        var subject = "idp|" + Guid.NewGuid().ToString("N");
+        await ApiAssert.Problem(await api.ClientWith(R.Owner, tenant, subject, new Claim("email", email))
+            .GetAsync(new Uri("/v1/users/me", UriKind.Relative)), HttpStatusCode.Forbidden, "forbidden");
+        await ApiAssert.Problem(await api.ClientWith(R.Owner, tenant, subject, new Claim("email", email), new Claim("email_verified", "false"))
+            .GetAsync(new Uri("/v1/users/me", UriKind.Relative)), HttpStatusCode.Forbidden, "forbidden");
+
+        await using var db = api.Db.CreateDb(Database.Roles.App, tenant);
+        var owner = await db.Users.SingleAsync();
+        Assert.Equal("invited", owner.Status);
+        Assert.Null(owner.SsoSubject);
     }
 
     [Fact]
