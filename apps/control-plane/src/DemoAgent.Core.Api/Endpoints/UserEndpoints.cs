@@ -65,7 +65,7 @@ internal static class UserEndpoints
 
     /// <summary>The caller's user row; an invitation for the token's email is bound to its subject on first call.</summary>
     private static async Task<IResult> MeAsync(HttpContext http, DemoAgentDb db, TenantAccess access, ITenantContext tenant,
-        CancellationToken ct)
+        IConfiguration configuration, CancellationToken ct)
     {
         var subject = http.User.FindFirst(JwtSetup.SubjectClaim)?.Value;
         if (string.IsNullOrEmpty(subject))
@@ -79,6 +79,11 @@ internal static class UserEndpoints
         {
             user = await db.Users.FirstOrDefaultAsync(u => u.Email == email && u.SsoSubject == null
                 && u.Status == UserStatuses.Invited, ct).ConfigureAwait(false);
+            if (user is not null && !InvitationBinding.MayBind(http.User, InvitationBinding.RequireEmailVerified(configuration)))
+            {
+                throw ApiException.Forbidden("The sign-in email is not verified by the identity provider.");
+            }
+
             if (user is not null)
             {
                 db.Entry(user).Property(u => u.SsoSubject).CurrentValue = subject;
